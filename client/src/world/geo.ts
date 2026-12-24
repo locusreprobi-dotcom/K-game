@@ -1,0 +1,138 @@
+import * as THREE from 'three';
+
+export const C = {
+  grass: '#47624f', pine: '#37645a', leaf: '#4b7a57', path: '#8b705e', stone: '#7f8393', stoneLight: '#a0a3b0', stoneDark: '#5d6172',
+  cliff: '#62596f', timber: '#6a4c3e', timberDark: '#4b352e', thatch: '#a88858', tile: '#74564a', plaster: '#c3bcb4', water: '#5a7fa8', glow: '#ffc266', cyan: '#5ff0dc', violet: '#c77dff',
+  gold: '#d2a03c', skin: '#d9a986', steel: '#a9b0c2',
+};
+export const TEAM = ['#2f6fe0', '#d8323c'];
+/** Calmer team tones for roofs and cloth in the scenery. */
+export const ROOF = ['#34609f', '#b0463f'];
+export const CLOAK = ['#2b3352', '#4a2530'];
+
+export function rng(seed: number) {
+  let a = seed;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s1 = new THREE.Vector3(1, 1, 1);
+export type Rot = [number, number, number];
+
+/** Collects flat shaded, vertex coloured primitives into a single geometry. */
+export class Geo {
+  pos: number[] = []; col: number[] = [];
+  private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
+  private r: () => number;
+  constructor(seed = 1) { this.r = rng(seed); }
+
+  /** Everything added inside `fn` is placed at this transform. */
+  at(x: number, y: number, z: number, ry: number, fn: () => void, scale = 1) {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(scale, scale, scale));
+    this.stack.push(this.stack[this.stack.length - 1].clone().multiply(m)); fn(); this.stack.pop();
+  }
+  add(g: THREE.BufferGeometry, color: string, x = 0, y = 0, z = 0, rot: Rot = [0, 0, 0], vary = 0.05) {
+    const n = g.index ? g.toNonIndexed() : g, p = n.attributes.position;
+    m4.compose(v.set(x, y, z), q.setFromEuler(e.set(...rot)), s1).premultiply(this.stack[this.stack.length - 1]);
+    const c = new THREE.Color(color), k = 1 + (this.r() - 0.5) * 2 * vary;
+    for (let i = 0; i < p.count; i += 3) {
+      const f = k * (1 + (this.r() - 0.5) * vary);
+      for (let j = i; j < i + 3; j++) { v.fromBufferAttribute(p, j).applyMatrix4(m4); this.pos.push(v.x, v.y, v.z); this.col.push(c.r * f, c.g * f, c.b * f); }
+    }
+    return this;
+  }
+  box(w: number, h: number, d: number, color: string, x = 0, y = 0, z = 0, rot?: Rot, vary?: number) { return this.add(new THREE.BoxGeometry(w, h, d), color, x, y, z, rot, vary); }
+  cone(r: number, h: number, n: number, color: string, x = 0, y = 0, z = 0, rot?: Rot, vary?: number) { return this.add(new THREE.ConeGeometry(r, h, n), color, x, y, z, rot, vary); }
+  cyl(a: number, b: number, h: number, n: number, color: string, x = 0, y = 0, z = 0, rot?: Rot, vary?: number) { return this.add(new THREE.CylinderGeometry(a, b, h, n), color, x, y, z, rot, vary); }
+  ball(r: number, color: string, x = 0, y = 0, z = 0, detail = 0, squash = 1, vary?: number) { const g = new THREE.IcosahedronGeometry(r, detail); g.scale(1, squash, 1); return this.add(g, color, x, y, z, [0, this.r() * 6, 0], vary); }
+  /** A lumpy ball: bushes, rocks, tree crowns. */
+  lump(r: number, color: string, x: number, y: number, z: number, rough = 0.22, detail = 1, squash = 0.9, vary = 0.1, shade = false) {
+    const g = new THREE.IcosahedronGeometry(r, detail), p = g.attributes.position, seen = new Map<string, number>();
+    for (let i = 0; i < p.count; i++) {
+      const key = `${p.getX(i).toFixed(2)},${p.getY(i).toFixed(2)},${p.getZ(i).toFixed(2)}`;
+      if (!seen.has(key)) seen.set(key, 1 + (this.r() - 0.5) * 2 * rough);
+      const k = seen.get(key)!; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * squash, p.getZ(i) * k);
+    }
+    const from = this.col.length; this.add(g, color, x, y, z, [0, this.r() * 6, 0], vary);
+    if (shade) for (let i = 0; i < p.count; i++) { const t = p.getY(i) / (r * squash) * 0.5 + 0.5, k = 0.6 + 0.55 * t, n = from + i * 3; this.col[n] *= k; this.col[n + 1] *= k; this.col[n + 2] *= k + (1 - t) * 0.12; }
+    return this;
+  }
+  tri(a: number[], b: number[], c: number[], color: string, k = 1) {
+    const col = new THREE.Color(color), m = this.stack[this.stack.length - 1];
+    for (const p of [a, b, c]) { v.set(p[0], p[1], p[2]).applyMatrix4(m); this.pos.push(v.x, v.y, v.z); this.col.push(col.r * k, col.g * k, col.b * k); }
+  }
+  quad(a: number[], b: number[], c: number[], d: number[], color: string, k = 1) { this.tri(a, b, c, color, k); this.tri(a, c, d, color, k * 0.97); }
+  /** Darkens parts close to the ground: cheap ambient occlusion. */
+  ground(low = 0.62, h = 3.2, y0 = 0) { for (let i = 0; i < this.pos.length; i += 3) { const t = Math.max(0, Math.min(1, (this.pos[i + 1] - y0) / h)), k = low + (1 - low) * t * (2 - t); this.col[i] *= k; this.col[i + 1] *= k + (1 - k) * 0.05; this.col[i + 2] *= k + (1 - k) * 0.18; } return this; }
+  build() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    return g;
+  }
+  get tris() { return this.pos.length / 9; }
+}
+
+/** Area covered by the ground painting, metres from the centre. */
+export const GROUND = { x: 125, n: 105, s: 90 };
+/** Shared uniforms: fog of war, closing fog, time. */
+export const U = {
+  uVis: { value: null as THREE.Texture | null }, uZone: { value: 999 }, uTime: { value: 0 }, uFull: { value: 0 },
+};
+export const VIS_GLSL = /* glsl */ `
+uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull;
+vec3 dusk(vec3 c, vec3 w) {
+  vec2 uv = (w.xz + vec2(80.0, 60.0)) / vec2(160.0, 120.0);
+  float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+  float vis = max(uFull, mix(0.12, texture2D(uVis, clamp(uv, 0.0, 1.0)).r, inside));
+  float l = dot(c, vec3(0.3, 0.55, 0.15));
+  vec3 far = mix(c * 0.5, vec3(0.42, 0.36, 0.72) * (0.05 + l * 0.8), 0.5);
+  c = mix(far, c, vis);
+  float d = length(w.xz) + sin(w.x * 0.35 + uTime * 0.7) * 1.2 + cos(w.z * 0.31 - uTime * 0.5) * 1.2;
+  float z = smoothstep(uZone - 0.5, uZone + 7.0, d);
+  float edge = smoothstep(uZone - 3.0, uZone, d) * (1.0 - smoothstep(uZone, uZone + 3.0, d));
+  c = mix(c, vec3(0.20, 0.07, 0.34) * (0.45 + l * 1.4), z * 0.88) + vec3(0.42, 0.16, 0.7) * edge * 0.5;
+  return c;
+}`;
+
+/** Adds dusk fog of war (and optional sway or rim light) to a built-in material. */
+export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; rim?: string; ground?: { value: THREE.Texture | null } } = {}): T {
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U);
+    if (opt.rim) s.uniforms.uRim = { value: new THREE.Color(opt.rim) };
+    if (opt.ground) s.uniforms.uGround = opt.ground;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; uniform float uTime; ${opt.ground ? 'attribute float aRock; varying float vRock;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 root = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        #else
+          vec3 root = vec3(0.0);
+        #endif
+        ${opt.ground ? 'vRock = aRock;' : ''}
+        ${opt.sway ? `float sw = max(0.0, position.y - 0.6) * ${opt.sway.toFixed(3)}; transformed.x += sin(uTime * 1.1 + root.x * 0.35 + root.z * 0.21) * sw; transformed.z += cos(uTime * 0.9 + root.z * 0.3) * sw * 0.6;` : ''}
+        #ifdef USE_INSTANCING
+          vW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #else
+          vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${VIS_GLSL}\n${opt.rim ? 'uniform vec3 uRim;' : ''}${opt.ground ? 'uniform sampler2D uGround; varying float vRock;' : ''}`)
+      .replace('#include <color_fragment>', opt.ground ? `vec3 paint = texture2D(uGround, (vW.xz + vec2(${GROUND.x}.0, ${GROUND.n}.0)) / vec2(${2 * GROUND.x}.0, ${GROUND.n + GROUND.s}.0)).rgb; diffuseColor.rgb = mix(paint, vColor.rgb, vRock);` : '#include <color_fragment>')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        ${opt.rim ? 'float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2); gl_FragColor.rgb += uRim * rim * 0.55;' : ''}
+        gl_FragColor.rgb = dusk(gl_FragColor.rgb, vW);`);
+  };
+  mat.customProgramCacheKey = () => `dusk${opt.sway ?? 0}${opt.rim ? 'r' : ''}${opt.ground ? 'g' : ''}`;
+  return mat;
+}
+export const solidMat = () => duskify(new THREE.MeshLambertMaterial({ vertexColors: true }));
+/** Self-lit parts: windows, embers, mushrooms. */
+export const glowMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: true });
+
+let radial: THREE.Texture | null = null;
+export function radialTexture() {
+  if (radial) return radial;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d')!, g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.45)'); g.addColorStop(0.7, 'rgba(255,255,255,.1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  return (radial = new THREE.CanvasTexture(c));
+}

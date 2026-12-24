@@ -1,6 +1,6 @@
 import { CFG } from './config.ts';
 import { CASTLES, HAMLETS, LAMPS, dist, forestAt, fromCastle, gate, inCastle, onBridge } from './map.ts';
-import { findPath, nearestFree } from './path.ts';
+import { blocked, findPath, nearestFree } from './path.ts';
 import type { Buyable, EndReason, Foe, GameEvent, Mode, MyUnit, Order, P, Print, Role, Side, Snapshot, Summary, Trick } from './types.ts';
 
 export interface Unit extends P {
@@ -160,6 +160,7 @@ export class Sim {
     this.n++; this.time = this.n / CFG.tick;
     this.economy(dt);
     for (const u of this.units) if (u.alive) this.advance(u, dt);
+    this.spread();
     this.fights(dt);
     if (this.over) return;
     this.flags(dt);
@@ -214,6 +215,18 @@ export class Sim {
     if (moved > 0) { u.still = 0; this.walked(u, moved); }
     else u.still += dt;
     if (!u.path.length && u.mode === 'walk' && !u.target) u.mode = 'idle';
+  }
+
+  /** Friends keep a little distance, so that a group never melts into one figure. */
+  private spread() {
+    const us = this.units.filter((u) => u.alive && u.mode !== 'lock' && u.mode !== 'flag');
+    for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) {
+      const a = us[i], b = us[j]; if (a.side !== b.side) continue;
+      const d = dist(a, b); if (d >= 1.5) continue;
+      const k = Math.min(0.09, (1.5 - d) / 2), ang = d < 0.05 ? a.id * 2.4 : Math.atan2(b.z - a.z, b.x - a.x), dx = Math.cos(ang) * k, dz = Math.sin(ang) * k;
+      const p = { x: a.x - dx, z: a.z - dz }, q = { x: b.x + dx, z: b.z + dz };
+      if (!blocked(p)) { a.x = p.x; a.z = p.z; } if (!blocked(q)) { b.x = q.x; b.z = q.z; }
+    }
   }
 
   private walked(u: Unit, moved: number) {

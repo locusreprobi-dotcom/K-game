@@ -1,0 +1,92 @@
+import '@fontsource/cinzel/600.css';
+import '@fontsource/cinzel/latin-ext-600.css';
+import '@fontsource-variable/plus-jakarta-sans';
+import './style.css';
+import type { ServerMsg } from '../../shared/types.ts';
+import { HAMLETS, dist } from '../../shared/map.ts';
+import { el } from './dom.ts';
+import { Game } from './game.ts';
+import { Hud } from './hud.ts';
+import { Music } from './music.ts';
+import { Local, Online, type Link } from './net.ts';
+import { Screens, loadPrefs, savePrefs, type Prefs } from './screens.ts';
+import { Sfx } from './sfx.ts';
+import { STEPS } from './text.ts';
+import { Stage } from './world/stage.ts';
+
+const ui = document.getElementById('ui')!, prefs = loadPrefs();
+let game: Game | null = null, link: Link | null = null, room: Extract<ServerMsg, { m: 'room' }> | null = null, kind = 'duel', step = -1, music = '';
+const stage = new Stage(document.getElementById('view') as HTMLCanvasElement, () => game?.snap?.time ?? 0);
+const sound = new Music(`${import.meta.env.BASE_URL}audio/`), sfx = new Sfx();
+const hud = new Hud(ui, () => menu());
+const veil = el('div', { class: 'veil' }); ui.append(veil);
+const invite = () => { const c = new URLSearchParams(location.search).get('r'); return c && /^[a-z0-9]{4,16}$/.test(c) ? c : null; };
+const setUrl = (c: string | null) => { try { history.replaceState(null, '', c ? `?r=${c}` : location.pathname); } catch { /* embedded page */ } };
+
+function apply(p: Prefs) { savePrefs(p); sound.setVolume(p.mute ? 0 : p.music); sfx.volume(p.mute ? 0 : p.sfx); if (p.quality !== quality) { quality = p.quality; stage.setQuality(quality); } if (game) game.edgePan = p.edge; }
+let quality: Prefs['quality'] = 'medium';
+const play = (what: 'menu' | 'match') => { if (music === what) return; music = what; (what === 'menu' ? sound.menu() : sound.match()).catch(() => { music = ''; }); };
+
+const screens = new Screens(ui, prefs, {
+  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || 'Ty', receive); },
+  host() { connect(null); }, join(code) { connect(code); }, quit() { home(); },
+  ready(on) { link?.send({ m: 'ready', on }); }, surrender() { link?.send({ m: 'surrender' }); screens.close(); },
+  resume() { screens.close(); if (link) link.paused = false; }, prefs: apply,
+});
+hud.modal = () => screens.open !== '';
+
+function connect(code: string | null) {
+  leave(); kind = 'duel'; screens.wait('Łączę z doliną…');
+  link = new Online(prefs.name, code, receive, (s) => {
+    veil.textContent = s === 'lost' && room ? 'Utracono połączenie. Próbuję wrócić…' : ''; veil.classList.toggle('on', s === 'lost' && !!room);
+    if (s === 'failed') home('Nie udało się połączyć z serwerem gry. Trening z botem działa bez niego.');
+  });
+}
+function leave() { link?.close(); link = null; room = null; step = -1; veil.classList.remove('on'); game?.dispose(); game = null; hud.bind(null); hud.show(false); }
+function home(note = '') { leave(); setUrl(null); stage.orbit = 0; stage.look(0, 2, 118); stage.setVision(null); play('menu'); screens.menu(null, note); }
+function menu() { if (!game || !link) return; if (screens.open) { screens.close(); link.paused = false; } else { if (link.solo) link.paused = true; screens.pause(link.solo); } }
+
+function receive(m: ServerMsg) {
+  switch (m.m) {
+    case 'room': room = m; if (!m.bot) { setUrl(m.code); if (m.phase === 'lobby') screens.room(m); if (m.phase === 'end') screens.rematch(m); } break;
+    case 'start':
+      screens.close(); game?.dispose(); hud.show(true);
+      game = new Game(m.side, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; hud.bind(game); music = ''; play('match');
+      if (kind === 'tutorial') lesson(0); else hud.big(m.side ? 'Grasz czerwonymi' : 'Grasz niebieskimi', 'Ukryj króla. Znajdź króla rywala.'); break;
+    case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
+    case 'pause': veil.textContent = m.left === null ? '' : `Rywal stracił połączenie. Czekamy jeszcze ${m.left} s.`; veil.classList.toggle('on', m.left !== null); break;
+    case 'end': {
+      const g = game, s = m.summary; screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; void sound.end(s.winner === m.side);
+      hud.big(s.winner === null ? 'Remis' : s.winner === m.side ? 'Król rywala jest Twój' : 'Król pojmany', ''); if (s.reason !== 'king' && s.winner !== null) hud.big(s.winner === m.side ? 'Zwycięstwo' : 'Koniec partii', '');
+      setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? 'Ty', room?.names[1 - i] ?? 'Rywal'], !!room?.bot); if (room) screens.rematch(room); } }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
+      break;
+    }
+    case 'error': if (m.code === 'bad') break; home(m.code === 'noroom' ? 'Ten pokój już nie istnieje. Poproś o nowy link albo utwórz własny.' : 'W tym pokoju grają już dwie osoby.'); break;
+  }
+}
+
+// ---------- tutorial ----------
+const GOAL = { x: -34, z: -21 }; let sawPrint = false;
+function lesson(i: number) {
+  step = i; sawPrint = false; const s = STEPS[i]; hud.tutorial.hidden = false; hud.tutorial.replaceChildren(el('span', { class: 'who' }, `Lekcja ${i + 1} z ${STEPS.length}`), el('h3', {}, s.title), el('p', {}, s.body));
+  if (!game) return; game.onHoverPrint = (deep) => { if (deep) sawPrint = true; };
+  game.mark(i === 0 ? GOAL : i === 1 ? { x: -24, z: -20 } : i === 3 ? HAMLETS[0] : i === 4 ? { x: 4, z: -5 } : null); if (i > 0) sfx.flag(true);
+}
+function teach() {
+  const s = game?.snap; if (!s || step < 0) return; const u = (r: string) => s.units.find((q) => q.role === r);
+  if (step === 0 && u('knight') && dist(u('knight')!, GOAL) < 3) lesson(1);
+  else if (step === 1 && sawPrint) lesson(2);
+  else if (step === 2 && u('peasant')?.boots && u('peasant')!.mode === 'walk') lesson(3);
+  else if (step === 3 && s.hamlets[0].owner === 0) lesson(4);
+}
+
+// ---------- wiring ----------
+const wake = () => { void sound.unlock(); void sfx.unlock(); };
+addEventListener('pointerdown', wake); addEventListener('keydown', wake); addEventListener('resize', () => stage.resize());
+addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !game) return; if (!screens.open && game.cancel()) return; if (['', 'pause', 'settings', 'rules'].includes(screens.open)) menu(); });
+ui.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.btn')) sfx.click(); });
+apply(prefs); stage.setQuality(prefs.quality); quality = prefs.quality;
+stage.look(0, 2, 118, true); stage.orbit = 0; stage.setVision(null); play('menu'); screens.menu(invite());
+let last = performance.now();
+stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game?.update(dt); stage.update(dt); if (game) hud.labels(game); stage.render(); });
+if (import.meta.env.DEV) Object.assign(window, { dbg: { stage, hud, screens, sound, sfx, get game() { return game; }, get link() { return link; } } });

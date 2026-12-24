@@ -67,11 +67,22 @@ export const FORESTS = [...F, ...F.map((f) => ({ ...mirror(f), r: f.r }))];
 export const forestAt = (p: P) => FORESTS.findIndex((f) => dist(f, p) < f.r);
 
 const b0 = BRIDGES[0], b2 = BRIDGES[2], b3 = BRIDGES[3];
+/** Point on a bridge axis, `l` metres from its middle. */
+const end = (b: Bridge, l: number): P => ({ x: b.x + 0.6 * l, z: b.z + 0.8 * l });
+/** Rounds a polyline with a Catmull-Rom curve. */
+function curve(p: P[]): P[] {
+  const out: P[] = [];
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)], n = Math.max(2, Math.round(dist(b, c) / 2.5));
+    for (let k = 0; k < n; k++) { const t = k / n, f = (w: number, x: number, y: number, z: number) => 0.5 * (2 * x + (y - w) * t + (2 * w - 5 * x + 4 * y - z) * t * t + (3 * x - w - 3 * y + z) * t * t * t); out.push({ x: f(a.x, b.x, c.x, d.x), z: f(a.z, b.z, c.z, d.z) }); }
+  }
+  out.push(p[p.length - 1]); return out;
+}
 const roads: P[][] = [
-  [gate(0, 8), gate(0, 14), { x: -38, z: -22 }, HAMLETS[0], { x: -20, z: -20 }, { x: b0.x - 5, z: b0.z - 6.5 }, b0, { x: -4, z: -5 }, HAMLETS[1]],
-  [{ x: -38, z: -22 }, { x: -44, z: -6 }, { x: -41, z: 12 }, b2, { x: -29, z: 31 }, { x: -8, z: 35 }, { x: 14, z: 31 }, { x: 30, z: 25 }],
-  [HAMLETS[0], { x: -18, z: -27 }, { x: 3, z: -30 }, { x: 24, z: -31 }, b3],
-];
+  [gate(0, 6), gate(0, 14), { x: -38, z: -23 }, HAMLETS[0], { x: -20.5, z: -23.5 }, end(b0, -8), end(b0, 8), HAMLETS[1]],
+  [{ x: -40, z: -23.5 }, { x: -44, z: -14 }, { x: -46, z: -2 }, { x: -43.5, z: 9 }, end(b2, -9), end(b2, 8), { x: -21, z: 34.5 }, { x: -6, z: 33 }, { x: 9, z: 28.5 }, { x: 21, z: 27.5 }, HAMLETS[2]],
+  [HAMLETS[0], { x: -19, z: -27.5 }, { x: -6, z: -28.5 }, { x: 8, z: -32 }, { x: 22, z: -34 }, end(b3, -8), end(b3, 8)],
+].map(curve);
 export const ROADS: P[][] = [...roads, ...roads.map((r) => r.map(mirror))];
 export function roadDist(p: P): number {
   let d = Infinity;
@@ -83,7 +94,7 @@ export function roadDist(p: P): number {
   return d;
 }
 
-const L: P[] = [{ x: -45, z: -28 }, { x: -26, z: -28 }, { x: -46, z: -8 }, { x: -43.5, z: 13 }, { x: -13, z: -21 }, { x: -9, z: -32.5 }, { x: 21, z: -28.5 }, { x: -4.5, z: -8 }];
+const L: P[] = [{ x: -45, z: -28 }, { x: -26, z: -28 }, { x: -48.6, z: -7 }, { x: -46.5, z: 13 }, { x: -13, z: -21 }, { x: -7, z: -31.6 }, { x: 21, z: -30.6 }, { x: -4.5, z: -8 }];
 export const LAMPS: P[] = [...L, ...L.map(mirror)];
 
 export function solid(p: P): boolean {

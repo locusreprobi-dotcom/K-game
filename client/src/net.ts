@@ -1,0 +1,44 @@
+import { CFG } from '../../shared/config.ts';
+import { Room, type RoomKind } from '../../shared/room.ts';
+import type { ClientMsg, ServerMsg } from '../../shared/types.ts';
+
+export interface Link { send(m: ClientMsg): void; close(): void; paused: boolean; readonly solo: boolean }
+type Get = (m: ServerMsg) => void;
+
+/** Solo play: the same room, run inside the page. */
+export class Local implements Link {
+  paused = false; readonly solo = true;
+  private room: Room; private timer: number; private last = performance.now();
+  constructor(kind: Exclude<RoomKind, 'duel'>, name: string, get: Get) {
+    this.room = new Room('solo', kind);
+    queueMicrotask(() => this.room.join(name, (m) => get(structuredClone(m)), 'me'));
+    this.timer = window.setInterval(() => {
+      const now = performance.now(), step = 1000 / CFG.tick;
+      if (this.paused || now - this.last > 600) { this.last = now; return; }
+      while (now - this.last >= step) { this.last += step; this.room.tick(); }
+    }, 25);
+  }
+  send(m: ClientMsg) { this.room.handle(0, m); }
+  close() { clearInterval(this.timer); }
+}
+
+/** Online play, with automatic return to the same seat. */
+export class Online implements Link {
+  paused = false; readonly solo = false;
+  private ws: WebSocket | null = null; private closed = false; private seat: { code: string; token: string } | null = null; private tries = 0;
+  private first: ClientMsg; private get: Get; private state: (s: 'open' | 'lost' | 'failed') => void; private name: string;
+  constructor(name: string, code: string | null, get: Get, state: (s: 'open' | 'lost' | 'failed') => void) {
+    this.get = get; this.state = state; this.name = name;
+    const saved = code ? sessionStorage.getItem(`seat:${code}`) : null;
+    this.first = code ? { m: 'join', code, name, ...(saved ? { token: saved } : {}) } : { m: 'create', name };
+    this.open();
+  }
+  private open() {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${new URL('ws', location.href.split('?')[0]).pathname}`); this.ws = ws;
+    ws.onopen = () => { this.tries = 0; this.state('open'); ws.send(JSON.stringify(this.seat ? { m: 'join', name: this.name, ...this.seat } : this.first)); };
+    ws.onmessage = (e) => { const m = JSON.parse(e.data) as ServerMsg; if (m.m === 'room') { this.seat = { code: m.code, token: m.token }; try { sessionStorage.setItem(`seat:${m.code}`, m.token); } catch { /* private mode */ } } if (m.m === 'error' && m.code !== 'bad') this.closed = true; this.get(m); };
+    ws.onclose = () => { if (this.closed || this.ws !== ws) return; if (!this.seat && this.tries >= 1) { this.closed = true; this.state('failed'); return; } this.state('lost'); this.tries++; if (this.tries > 40) { this.state('failed'); return; } setTimeout(() => { if (!this.closed) this.open(); }, Math.min(3000, 400 * this.tries)); };
+  }
+  send(m: ClientMsg) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
+  close() { this.closed = true; this.send({ m: 'leave' }); if (this.seat) try { sessionStorage.removeItem(`seat:${this.seat.code}`); } catch { /* private mode */ } this.ws?.close(); }
+}

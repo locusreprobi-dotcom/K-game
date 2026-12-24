@@ -1,0 +1,105 @@
+import * as THREE from 'three';
+import { FORESTS } from '../../../shared/map.ts';
+import type { Print } from '../../../shared/types.ts';
+import type { Built, Glow } from './buildings.ts';
+import { Geo, U, VIS_GLSL, duskify, radialTexture, rng } from './geo.ts';
+import { height, standY } from './terrain.ts';
+
+const MAXP = 1400;
+export class Effects {
+  group = new THREE.Group();
+  private flames: THREE.InstancedMesh; private flameAt: THREE.Vector3[];
+  private smoke: THREE.InstancedMesh; private chimneys: THREE.Vector3[];
+  private glow: THREE.InstancedMesh; private glows: Glow[]; private lit: number[];
+  private prints: THREE.InstancedMesh; private pInfo: THREE.InstancedBufferAttribute; private list: { p: Print; born: number }[] = [];
+  private birds: { m: THREE.Mesh; v: THREE.Vector3; t: number; w: number }[] = [];
+  private birdMat = new THREE.MeshBasicMaterial({ color: '#d9d4ea', side: THREE.DoubleSide });
+  private bits: { m: THREE.Mesh; v: THREE.Vector3; t: number; life: number; spin: number }[] = [];
+  private rings: { m: THREE.Mesh; t: number; life: number; from: number; to: number }[] = [];
+  private built: Built; private lampOn: boolean[];
+  private d = new THREE.Object3D(); private c = new THREE.Color();
+  mists: THREE.Sprite[] = [];
+
+  constructor(built: Built, glows: Glow[], time: () => number) {
+    this.built = built; this.glows = glows; this.lit = glows.map(() => 1); this.lampOn = built.lampHeads.map(() => true); this.time = time;
+    const r = rng(11);
+    // Flames: three nested shapes each.
+    this.flameAt = built.flames;
+    this.flames = new THREE.InstancedMesh(new THREE.ConeGeometry(0.34, 1.15, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ toneMapped: false }), built.flames.length * 3);
+    this.flames.frustumCulled = false; this.group.add(this.flames);
+    this.chimneys = built.chimneys;
+    this.smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.42, 0), duskify(new THREE.MeshLambertMaterial({ color: '#8d86a8', transparent: true, opacity: 0.34, depthWrite: false })), this.chimneys.length * 6);
+    this.smoke.frustumCulled = false; this.smoke.renderOrder = 6; this.group.add(this.smoke);
+    // Light pools on the ground.
+    this.glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: radialTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), glows.length);
+    glows.forEach((g, i) => { this.d.position.set(g.x, height(g.x, g.z) + 0.22, g.z); this.d.scale.setScalar(g.r); this.d.rotation.set(0, 0, 0); this.d.updateMatrix(); this.glow.setMatrixAt(i, this.d.matrix); this.glow.setColorAt(i, this.c.set(g.color)); });
+    this.glow.frustumCulled = false; this.glow.renderOrder = 2; this.group.add(this.glow);
+    // Footprints.
+    const pg = new Geo(1); for (const s of [-1, 1]) { pg.quad([s * 0.24 - 0.13, 0, s * 0.28 - 0.3], [s * 0.24 - 0.11, 0, s * 0.28 + 0.24], [s * 0.24 + 0.11, 0, s * 0.28 + 0.24], [s * 0.24 + 0.13, 0, s * 0.28 - 0.3], '#ffffff'); pg.tri([s * 0.24 - 0.11, 0, s * 0.28 + 0.24], [s * 0.24, 0, s * 0.28 + 0.38], [s * 0.24 + 0.11, 0, s * 0.28 + 0.24], '#ffffff'); }
+    const geo = pg.build(); this.pInfo = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 2), 2); geo.setAttribute('aInfo', this.pInfo);
+    this.prints = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
+      uniforms: U, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `attribute vec2 aInfo; varying vec2 vI; varying vec3 vW; void main() { vI = aInfo; vec4 w = instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: /* glsl */ `varying vec2 vI; varying vec3 vW; ${VIS_GLSL} void main() { vec3 c = mix(vec3(0.05, 0.035, 0.05), vec3(0.012, 0.008, 0.02), vI.y); gl_FragColor = vec4(dusk(c, vW), vI.x);
+        #include <colorspace_fragment>
+      }`,
+    }), MAXP);
+    this.prints.count = 0; this.prints.frustumCulled = false; this.prints.renderOrder = 2; this.group.add(this.prints);
+    // Fireflies.
+    const n = 260, fp = new Float32Array(n * 3), fs = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const f = FORESTS[i % FORESTS.length], a = r() * 6.28, q = f.r * (0.5 + r() * 1.1), x = f.x + Math.cos(a) * q, z = f.z + Math.sin(a) * q; fp.set([x, height(x, z) + 0.7 + r() * 2.6, z], i * 3); fs[i] = r() * 50; }
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(fp, 3)); fg.setAttribute('aS', new THREE.BufferAttribute(fs, 1));
+    const flies = new THREE.Points(fg, new THREE.ShaderMaterial({
+      uniforms: { ...U, uPx: { value: 900 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `attribute float aS; uniform float uTime, uPx; varying float vA; void main() { vec3 p = position + vec3(sin(uTime * 0.5 + aS) * 1.3, sin(uTime * 0.8 + aS * 2.0) * 0.5, cos(uTime * 0.4 + aS) * 1.3); vA = pow(max(0.0, sin(uTime * 1.2 + aS * 3.0)), 2.0); vec4 v = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; gl_PointSize = clamp(uPx * 0.6 / -v.z, 2.0, 12.0); }`,
+      fragmentShader: /* glsl */ `varying float vA; void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.92, 1.0, 0.42) * vA, smoothstep(0.5, 0.0, d) * vA); }`,
+    }));
+    flies.frustumCulled = false; flies.renderOrder = 7; this.group.add(flies);
+    // Low mist between the trees and over the water.
+    const at: [number, number, number][] = []; for (const f of FORESTS) for (let i = 0; i < 3; i++) at.push([f.x + (r() - 0.5) * f.r * 1.5, f.z + (r() - 0.5) * f.r * 1.5, f.r * 1.05]);
+    for (const [x, z, s] of at) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTexture(), color: '#9385cc', opacity: 0.13, transparent: true, depthWrite: false })); m.position.set(x, 1.6, z); m.scale.set(s * 1.7, s * 0.5, 1); m.renderOrder = 5; m.userData.x = x; this.mists.push(m); this.group.add(m); }
+  }
+  private time: () => number;
+
+  setLamp(i: number, on: boolean) { if (this.lampOn[i] === on) return; this.lampOn[i] = on; this.built.lampHeads[i].visible = on; }
+  addPrints(ps: Print[]) { for (const p of ps) this.list.push({ p, born: this.time() - p.age }); if (this.list.length > MAXP) this.list.splice(0, this.list.length - MAXP); }
+  clear() { this.list = []; this.built.lampHeads.forEach((_, i) => this.setLamp(i, true)); }
+  /** Newest rival footprints near a point, for the hover hint. */
+  printNear(x: number, z: number) { let best: { p: Print; age: number } | null = null, d = 1.6; for (const q of this.list) { const k = Math.hypot(q.p.x - x, q.p.z - z); if (!q.p.own && k < d) { d = k; best = { p: q.p, age: this.time() - q.born }; } } return best; }
+
+  flock(x: number, z: number) {
+    const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.3, 0.75, 0.12, -0.12, 0, 0, -0.18, 0, 0, 0.3, 0, 0, -0.18, -0.75, 0.12, -0.12], 3));
+    for (let i = 0; i < 13; i++) { const m = new THREE.Mesh(wing, this.birdMat), a = Math.random() * 6.28; m.position.set(x + (Math.random() - 0.5) * 5, 3 + Math.random() * 2, z + (Math.random() - 0.5) * 5); const v = new THREE.Vector3(Math.cos(a) * 4, 4.5 + Math.random() * 3, Math.sin(a) * 4 - 2); m.rotation.y = Math.atan2(v.x, v.z); m.renderOrder = 8; this.group.add(m); this.birds.push({ m, v, t: -i * 0.05, w: 14 + Math.random() * 6 }); }
+    this.pulse(x, z, 2, 13, 1.6, '#d9d4ea');
+  }
+  burst(x: number, z: number, color: string, n = 16, up = 5) {
+    const mat = new THREE.MeshBasicMaterial({ color, toneMapped: false }), g = new THREE.TetrahedronGeometry(0.2), y = standY(x, z) + 1.4;
+    for (let i = 0; i < n; i++) { const m = new THREE.Mesh(g, mat), a = Math.random() * 6.28, s = 2 + Math.random() * 4; m.position.set(x, y, z); this.group.add(m); this.bits.push({ m, v: new THREE.Vector3(Math.cos(a) * s, up * (0.4 + Math.random()), Math.sin(a) * s), t: 0, life: 0.7 + Math.random() * 0.5, spin: Math.random() * 9 }); }
+  }
+  pulse(x: number, z: number, from: number, to: number, life: number, color: string) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
+    m.position.set(x, standY(x, z) + 0.25, z); m.renderOrder = 9; this.group.add(m); this.rings.push({ m, t: 0, life, from, to });
+  }
+
+  update(dt: number, zoom: number) {
+    const t = U.uTime.value, d = this.d, cols = ['#ff6a2a', '#ffab3d', '#ffe9a0'];
+    this.flameAt.forEach((p, i) => { for (let k = 0; k < 3; k++) { const s = [1, 0.7, 0.4][k], f = 0.85 + Math.sin(t * (9 + k * 3) + i * 2.1 + k) * 0.16; d.position.set(p.x + Math.sin(t * 7 + i) * 0.04, p.y, p.z + (k ? 0.05 * k : 0)); d.scale.set(s, s * f * 1.15, s); d.rotation.set(Math.sin(t * 5 + i + k) * 0.1, t * 0.7 + k, Math.cos(t * 6 + i) * 0.1); d.updateMatrix(); this.flames.setMatrixAt(i * 3 + k, d.matrix); if (t < 1 || !this.flames.instanceColor) this.flames.setColorAt(i * 3 + k, this.c.set(cols[k])); } });
+    this.flames.instanceMatrix.needsUpdate = true; if (this.flames.instanceColor) this.flames.instanceColor.needsUpdate = true;
+    this.chimneys.forEach((p, i) => { for (let k = 0; k < 6; k++) { const a = (t * 0.13 + k / 6 + i * 0.17) % 1, s = Math.sin(Math.PI * Math.min(1, a * 1.15)) * (0.55 + a * 1.5); d.position.set(p.x + a * a * 2.4 + Math.sin(t * 0.6 + k * 2 + i) * 0.25 * a, p.y + a * 5.2, p.z + Math.cos(k * 3 + i) * 0.3 * a); d.rotation.set(k, t * 0.2 + k, 0); d.scale.setScalar(Math.max(0.001, s)); d.updateMatrix(); this.smoke.setMatrixAt(i * 6 + k, d.matrix); } });
+    this.smoke.instanceMatrix.needsUpdate = true;
+    this.glows.forEach((g, i) => { const on = g.lamp === undefined || this.lampOn[g.lamp] ? 1 : 0; this.lit[i] += (on - this.lit[i]) * Math.min(1, dt * 6); this.glow.setColorAt(i, this.c.set(g.color).multiplyScalar(g.k * 0.62 * this.lit[i] * (0.94 + Math.sin(t * 5 + i * 1.7) * 0.06))); });
+    this.glow.instanceColor!.needsUpdate = true;
+    this.built.wheels.forEach((w) => { w.rotation.x += dt * 0.5; });
+    this.built.banners.forEach((b, i) => { b.position.y = 0; b.rotation.z = Math.sin(t * 1.4 + i) * 0.006; });
+    this.mists.forEach((m, i) => { m.position.x = m.userData.x + Math.sin(t * 0.09 + i * 1.7) * 3; });
+
+    const now = this.time(); this.list = this.list.filter((q) => now - q.born < 90);
+    const big = 1 + Math.max(0, zoom - 60) / 130;
+    this.list.forEach((q, i) => { d.position.set(q.p.x, height(q.p.x, q.p.z) + 0.1, q.p.z); d.rotation.set(0, q.p.a, 0); const s = (q.p.deep ? 1.5 : 0.95) * big; d.scale.set(s, 1, s); d.updateMatrix(); this.prints.setMatrixAt(i, d.matrix); const f = 1 - (now - q.born) / 90; this.pInfo.setXY(i, (q.p.own ? 0.26 : 1) * (q.p.deep ? 0.92 : 0.5) * Math.min(1, f * 1.6 + 0.08), q.p.deep ? 1 : 0); });
+    this.prints.count = this.list.length; this.prints.instanceMatrix.needsUpdate = true; this.pInfo.needsUpdate = true;
+
+    this.birds = this.birds.filter((b) => { b.t += dt; if (b.t < 0) return true; b.m.position.addScaledVector(b.v, dt); b.v.x *= 1 + dt * 0.35; b.v.z *= 1 + dt * 0.35; b.m.scale.set(1, 1 + Math.sin(b.t * b.w) * 7, 1).multiplyScalar(0.9 * big); if (b.t > 3.6) { this.group.remove(b.m); return false; } return true; });
+    this.bits = this.bits.filter((b) => { b.t += dt; b.v.y -= 12 * dt; b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += b.spin * dt; b.m.scale.setScalar(Math.max(0.01, 1 - b.t / b.life) * 1.3); if (b.t > b.life) { this.group.remove(b.m); return false; } return true; });
+    this.rings = this.rings.filter((b) => { b.t += dt; const k = Math.min(1, b.t / b.life), s = b.from + (b.to - b.from) * (1 - (1 - k) ** 2); b.m.scale.set(s, 1, s); (b.m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85; if (k >= 1) { this.group.remove(b.m); b.m.geometry.dispose(); return false; } return true; });
+  }
+}
