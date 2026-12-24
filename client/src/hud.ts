@@ -98,7 +98,7 @@ export class Hud {
     for (const l of g.labels()) {
       seen.add(l.key); let e = this.labelMap.get(l.key); if (!e) { e = el('div', { class: 'label' }, el('i'), el('s', {}, el('b'))); this.labelMap.set(l.key, e); this.labelBox.append(e); }
       const cls = `label ${l.cls} ${l.role} ${l.icon ? '' : 'bare'} ${l.hp === null ? '' : l.hp < 0.35 ? 'hp low' : 'hp'}`; if (e.className !== cls) e.className = cls; if (l.hp !== null) (e.children[1].firstElementChild as HTMLElement).style.width = `${l.hp * 100}%`;
-      if (e.dataset.r !== l.role) { e.dataset.r = l.role; e.firstElementChild!.innerHTML = ICON[l.role]; } e.style.transform = `translate(${l.x.toFixed(1)}px,${l.y.toFixed(1)}px)`;
+      e.style.transform = `translate(${l.x.toFixed(1)}px,${l.y.toFixed(1)}px)`;
     }
     for (const [k, e] of this.labelMap) if (!seen.has(k)) { e.remove(); this.labelMap.delete(k); }
   }

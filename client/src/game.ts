@@ -213,13 +213,13 @@ export class Game {
     for (const a of this.actors.values()) { const u = a.mine; if (!u?.aim || !(this.selected.has(u.id) || (fresh && this.told.ids.has(u.id)))) continue; const hue = u.aim.foe ? [1, 0.28, 0.26] : [1, 0.94, 0.78], L = dist(a, u.aim), off = (performance.now() / 700) % 1; for (let k = 0; k < 8 && n < 18 * 16; k++) { const t0 = (k + off) / 8, t1 = Math.min(1, t0 + 0.07); if (t0 >= 1 || L < 1.5) continue; for (const t of [t0, t1]) { const x = a.x + (u.aim.x - a.x) * t, z = a.z + (u.aim.z - a.z) * t; p.setXYZ(n, x, standY(x, z) + 0.35 + Math.sin(t * Math.PI) * (u.aim.foe ? 1.2 : 0), z); c.setXYZ(n, hue[0], hue[1], hue[2]); n++; } } }
     g.setDrawRange(0, n); p.needsUpdate = c.needsUpdate = true;
   }
-  /** Icons and health bars that float above heads. Rivals show a hood until they are recognised. */
+  /** Dots and health bars that float above heads. Rivals show a hood until they are recognised. */
   labels() {
     const out: { key: string; x: number; y: number; role: Role | 'unknown'; cls: string; hp: number | null; icon: boolean }[] = [], team = (s: number) => (s ? 'red' : 'blue');
     for (const [key, a] of this.actors) {
-      const p = this.stage.project(a.x, a.fig.root.position.y + 4.3, a.z); if (!p.ok) continue; const m = a.mine, far = this.stage.cam.d > 105;
-      if (m) { const sel = this.selected.has(m.id), hurt = m.hp < 1, icon = m.role === 'king' || sel || far; if (icon || hurt) out.push({ key, x: p.x, y: p.y, role: m.role, cls: `ours ${team(this.side)} ${sel ? 'sel' : ''} ${m.outside > 0 || (m.role === 'king' && !m.masked) ? 'warn' : ''} ${m.shield ? 'shield' : ''}`, hp: hurt || sel ? m.hp : null, icon }); }
-      else if (a.foe) { const hurt = a.foe.hp !== undefined && a.foe.hp < 1, icon = a.foe.role === 'king' || far; if (icon || hurt) out.push({ key, x: p.x, y: p.y, role: a.foe.role ?? 'unknown', cls: `foe ${team(1 - this.side)}`, hp: hurt ? a.foe.hp! : null, icon }); }
+      const p = this.stage.project(a.x, a.fig.root.position.y + 4.3, a.z); if (!p.ok) continue; const m = a.mine;
+      if (m) { const sel = this.selected.has(m.id), hurt = m.hp < 1; out.push({ key, x: p.x, y: p.y, role: m.role, cls: `ours ${team(this.side)} ${sel ? 'sel' : ''} ${m.outside > 0 || (m.role === 'king' && !m.masked) ? 'warn' : ''} ${m.shield ? 'shield' : ''}`, hp: hurt || sel ? m.hp : null, icon: true }); }
+      else if (a.foe) { const hurt = a.foe.hp !== undefined && a.foe.hp < 1; out.push({ key, x: p.x, y: p.y, role: a.foe.role ?? 'unknown', cls: `foe ${team(1 - this.side)}`, hp: hurt ? a.foe.hp! : null, icon: true }); }
     }
     for (const [k, { t, v }] of this.keeps) if ((v.hp < 1 && v.built === 1) || (v.id !== null && v.id === this.tower)) { const p = this.stage.project(v.x, t.root.position.y + t.top + 4, v.z); if (p.ok) out.push({ key: `w${k}`, x: p.x, y: p.y, role: 'tower', cls: v.side === this.side ? 'ours' : 'foe', hp: v.hp, icon: false }); }
     return out;

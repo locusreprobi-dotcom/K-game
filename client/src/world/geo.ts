@@ -135,7 +135,7 @@ export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; 
         // Painted light and dark become real bumps, with a finer grain of soil on top.
         float g0 = dot(paint, LUM) + gn(vW.xz * 2.6) * 0.045, gx = dot(texture2D(uGround, gu + vec2(0.16, 0.0) / gs).rgb, LUM) + gn((vW.xz + vec2(0.16, 0.0)) * 2.6) * 0.045, gz = dot(texture2D(uGround, gu + vec2(0.0, 0.16) / gs).rgb, LUM) + gn((vW.xz + vec2(0.0, 0.16)) * 2.6) * 0.045;
         paint *= (0.9 + gn(vW.xz * 0.9) * 0.2) * mix(1.0, 0.84, uWet); diffuseColor.rgb = mix(paint, vColor.rgb * (0.88 + gn(vW.xz * 1.4 + vW.y) * 0.24), vRock);` : '#include <color_fragment>')
-      .replace('#include <normal_fragment_maps>', opt.ground ? '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix * vec4(g0 - gx, 0.0, g0 - gz, 0.0)).xyz * 5.0 * (1.0 - vRock));' : '#include <normal_fragment_maps>')
+      .replace('#include <normal_fragment_maps>', opt.ground ? '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix * vec4(g0 - gx, 0.0, g0 - gz, 0.0)).xyz * 3.2 * (1.0 - vRock));' : '#include <normal_fragment_maps>')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         ${opt.rim ? 'float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2); gl_FragColor.rgb += uRim * rim * 0.55;' : ''}
         gl_FragColor.rgb = dusk(gl_FragColor.rgb, vW);`);
