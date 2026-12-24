@@ -95,10 +95,10 @@ export class Room {
     if (this.kind === 'tutorial') {
       this.sim = new Sim(seed, []);
       const h = HOMES[0]; this.sim.add(0, 'king', { x: h.x, z: h.z - 3 }); this.sim.add(0, 'knight', { x: h.x + 5, z: h.z + 1 }); this.sim.add(0, 'peasant', { x: h.x - 5, z: h.z + 1 });
-      this.sim.add(1, 'king', { x: 7, z: -5 }); this.sim.add(1, 'peasant', { x: 2, z: -9 });
-      this.sim.gold[0] = 20; this.sideOf = [0, 1];
-      // A trail left by a rival knight near the first hamlet.
-      for (let k = 0; k < 14; k++) this.sim.traces.push({ x: -30 + k * 1.6, z: -45 + k * 0.2, a: 1.45, deep: true, born: 100, side: 1, known: false });
+      this.sim.add(1, 'king', { x: 5, z: -4 }).hp = 90; this.sim.add(1, 'peasant', { x: 1, z: -7 });
+      this.sim.stock[0] = { food: 16, wood: 11 }; this.sideOf = [0, 1];
+      // The rival king passed the first village on his way to the island.
+      for (let k = 0; k < 16; k++) { const t = k / 15; this.sim.traces.push({ x: -26 + 8.6 * t, z: -45 + 18 * t, a: 0.45, king: true, born: 200, side: 1, known: false }); }
     } else this.sim = new Sim(seed);
     this.bot = this.kind === 'easy' || this.kind === 'normal' ? new Bot(this.sideOf[1], this.kind) : null;
     this.phase = 'play'; this.pausedLeft = null;

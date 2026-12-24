@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CASTLES, CASTLE_SCALE, HOMES, HOME_R, HOUSES, LAMPS, RUINS, SITES, type House } from '../../../shared/map.ts';
-import { C, Geo, ROOF, glowMat, rng, solidMat } from './geo.ts';
+import { CASTLES, CASTLE_SCALE, HOMES, HOME_R, HOUSES, LAMPS, RUINS, GATES, HAMLETS, VILLAGE_R, bank, type House } from '../../../shared/map.ts';
+import { C, Geo, ROOF, duskify, glowMat, rng, solidMat } from './geo.ts';
 import { height } from './terrain.ts';
 
 export interface Glow { x: number; y: number; z: number; r: number; color: string; k: number; lamp?: number }
@@ -134,22 +134,17 @@ function local(h: House, x: number, y: number, z: number) { const s = Math.sin(h
 function props(out: Built, g: Geo, part: number) {
   const s = part ? -1 : 1, turn = part ? Math.PI : 0, put = (x: number, z: number, ry: number, fn: () => void) => g.at(x * s, height(x * s, z * s), z * s, ry + turn, fn);
   const fence = (pts: [number, number][]) => { for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 1.7)), a = Math.atan2(bx - ax, bz - az); for (let k = 0; k <= n; k++) put(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, a, () => { g.box(0.2, 1.25, 0.2, C.timberDark, 0, 0.55, 0); if (k < n) for (const y of [0.45, 0.88]) g.box(0.1, 0.14, L / n + 0.1, C.timber, 0, y, L / n / 2, [(k % 2 ? 1 : -1) * 0.03, 0, 0]); }); } };
-  fence([[-36.5, -68.5], [-26, -70], [-24.5, -64]]); fence([[-9.5, -45], [-7.8, -40], [-10, -35.5]]); fence([[-47.5, -36.5], [-46.5, -31], [-39, -30.6]]); fence([[-95.5, -7], [-94.5, -1.5], [-88, 0.6]]);
+  fence([[-95.5, -7], [-94.5, -1.5], [-88, 0.6]]);
   const barrel = (x: number, z: number) => put(x, z, x, () => { g.cyl(0.42, 0.42, 1.05, 8, C.timber, 0, 0.5, 0); g.cyl(0.46, 0.46, 0.1, 8, C.stoneDark, 0, 0.3, 0); g.cyl(0.46, 0.46, 0.1, 8, C.stoneDark, 0, 0.78, 0); });
-  barrel(-26, -62); barrel(-25.2, -61); barrel(-37.4, -37.6); barrel(-33.8, 5.2); barrel(-55.6, -55); barrel(-54.7, -54.2);
+  barrel(-16.8, -53.6); barrel(-16, -54.6); barrel(-39.6, -52.8); barrel(-33.8, 5.2); barrel(8.6, -4.4); barrel(-55.6, -55); barrel(-54.7, -54.2);
   // Woodshed.
-  put(-47.5, -32.5, 0.5, () => { for (const x of [-1.3, 1.3]) for (const z of [-0.9, 0.9]) g.box(0.18, 1.9, 0.18, C.timberDark, x, 0.9, z); for (let i = 0; i < 6; i++) g.box(0.58, 0.14, 2.6, C.timber, -1.5 + i * 0.6, 2.05 - i * 0.05, 0, [0, 0, -0.08], 0.12); for (let i = 0; i < 7; i++) g.cyl(0.2, 0.2, 1.5, 6, i % 2 ? '#a07a58' : C.timber, -0.9 + (i % 4) * 0.45, 0.25 + Math.floor(i / 4) * 0.36, 0, [Math.PI / 2, 0, 0]); });
+  put(-15.6, -43.2, 1.1, () => { for (const x of [-1.3, 1.3]) for (const z of [-0.9, 0.9]) g.box(0.18, 1.9, 0.18, C.timberDark, x, 0.9, z); for (let i = 0; i < 6; i++) g.box(0.58, 0.14, 2.6, C.timber, -1.5 + i * 0.6, 2.05 - i * 0.05, 0, [0, 0, -0.08], 0.12); for (let i = 0; i < 7; i++) g.cyl(0.2, 0.2, 1.5, 6, i % 2 ? '#a07a58' : C.timber, -0.9 + (i % 4) * 0.45, 0.25 + Math.floor(i / 4) * 0.36, 0, [Math.PI / 2, 0, 0]); });
   const cart = (cx: number, cz: number, a: number, sack: string) => put(cx, cz, a, () => { g.box(1.8, 0.14, 3, C.timber, 0, 0.95, 0); for (const x of [-0.9, 0.9]) { g.box(0.12, 0.6, 3, C.timber, x, 1.3, 0); for (const z of [-0.85, 0.85]) { g.cyl(0.62, 0.62, 0.14, 10, C.timberDark, x * 1.2, 0.6, z, [0, 0, Math.PI / 2]); g.cyl(0.42, 0.42, 0.16, 10, C.timber, x * 1.2, 0.6, z, [0, 0, Math.PI / 2]); } g.box(0.12, 0.12, 2.2, C.timberDark, x * 0.55, 0.85, 2.4, [0.12, 0, 0]); } g.box(1.8, 0.6, 0.12, C.timber, 0, 1.3, -1.45); for (const [x, y, z] of [[-0.4, 1.35, -0.8], [0.4, 1.4, -0.6], [-0.3, 1.38, 0.2], [0.42, 1.36, 0.4], [0, 1.85, -0.3]]) g.lump(0.46, sack, x, y, z, 0.1, 1, 0.75); });
-  cart(-73, -26.5, 0.6, '#d9b45c'); cart(18.5, -61, 1.4, '#e0b13e');
+  cart(-73, -26.5, 0.6, '#d9b45c'); cart(17, -65.5, 1.4, '#e0b13e');
   // Haystacks beside the field.
   for (const [hx, hz, k] of [[-93, 0.5, 1], [-90.6, 3, 0.8], [-74.3, -1.500, 0.9]]) put(hx, hz, hx, () => { g.cyl(1.0 * k, 1.35 * k, 1.5 * k, 9, '#d9b45c', 0, 0.7 * k, 0); g.cone(1.15 * k, 1.1 * k, 9, '#e6c878', 0, 1.95 * k, 0); });
-  // The mine: a rocky knoll with golden veins and a timbered entrance.
-  const q = SITES[part * 2 + 1]; g.at(q.x, height(q.x, q.z), q.z, 0.5 + turn, () => {
-    g.lump(3.5, '#8f8488', 0, 1.1, -0.3, 0.16, 1, 0.95, 0.1, true); g.lump(2.2, '#a0948f', -2.2, 0.7, 0.7, 0.2, 1, 0.8, 0.1, true); g.lump(1.9, '#877c84', 2.4, 0.6, -0.8, 0.2, 1, 0.8, 0.1, true);
-    g.box(2.3, 2.5, 0.5, '#2c2430', 0, 1.2, 2.75); for (const x of [-1.3, 1.3]) g.box(0.42, 2.9, 0.5, C.timber, x, 1.4, 3); g.box(3.4, 0.45, 0.6, C.timber, 0, 2.95, 3);
-    for (const [x, y, z, a] of [[-1.6, 3.2, 1.2, 0.5], [1.2, 3.7, 0.7, -0.4], [2.9, 1.7, 0.6, -0.9], [-3.2, 1.6, 1.6, 0.8], [0.3, 4.3, -0.6, 0.1], [2.2, 2.2, 1.9, -0.6]]) { g.cone(0.4, 1.3, 5, '#ffd35c', x, y, z, [0.4, 0, a], 0.12); g.cone(0.26, 0.85, 5, '#ffe28a', x + 0.4, y - 0.1, z + 0.2, [0.6, 0, a - 0.5], 0.12); }
-  });
-  out.glows.push({ x: q.x, y: 0, z: q.z + 1, r: 6.5, color: '#ffc04a', k: 0.4 });
+  // The village well.
+  put(-20.6, -44.6, 0.4, () => { g.cyl(1.25, 1.35, 1.1, 9, C.stone, 0, 0.5, 0); g.cyl(1.4, 1.4, 0.22, 9, C.stoneLight, 0, 1.1, 0); g.cyl(0.95, 0.95, 0.06, 9, '#27415c', 0, 1.2, 0); for (const x of [-1.1, 1.1]) g.box(0.18, 2.3, 0.18, C.timberDark, x, 2.1, 0); for (const s of [-1, 1]) g.box(3, 0.14, 1.3, C.tile, 0, 3.4, s * 0.5, [s * 0.65, 0, 0]); });
   // Standing stones.
   const u = RUINS[part]; for (let i = 0; i < 8; i++) { const a = ((i + 0.22) / 8) * Math.PI * 2, x = u.x + Math.cos(a) * 6, z = u.z + Math.sin(a) * 6, tall = [3.6, 2.2, 4, 3.2, 1.3, 3.8, 2.8, 4.2][i]; g.at(x, height(x, z) - 0.2, z, -a, () => { g.box(1, tall, 1.6, i % 2 ? C.stoneLight : C.stone, 0, tall / 2, 0, [0, 0, (i % 3 - 1) * 0.07], 0.08); if (i === 2 || i === 7) g.box(1.1, 0.6, 5.2, C.stoneLight, 0, tall + 0.2, 1.6, [0.05, 0, 0], 0.08); }); }
   g.lump(1.1, C.stoneLight, u.x, height(u.x, u.z) + 0.35, u.z, 0.12, 1, 0.6);
@@ -157,12 +152,41 @@ function props(out: Built, g: Geo, part: number) {
   const h = HOMES[part]; for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.3, x = h.x + Math.cos(a) * HOME_R, z = h.z + Math.sin(a) * HOME_R; g.at(x, height(x, z), z, 0.3, () => { g.cyl(0.07, 0.09, 2.5, 5, C.timberDark, 0, 1.2, 0); g.ball(0.13, C.gold, 0, 2.5, 0); g.tri([0.05, 2.35, 0], [0.05, 1.65, 0], [1.05, 2, 0], ROOF[part]); g.tri([0.05, 1.65, 0], [0.05, 2.35, 0], [1.05, 2, 0], ROOF[part]); }); }
 }
 
+/** Low wall, gate arches and bunting: one village, one whole. Cloth wears the colour of the owner. */
+export function buildVillages(): { group: THREE.Group; cloth: THREE.MeshLambertMaterial[] } {
+  const group = new THREE.Group(), cloth: THREE.MeshLambertMaterial[] = [];
+  HAMLETS.forEach((h, k) => {
+    const g = new Geo(70 + k), c = new Geo(1), r = rng(12 + k), R = VILLAGE_R[k], W = '#ffffff';
+    const both = (a: number[], b: number[], d: number[], f = 1) => { c.tri(a, b, d, W, f); c.tri(a, d, b, W, f * 0.92); };
+    const n = Math.round((R * 6.283) / 1.5);
+    if (k !== 1) for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, x = h.x + Math.cos(a) * R, z = h.z + Math.sin(a) * R; if (GATES.some((q) => Math.hypot(q.x - x, q.z - z) < 3.3)) continue;
+      g.at(x, height(x, z), z, Math.PI / 2 - a, () => { g.box(1.62, 1.1 + r() * 0.22, 0.75, r() > 0.5 ? C.stone : '#8b8e9b', 0, 0.45, 0, undefined, 0.08); g.box(1.66, 0.2, 0.95, C.stoneLight, 0, 1.08, 0, [0, 0, (r() - 0.5) * 0.08], 0.08); if (i % 4 === 0) { g.box(0.16, 2.6, 0.16, C.timberDark, 0, 2.1, 0); g.ball(0.17, C.gold, 0, 3.5, 0); both([0.08, 3.3, 0], [0.08, 2.4, 0], [1.25, 2.85, 0]); } });
+    }
+    for (const q of GATES.filter((v) => v.hamlet === k)) g.at(q.x, height(q.x, q.z), q.z, q.rot, () => c.at(q.x, height(q.x, q.z), q.z, q.rot, () => {
+      for (const s of [-1, 1]) { g.box(1.2, 1.5, 1.2, C.stone, s * 3.1, 0.6, 0, undefined, 0.08); g.box(0.45, 5, 0.45, C.timber, s * 3.1, 2.9, 0); g.box(0.24, 1.7, 0.24, C.timberDark, s * 2.5, 4.5, 0, [0, 0, s * 0.75]); }
+      g.box(7.6, 0.42, 0.5, C.timber, 0, 5.3, 0); for (const s of [-1, 1]) g.box(7.9, 0.16, 1.1, C.tile, 0, 5.85, s * 0.42, [s * 0.6, 0, 0]);
+      for (const s of [-1, 1]) for (const f of [0.32, -0.32]) { const x = s * 1.7; both([x - 0.75, 5.1, f], [x - 0.75, 3.5, f], [x + 0.75, 5.1, f]); both([x + 0.75, 5.1, f], [x - 0.75, 3.5, f], [x + 0.75, 3.5, f], 0.96); both([x - 0.75, 3.5, f], [x, 2.9, f], [x + 0.75, 3.5, f], 0.94); }
+    }));
+    // Strings of pennants from the flagpole to short posts around the square.
+    const y0 = height(h.x, h.z); for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.52, x = h.x + Math.cos(a) * 8.4, z = h.z + Math.sin(a) * 8.4; if (bank({ x, z }) < 1.5 || GATES.some((q) => q.hamlet === k && Math.abs(Math.atan2(Math.sin(a - Math.atan2(q.z - h.z, q.x - h.x)), Math.cos(a - Math.atan2(q.z - h.z, q.x - h.x)))) < 0.32)) continue; const y1 = height(x, z);
+      g.at(x, y1, z, 0, () => { g.box(0.2, 3.9, 0.2, C.timberDark, 0, 1.9, 0); g.ball(0.18, C.gold, 0, 3.95, 0); });
+      const m = 9, at = (t: number) => [h.x + (x - h.x) * t, y0 + 5.6 + (y1 + 3.7 - y0 - 5.6) * t - Math.sin(t * Math.PI) * 0.9, h.z + (z - h.z) * t];
+      for (let j = 0; j < m; j++) { const p = at((j + 0.1) / m), q = at((j + 0.72) / m), o = at((j + 0.41) / m); both(p, [o[0], o[1] - 0.62, o[2]], q, j % 2 ? 0.8 : 1.05); }
+    }
+    const wall = new THREE.Mesh(g.ground(0.66, 1.6).build(), solidMat()); wall.castShadow = wall.receiveShadow = true;
+    const mat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, color: '#e6dcc8', side: THREE.DoubleSide })); cloth.push(mat); const m = new THREE.Mesh(c.build(), mat); m.castShadow = true; group.add(wall, m);
+  });
+  return { group, cloth };
+}
+
 export function buildBuildings(): Built {
   const out: Built = { group: new THREE.Group(), flames: [], chimneys: [], glows: [], wheels: [], banners: [], lampHeads: [] };
   castle(out, 0); castle(out, 1);
   for (let part = 0; part < 2; part++) {
     const g = new Geo(40 + part), l = new Geo(2);
-    HOUSES.slice(part * 6, part * 6 + 6).forEach((h, i) => house(out, g, l, h, i));
+    HOUSES.slice(part * 8, part * 8 + 8).forEach((h, i) => house(out, g, l, h, i));
     props(out, g, part);
     const m = new THREE.Mesh(g.ground(0.62, 2.6).build(), solidMat()); m.castShadow = m.receiveShadow = true; out.group.add(m, new THREE.Mesh(l.build(), glowMat()));
   }

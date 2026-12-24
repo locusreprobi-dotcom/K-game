@@ -1,19 +1,20 @@
 # Decisions
 
-- **Home sanctuary.** Nobody can be attacked on the green in front of their own castle before 10:00. Without it, half of the bot matches ended with a rush in the first minute.
-- **Four bridges, not two.** Three routes between the castles, and an island hamlet in the middle, make the map harder to camp.
-- **Hamlet ownership is public.** Raising a real flag tells the rival where the king was. Income costs secrecy.
-- **Everyone can gather, peasants carry twice as much.** The sack looks the same on every back, so a king can pose as a farmhand and work itself becomes a clue.
-- **One clear strength per role.** Knight: takes a king in 2 s instead of 3. Thief: takes the gold of whoever it beats. Witch: reads tracks from afar and senses ambushes. Peasant: gathers double.
-- **Afternoon, turning to dusk.** The match starts in daylight. Unseen land is washed out rather than black, so the valley always reads.
-- **One hint at a time.** The goal panel shows the fixed goal and a single next step; clicking it moves the camera and selects the right people.
-- **Close tracks only.** Footprints appear within 12 m of a unit; otherwise a knight would give itself away at once.
-- **New name after every disappearance.** Rival units get a fresh random id whenever they come back into sight, so they cannot be followed through the fog.
-- **Rival footprints and own footprints are flagged apart.** A player always knows where their own people walked, so this reveals nothing.
+- **A plain real-time strategy first, one secret on top.** Players gather wheat and timber, hire people, fight with health bars and take villages. The only secret is who hides under the rival's hoods, above all which one is the king. Earlier versions (instant kills by role, flags only for kings, four kinds of forged clues) were hard to follow and were dropped.
+- **Fighters act on their own.** Idle fighters attack rivals within 12 m. "Guard the king" makes them follow him.
+- **An escort works.** A king with a fighter nearby takes half damage, and two raiders lose against four guards (see the tests).
+- **How a king is found.** A fight drops the hood, the spy looks under hoods from 9 m, and kings leave golden footprints. A false crown forges them for a minute.
+- **Only rival footprints are drawn**, in the rival's colour, and only where the rival walked unseen. Otherwise golden tracks would point at whoever is in plain sight.
+- **Everyone can gather, peasants carry twice as much.** A king can pose as a farmhand.
+- **Villages belong to whoever stands in them.** A wall, gates and bunting in the owner's colour make each one read as a single place.
+- **Castle archers** cover the home green, so early rushes fail.
+- **New name after every disappearance.** Rival units get a fresh random id whenever they come back into sight.
+- **Hints weigh the odds.** The goal panel shows one next step and never sends a weak group against a castle.
 - **Solo play runs the same `Room` in the page.** The bot receives the filtered snapshot a human would get.
 - **One Node process, no database.** Rooms live in memory. Use a single instance.
-- **Style reference:** `reference/dolina.png`. Painted ground texture, muted roofs, columnar cliffs, teal to violet river.
-- **Audio comes from Warbell.** It replaced the first soundtrack, which stays in the git history. Tension changes only with what the player can perceive.
+- **Loudness is measured, not guessed.** `scripts/levels.py` writes a gain for every file; volumes in `sfx.ts` and `music.ts` start from equal loudness.
+- **Audio comes from Warbell.** Tension changes only with what the player can perceive.
+- **Style reference:** `reference/dolina.png`.
 
-## Balance, bot against bot, 240 matches
-Blue 46.7%, red 53.3%, within the noise of this sample. Median about 9:45, 90% under 12:20. Bots lose about 55 people per match between them, mostly cheap peasants, so matches are busy. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.
+## Balance, bot against bot, 120 matches
+Blue 52.5%, red 47.5%. Median between 11 and 14 minutes, 90% under 15:03. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.

@@ -1,3 +1,4 @@
+import { level } from './levels.ts';
 /** One-shot sounds. A name with several takes never plays the same one twice in a row. */
 const TAKES = {
   click: ['menu-select'], coin: ['gold-pickup'], buy: ['shop-open'], spawn: ['chest-open'], cloth: ['forage'], swing: ['sword-swing'], puff: ['sand-dash'],
@@ -20,27 +21,28 @@ export class Sfx {
   private play(name: Name, vol: number, rate = 1, jitter = 0.05, delay = 0) {
     const t = TAKES[name], prev = this.last.get(name) ?? -1; let i = Math.floor(Math.random() * t.length); if (i === prev && t.length > 1) i = (i + 1) % t.length; this.last.set(name, i);
     const b = this.bank.get(t[i]); if (!b || vol < 0.01) return;
-    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.playbackRate.value = rate * (1 + (Math.random() - 0.5) * 2 * jitter); g.gain.value = vol; s.connect(g).connect(this.out); s.start(this.ctx.currentTime + delay);
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.playbackRate.value = rate * (1 + (Math.random() - 0.5) * 2 * jitter); g.gain.value = vol * level(`sfx/${t[i]}`); s.connect(g).connect(this.out); s.start(this.ctx.currentTime + delay);
   }
 
-  click() { this.play('click', 0.35); }
-  order() { this.play('click', 0.2, 1.35); }
-  no() { this.play('thud', 0.5, 0.9); }
-  coin() { this.play('coin', 0.3); }
-  buy() { this.play('buy', 0.5); }
-  spawn() { this.play('spawn', 0.4); }
-  trick() { this.play('cloth', 0.6); }
-  throwStone() { this.play('swing', 0.5, 1.3); }
+  // Every file is levelled first, so these numbers alone decide what is louder.
+  click() { this.play('click', 0.22); }
+  order() { this.play('click', 0.14, 1.35); }
+  no() { this.play('thud', 0.35, 0.9); }
+  coin() { this.play('coin', 0.35); }
+  buy() { this.play('buy', 0.4); }
+  spawn() { this.play('spawn', 0.35); }
+  trick() { this.play('cloth', 0.4); }
   /** Every role steps alike: only the ground makes a difference. */
-  step(vol: number, on: Surface) { this.play(on, vol * 0.75, 1, 0.08); }
-  birds(vol: number) { this.play('crows', vol * 0.8); }
-  lamp(vol: number) { this.play('puff', vol * 0.35, 1.5); }
-  hood() { this.play('swing', 0.45, 0.8); }
-  lock(king: boolean) { this.play('block', 0.55); if (king) this.play('bell', 0.8, 1, 0, 0.12); }
-  clash() { this.play('hit', 0.6); this.play('heavy', 0.6, 1, 0.05, 0.06); }
-  flag(mine: boolean) { if (mine) this.play('fanfare', 0.38, 1.12, 0); else this.play('horn', 0.35, 1.1, 0); }
-  fake() { this.play('cloth', 0.55, 0.8); }
-  horn() { this.play('horn', 0.8, 0.85, 0); this.play('roll', 0.45, 1, 0, 0.7); }
-  unhood() { this.play('crack', 0.7, 1, 0); }
-  end(won: boolean, king: boolean) { if (king) { this.play('crit', 0.6, 1, 0); } if (won) this.play('fanfare', 0.9, 1, 0, 0.45); else { this.play('hum', 0.8, 0.8, 0, 0.35); this.play('roll', 0.6, 0.9, 0, 0.5); } }
+  step(vol: number, on: Surface) { this.play(on, vol * 0.13, 1, 0.08); }
+  hood() { this.play('swing', 0.3, 0.8); }
+  hit(vol: number) { this.play('hit', 0.12 + vol * 0.38); }
+  shot(vol: number, magic: boolean) { if (magic) this.play('puff', 0.08 + vol * 0.3, 1.5); else this.play('swing', 0.08 + vol * 0.25, 1.4); }
+  fall(vol: number) { this.play('heavy', vol * 0.55); }
+  chop(vol: number) { this.play('block', vol * 0.16, 0.75); }
+  tree(vol: number) { this.play('heavy', vol * 0.35, 0.7); this.play('crows', vol * 0.18); }
+  found() { this.play('bell', 0.55, 1, 0); }
+  flag(mine: boolean) { if (mine) this.play('fanfare', 0.42, 1.12, 0); else this.play('horn', 0.4, 1.1, 0); }
+  horn() { this.play('horn', 0.5, 0.85, 0); this.play('roll', 0.4, 1, 0, 0.7); }
+  unhood() { this.play('crack', 0.5, 1, 0); }
+  end(won: boolean, king: boolean) { if (king) this.play('crit', 0.5, 1, 0); if (won) this.play('fanfare', 0.6, 1, 0, 0.45); else { this.play('hum', 0.5, 0.8, 0, 0.35); this.play('roll', 0.4, 0.9, 0, 0.5); } }
 }

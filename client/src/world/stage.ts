@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { CFG } from '../../../shared/config.ts';
 import { H, HAMLETS, W } from '../../../shared/map.ts';
 import type { HamletView, P, Side } from '../../../shared/types.ts';
-import { buildBuildings } from './buildings.ts';
+import { buildBuildings, buildVillages } from './buildings.ts';
 import { Effects } from './effects.ts';
 import { C, Geo, TEAM, U, duskify, solidMat } from './geo.ts';
-import { buildNature } from './nature.ts';
+import { buildNature, type Woods } from './nature.ts';
 import { Post } from './post.ts';
 import { buildTerrain, height, standY } from './terrain.ts';
 
@@ -27,7 +28,7 @@ export class Stage {
   private sun = new THREE.DirectionalLight('#ffe0b4', 2.5); private hemi = new THREE.HemisphereLight('#cfe2ff', '#a39a72', 2.1); private skyMat!: THREE.ShaderMaterial; private post!: Post; private day = 0;
   private vis = new Float32Array(VW * VH); private visTex: THREE.DataTexture; private visGoal = new Float32Array(VW * VH);
   private flags: { cloth: THREE.Mesh; base: THREE.Mesh; mats: THREE.MeshLambertMaterial; y: number }[] = [];
-  private quality: Quality = 'medium';
+  private quality: Quality = 'medium'; woods!: Woods; private cloth!: THREE.MeshLambertMaterial[];
   private ray = new THREE.Raycaster(); private v = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, gameTime: () => number) {
@@ -40,7 +41,7 @@ export class Stage {
     this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.12; s.add(this.sun, this.sun.target);
     const fill = new THREE.DirectionalLight('#a9c4ff', 0.35); fill.position.set(60, 40, -50); s.add(fill);
     s.add(this.sky(), buildTerrain()); this.sun.shadow.radius = 3; this.sun.shadow.intensity = 0.62;
-    const b = buildBuildings(); s.add(b.group, buildNature(b.glows));
+    const b = buildBuildings(); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
     this.fx = new Effects(b, b.glows, gameTime); s.add(this.fx.group);
     this.buildFlags(); this.post = new Post(this.renderer, s, this.camera); this.setQuality('medium'); this.setTime(0);
   }
@@ -55,7 +56,7 @@ export class Stage {
       const pole = new THREE.Mesh(g.build(), solidMat()); pole.position.set(h.x, y, h.z); pole.castShadow = true;
       const geo = new THREE.PlaneGeometry(2.9, 1.7, 7, 2).translate(1.5, 0, 0), mat = duskify(new THREE.MeshLambertMaterial({ color: '#d8cfc0', side: THREE.DoubleSide, flatShading: true }));
       const cloth = new THREE.Mesh(geo, mat); cloth.position.set(h.x, y + 6.4, h.z); cloth.castShadow = true;
-      const base = new THREE.Mesh(new THREE.RingGeometry(2.85, 3.05, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d8cfc0', transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false })); base.position.set(h.x, y + 0.3, h.z); base.renderOrder = 2;
+      const base = new THREE.Mesh(new THREE.RingGeometry(CFG.captureRadius - 0.16, CFG.captureRadius + 0.16, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d8cfc0', transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false })); base.position.set(h.x, y + 0.3, h.z); base.renderOrder = 2;
       this.scene.add(pole, cloth, base); this.flags.push({ cloth, base, mats: mat, y: y + 6.4 });
     });
   }
@@ -68,7 +69,7 @@ export class Stage {
   setHamlets(hs: HamletView[] | null) {
     this.flags.forEach((f, i) => {
       const h = hs?.[i], side: Side | null = h?.flag ? h.flag.side : (h?.owner ?? null), col = side === null ? '#d8cfc0' : TEAM[side];
-      f.mats.color.set(col); (f.base.material as THREE.MeshBasicMaterial).color.set(h?.owner != null ? TEAM[h.owner] : '#d8cfc0');
+      f.mats.color.set(col); (f.base.material as THREE.MeshBasicMaterial).color.set(h?.flag ? TEAM[h.flag.side] : h?.owner != null ? TEAM[h.owner] : '#efe6d2'); this.cloth[i].color.set(h?.owner != null ? TEAM[h.owner] : '#e6dcc8');
       f.cloth.userData.y = h?.flag ? f.y - 4.4 * (1 - h.flag.k) : f.y;
     });
   }
@@ -145,7 +146,7 @@ export class Stage {
       const y = fl.cloth.userData.y ?? fl.y; fl.cloth.position.y += (y - fl.cloth.position.y) * Math.min(1, dt * 7);
       const p = fl.cloth.geometry.attributes.position; for (let n = 0; n < p.count; n++) { const px = p.getX(n); p.setZ(n, Math.sin(px * 1.9 - U.uTime.value * 4 + i) * 0.13 * px); } p.needsUpdate = true;
     });
-    this.fx.update(dt, c.d);
+    this.fx.update(dt, c.d); this.woods.update(dt);
   }
   render() { if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render(this.day); }
 }

@@ -28,19 +28,21 @@ export const HOMES: P[] = [gate(0, 24), gate(1, 24)];
 export const isHome = (side: Side, p: P) => dist(HOMES[side], p) < HOME_R || inCastle(side, p);
 
 export const HAMLETS: P[] = [{ x: -28, z: -50 }, { x: 0, z: 0 }, { x: 28, z: 50 }];
-/** Where gold comes from: a safe field near home and a rich, contested mine. */
-export interface Site extends P { r: number; kind: 'field' | 'mine'; rich: boolean }
-const field: Site = { x: -84, z: -12, r: 9, kind: 'field', rich: false }, mine: Site = { x: 26, z: -62, r: 6, kind: 'mine', rich: true };
-export const SITES: Site[] = [field, mine, { ...field, ...mirror(field) }, { ...mine, ...mirror(mine) }];
+/** Wheat fields: a safe one near each castle, and a rich one far out that both sides can reach. */
+export interface Site extends P { r: number; kind: 'field' | 'forest'; rich: boolean }
+const near: Site = { x: -84, z: -12, r: 9, kind: 'field', rich: false }, rich: Site = { x: 27, z: -64, r: 7.5, kind: 'field', rich: true };
+export const FIELDS: Site[] = [near, rich, { ...near, ...mirror(near) }, { ...rich, ...mirror(rich) }];
 /** Old stone circles, just to look at. */
 export const RUINS: P[] = [{ x: -84, z: 42 }, { x: 84, z: -42 }];
 
 export interface House extends P { rot: number; w: number; d: number; kind: number; mill?: 'water' | 'wind' }
+/** A house of the village around `c`, facing its flag. */
+const round = (c: P, deg: number, r: number, kind: number): House => { const a = (deg * Math.PI) / 180, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r; return { x, z, rot: Math.atan2(c.x - x, c.z - z), w: 6.6, d: 5.2, kind }; };
+/** Radius of the ground that belongs to each village. */
+export const VILLAGE_R = [17, 13.5, 17];
 const half: House[] = [
-  { x: -31, z: -65, rot: 0.15, w: 7.4, d: 5.6, kind: 0 },
-  { x: -13.5, z: -40.5, rot: -0.5, w: 7, d: 5.4, kind: 1 },
-  { x: -42, z: -35.5, rot: 2.75, w: 7, d: 5.4, kind: 2 },
-  { x: -12.5, z: 7.5, rot: 1.0, w: 6.6, d: 5.2, kind: 3 },
+  round(HAMLETS[0], -44, 12.2, 1), round(HAMLETS[0], -90, 12.4, 3), round(HAMLETS[0], -137, 12.2, 1), round(HAMLETS[0], 117, 12, 3),
+  { x: 6.3, z: -9.1, rot: -0.6, w: 6, d: 5, kind: 1 }, { x: 13.2, z: -1.8, rot: -1.43, w: 6, d: 5, kind: 3 },
   { x: -37.5, z: 1.5, rot: -2.5, w: 6.6, d: 5.6, kind: 1, mill: 'water' },
   { x: -97, z: -19, rot: 0.9, w: 5, d: 5, kind: 2, mill: 'wind' },
 ];
@@ -82,6 +84,8 @@ const F: (P & { r: number })[] = [
 const G: [Grove, Grove][] = [['pine', 'birch'], ['autumn', 'pine'], ['birch', 'oak'], ['oak', 'autumn'], ['blossom', 'blossom']];
 export const FORESTS: Forest[] = [...F.map((f, i) => ({ ...f, grove: G[i][0] })), ...F.map((f, i) => ({ ...mirror(f), r: f.r, grove: G[i][1] }))];
 export const forestAt = (p: P) => FORESTS.findIndex((f) => dist(f, p) < f.r);
+/** Everything that can be worked: fields first, then forests. */
+export const SITES: Site[] = [...FIELDS, ...FORESTS.map((f): Site => ({ x: f.x, z: f.z, r: f.r, kind: 'forest', rich: false }))];
 
 const b0 = BRIDGES[0], b2 = BRIDGES[2];
 /** Point on a bridge axis, `l` metres from its middle. */
@@ -98,7 +102,7 @@ function curve(p: P[]): P[] {
 const roads: P[][] = [
   [gate(0, 6), gate(0, 14), HOMES[0], { x: -48, z: -46 }, HAMLETS[0], { x: -22, z: -38 }, end(b0, -9), end(b0, 9), { x: -6, z: -8 }, HAMLETS[1]],
   [HOMES[0], { x: -70, z: -28 }, { x: -77, z: -10 }, { x: -78, z: 6 }, { x: -70, z: 20 }, end(b2, -10), end(b2, 9), { x: -40, z: 52 }, { x: -27, z: 57 }],
-  [HAMLETS[0], { x: -12, z: -51 }, { x: 8, z: -52 }, { x: 27, z: -57 }],
+  [HAMLETS[0], { x: -12, z: -51 }, { x: 8, z: -52 }, { x: 25, z: -57 }],
 ].map(curve);
 export const ROADS: P[][] = [...roads, ...roads.map((r) => r.map(mirror))];
 export function roadDist(p: P): number {
@@ -110,6 +114,19 @@ export function roadDist(p: P): number {
   }
   return d;
 }
+
+/** Where roads enter a village. */
+export const GATES: (P & { hamlet: number; rot: number })[] = [];
+HAMLETS.forEach((h, k) => {
+  for (const road of ROADS) for (let i = 1; i < road.length; i++) {
+    const a = road[i - 1], b = road[i], da = dist(a, h) - VILLAGE_R[k], db = dist(b, h) - VILLAGE_R[k]; if (da * db > 0) continue;
+    const t = da / (da - db || 1), p = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+    if (GATES.every((g) => dist(g, p) > 5)) GATES.push({ ...p, hamlet: k, rot: Math.atan2(p.x - h.x, p.z - h.z) });
+  }
+});
+/** The low wall around the two villages on dry land. */
+const wall = (p: P) => HAMLETS.some((h, k) => k !== 1 && Math.abs(dist(h, p) - VILLAGE_R[k]) < 0.75) && GATES.every((g) => dist(g, p) > 3.4);
+export const villageAt = (p: P) => HAMLETS.findIndex((h, k) => dist(h, p) < VILLAGE_R[k]);
 
 const L: P[] = [{ x: -52, z: -41.5 }, { x: -37, z: -45 }, { x: -20, z: -46 }, { x: -70, z: -17 }, { x: -73, z: 6 }, { x: -24.5, z: -25 }, { x: 4, z: -47.500 }, { x: -7, z: -4 }];
 export const LAMPS: P[] = [...L, ...L.map(mirror)];
@@ -123,7 +140,7 @@ export function solid(p: P): boolean {
     if (ax < 11 && az < 11 && (ax > 8.4 || az > 8.4) && !(l.z > 0 && ax < 2)) return true;
     if (ax < 4.8 && l.z < -1.5 && l.z > -9) return true;
   }
-  for (const q of SITES) if (q.kind === 'mine' && dist(q, p) < 3.4) return true;
+  if (wall(p)) return true;
   for (const q of RUINS) if (dist(q, p) > 5 && dist(q, p) < 7 && Math.sin(Math.atan2(p.z - q.z, p.x - q.x) * 8) > 0.35) return true;
   for (const h of HOUSES) {
     const dx = p.x - h.x, dz = p.z - h.z, s = Math.sin(h.rot), k = Math.cos(h.rot);

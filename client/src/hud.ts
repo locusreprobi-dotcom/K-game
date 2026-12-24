@@ -1,24 +1,28 @@
 import { CFG } from '../../shared/config.ts';
-import { H, HAMLETS, W } from '../../shared/map.ts';
-import type { Buyable, P, Role, Snapshot, Trick } from '../../shared/types.ts';
+import { FIELDS, H, HAMLETS, W } from '../../shared/map.ts';
+import type { Buyable, P, Snapshot } from '../../shared/types.ts';
 import { btn, el } from './dom.ts';
 import type { Game } from './game.ts';
 import { ICON } from './icons.ts';
 import { drawValley } from './minimap.ts';
 import * as T from './text.ts';
 
-const BUY: Buyable[] = ['peasant', 'thief', 'witch', 'knight'], TRICKS: Trick[] = ['boots', 'stone', 'lamp', 'felt'];
+const BUY: Buyable[] = ['peasant', 'thief', 'witch', 'knight'];
+const QUICK = [
+  ['food', 'Koś zboże', 'Idzie na najbliższe pole i nosi zboże do domu. Każdy może pracować, ale chłop nosi dwa razy więcej.'], ['wood', 'Ścinaj drzewa', 'Idzie do najbliższego lasu i nosi drewno do domu.'],
+  ['guard', 'Strzeż króla', 'Chodzi za królem i atakuje każdego, kto się zbliży. Król z obstawą traci połowę życia od ciosu.'], ['crown', 'Złote ślady', 'Przez minutę zostawia złote ślady, takie jak król. Rywal pójdzie za niewłaściwą osobą.'],
+] as const;
 
 /** Everything drawn over the valley during a match. */
 export class Hud {
   root = el('div', { class: 'hud' });
-  private gold = el('b'); private clock = el('div', { class: 'clock' }); private phase = el('div', { class: 'phase' });
+  private food = el('b'); private wood = el('b'); private clock = el('div', { class: 'clock' }); private phase = el('div', { class: 'phase' });
   private hamlets = HAMLETS.map((_, i) => el('i', { class: 'ham', html: ICON.flag, 'data-tip': T.HAMLET[i] }));
-  private shop: HTMLButtonElement[] = []; private tricks: HTMLButtonElement[] = []; private unit = el('div', { class: 'panel unit' }); private face = el('i', { class: 'face' }); private who = el('div', { class: 'who' }); private duel = el('div', { class: 'duel' }); private shown = '';
+  private shop: HTMLButtonElement[] = []; private quick: HTMLButtonElement[] = []; private unit = el('div', { class: 'panel unit' }); private face = el('i', { class: 'face' }); private who = el('div', { class: 'who' }); private life = el('div', { class: 'life' }, el('b')); private shown = '';
   private goalText = el('p'); private goalIcon = el('i'); private goal!: HTMLButtonElement; private status = el('div', { class: 'status' }); private uiTip = false;
   private cards = el('div', { class: 'cards' }); private cardMap = new Map<number, HTMLButtonElement>(); private toasts = el('div', { class: 'toasts', 'aria-live': 'polite' }); private banner = el('div', { class: 'banner', 'aria-live': 'assertive' });
   private tipBox = el('div', { class: 'tip', role: 'tooltip' }); private boxEl = el('div', { class: 'selbox' }); private labelBox = el('div', { class: 'labels' }); private labelMap = new Map<string, HTMLElement>();
-  private map = el('canvas'); private mapBg = document.createElement('canvas'); private mapT; private pings: { p: P; c: string; t: number }[] = []; private note: HTMLElement | null = null; private bannerT = 0;
+  private map = el('canvas'); private mapBg = document.createElement('canvas'); private mapT; private pings: { p: P; c: string; t: number }[] = []; private bannerT = 0;
   private queueBox = el('div', { class: 'queue' });
   tutorial = el('div', { class: 'panel lesson' });
   modal: () => boolean = () => false;
@@ -26,14 +30,14 @@ export class Hud {
 
   constructor(parent: HTMLElement, openMenu: () => void) {
     this.mapT = drawValley(this.mapBg, 440); this.map.width = this.mapBg.width; this.map.height = this.mapBg.height;
-    BUY.forEach((r) => { const b = el('button', { type: 'button', class: 'buy', 'data-tip': T.SKILL[r], onclick: () => this.game?.buy(r) }, el('i', { html: ICON[r] }), el('span', {}, T.ROLE[r]), el('em', {}, String(CFG.cost[r]))); this.shop.push(b); });
-    TRICKS.forEach((t, i) => { const b = el('button', { type: 'button', class: 'trick', 'data-tip': T.TRICK[t].about, onclick: () => this.game?.trick(t) }, el('kbd', {}, String(i + 1)), el('i', { html: ICON[t] }), el('span', {}, T.TRICK[t].name), el('em', {}, String(CFG.tricks[t]))); this.tricks.push(b); });
-    this.unit.append(this.face, el('div', { class: 'about' }, this.who, this.duel), el('div', { class: 'fakes' }, el('span', {}, 'Podrzuć fałszywy trop'), el('div', { class: 'trow' }, ...this.tricks)));
-    this.goal = el('button', { type: 'button', class: 'panel goal', onclick: () => { if (this.game) this.game.follow(this.game.advice()); } }, el('b', {}, 'Cel: pojmij króla rywala'), el('div', { class: 'step' }, this.goalIcon, this.goalText), this.status);
+    BUY.forEach((r) => { const b = el('button', { type: 'button', class: 'buy', 'data-tip': T.SKILL[r], onclick: () => this.game?.buy(r) }, el('i', { html: ICON[r] }), el('span', {}, T.ROLE[r]), el('em', {}, el('u', { html: ICON.food }), String(CFG.cost[r].food), ...(CFG.cost[r].wood ? [el('u', { class: 'w', html: ICON.wood }), String(CFG.cost[r].wood)] : []))); this.shop.push(b); });
+    QUICK.forEach(([k, name, about], i) => { const b = el('button', { type: 'button', class: 'trick', 'data-tip': about, onclick: () => this.game?.quick(k) }, el('kbd', {}, String(i + 1)), el('i', { html: ICON[k === 'guard' ? 'shield' : k] }), el('span', {}, name), el('em', {}, ...(k === 'crown' ? [el('u', { class: 'w', html: ICON.wood }), String(CFG.crownCost)] : []))); this.quick.push(b); });
+    this.unit.append(this.face, el('div', { class: 'about' }, this.who, this.life), el('div', { class: 'fakes' }, el('span', {}, 'Rozkazy'), el('div', { class: 'trow' }, ...this.quick)));
+    this.goal = el('button', { type: 'button', class: 'panel goal', onclick: () => { if (this.game) this.game.follow(this.game.advice()); } }, el('b', {}, 'Cel: pokonaj króla rywala'), el('div', { class: 'step' }, this.goalIcon, this.goalText), this.status);
     this.map.addEventListener('pointerdown', (e) => { const go = (q: PointerEvent) => { const r = this.map.getBoundingClientRect(); this.game?.lookAt(((q.clientX - r.left) / r.width) * W - W / 2, ((q.clientY - r.top) / r.height) * H - H / 2); }; go(e); this.map.setPointerCapture(e.pointerId); this.map.onpointermove = go; this.map.onpointerup = () => { this.map.onpointermove = null; }; });
     this.root.append(this.labelBox, this.boxEl,
       this.goal,
-      el('div', { class: 'panel top' }, el('div', { class: 'purse', 'data-tip': 'Złoto na najmowanie ludzi i podstępy. Zbierają je chłopi, dokładają się wioski.' }, el('i', { html: ICON.gold }), this.gold), el('div', { class: 'when' }, this.clock, this.phase), el('div', { class: 'hams' }, ...this.hamlets)),
+      el('div', { class: 'panel top' }, el('div', { class: 'purse', 'data-tip': 'Zboże. Chłopi koszą je na polach, dokładają się wioski.' }, el('i', { html: ICON.food }), this.food), el('div', { class: 'purse w', 'data-tip': 'Drewno. Chłopi ścinają drzewa w lasach, dokładają się wioski.' }, el('i', { html: ICON.wood }), this.wood), el('div', { class: 'when' }, this.clock, this.phase), el('div', { class: 'hams' }, ...this.hamlets)),
       btn('', openMenu, 'icon menu', { 'aria-label': 'Menu', html: ICON.menu }),
       el('div', { class: 'panel map' }, this.map), el('div', { class: 'bottom' }, this.unit, this.cards),
       el('div', { class: 'panel shop' }, this.queueBox, el('div', { class: 'srow' }, ...this.shop)), this.toasts, this.banner, this.tutorial, this.tipBox);
@@ -43,35 +47,36 @@ export class Hud {
     this.root.addEventListener('pointerout', (e) => { const t = (e.target as HTMLElement).closest?.('[data-tip]'), to = e.relatedTarget as Element | null; if (t && !t.contains(to)) { this.uiTip = false; this.tipBox.classList.remove('on'); } });
   }
   show(on: boolean) { this.root.hidden = !on; }
-  bind(g: Game | null) { this.game = g; this.cardMap.forEach((c) => c.remove()); this.cardMap.clear(); this.labelMap.forEach((c) => c.remove()); this.labelMap.clear(); this.placeMap.forEach((c) => c.remove()); this.placeMap.clear(); this.toasts.replaceChildren(); this.banner.className = 'banner'; this.tutorial.hidden = true; this.closeNote(); this.uiTip = false; this.tip(null); this.pings = []; this.shown = ''; }
+  bind(g: Game | null) { this.game = g; this.cardMap.forEach((c) => c.remove()); this.cardMap.clear(); this.labelMap.forEach((c) => c.remove()); this.labelMap.clear(); this.placeMap.forEach((c) => c.remove()); this.placeMap.clear(); this.toasts.replaceChildren(); this.banner.className = 'banner'; this.tutorial.hidden = true; this.uiTip = false; this.tip(null); this.pings = []; this.shown = ''; }
 
   update(s: Snapshot, g: Game) {
-    this.gold.textContent = String(s.gold);
+    this.food.textContent = String(s.stock.food); this.wood.textContent = String(s.stock.wood);
     this.clock.textContent = T.time(s.time);
     this.phase.textContent = s.zone !== null ? (s.time >= CFG.allUnmasked ? 'bez kapturów' : 'dolina się zamyka') : `mgła za ${T.time(Math.max(0, CFG.zoneStart - s.time))}`;
     const tip = g.advice(), text = tip.text; if (this.goalText.textContent !== text) { this.goalText.textContent = text; this.goalIcon.innerHTML = ICON[tip.icon]; this.goal.classList.remove('new'); void this.goal.offsetWidth; this.goal.classList.add('new'); } this.goal.classList.toggle('urgent', !!tip.urgent); this.goal.hidden = !this.tutorial.hidden;
-    const work = s.units.filter((q) => q.site !== null).length, mine = s.hamlets.filter((h) => h.owner === s.side).length, st = `Zbierają złoto: ${work}. Wioski: ${mine} z 3.`; if (this.status.textContent !== st) this.status.textContent = st;
+    const onWood = s.units.filter((q) => q.site !== null && q.site >= FIELDS.length).length, onFood = s.units.filter((q) => q.site !== null).length - onWood, mine = s.hamlets.filter((h) => h.owner === s.side).length, st = `Przy zbożu: ${onFood}. Przy drewnie: ${onWood}. Wioski: ${mine} z 3.`; if (this.status.textContent !== st) this.status.textContent = st;
     s.hamlets.forEach((h, i) => { const e = this.hamlets[i]; e.className = `ham ${h.owner === null ? '' : h.owner ? 'red' : 'blue'} ${h.owner === s.side ? 'mine' : ''} ${h.flag ? 'busy' : ''}`; e.dataset.tip = `${T.HAMLET[i]}: ${h.owner === null ? 'niczyja' : h.owner === s.side ? 'Twoja' : 'rywala'}.`; });
     const full = s.units.length + s.queue.length >= CFG.maxUnits;
-    BUY.forEach((r, i) => { this.shop[i].disabled = full || s.gold < CFG.cost[r]; });
-    this.queueBox.textContent = s.queue.length ? `Nadchodzi: ${s.queue.map((q) => `${T.ROLE[q.role].toLowerCase()} (${Math.ceil(q.left)} s)`).join(', ')}` : full ? 'Komplet dwunastu postaci' : 'Najmij';
+    BUY.forEach((r, i) => { this.shop[i].disabled = full || s.stock.food < CFG.cost[r].food || s.stock.wood < CFG.cost[r].wood; });
+    this.queueBox.textContent = s.queue.length ? `Nadchodzi: ${s.queue.map((q) => `${T.ROLE[q.role].toLowerCase()} (${Math.ceil(q.left)} s)`).join(', ')}` : full ? 'Komplet czternastu postaci' : 'Najmij';
     const u = g.primary(); this.unit.classList.toggle('on', !!u);
     if (u) {
-      const key = `${u.role}${g.selected.size}${g.aiming}`;
+      const us = s.units.filter((q) => g.selected.has(q.id)), key = `${u.role}${us.length}`;
       if (key !== this.shown) {
         this.shown = key; this.face.innerHTML = ICON[u.role]; this.face.className = `face ${u.role}`;
-        this.who.replaceChildren(el('b', {}, T.ROLE[u.role] + (g.selected.size > 1 ? ` i ${g.selected.size - 1} ${g.selected.size === 2 ? 'osoba' : g.selected.size < 6 ? 'osoby' : 'osób'}` : '')), el('span', {}, g.aiming ? 'Kliknij las w pobliżu postaci.' : T.SKILL[u.role]));
-        const row = (label: string, rs: Role[], cls: string) => (rs.length ? el('div', { class: cls }, el('span', {}, label), ...rs.map((r) => el('i', { html: ICON[r], 'data-tip': T.ROLE[r] }))) : null);
-        this.duel.replaceChildren(...[row('Pokona', T.WINS[u.role], 'wins'), row('Przegra z', T.LOSES[u.role], 'loses')].filter((q): q is HTMLDivElement => !!q));
+        this.who.replaceChildren(el('b', {}, us.length > 1 ? `Zaznaczone postacie: ${us.length}` : T.ROLE[u.role]), el('span', {}, us.length > 1 ? 'Prawy przycisk wydaje rozkaz całej grupie.' : T.SKILL[u.role]));
       }
-      TRICKS.forEach((t, i) => { const left = t === 'boots' ? u.boots : t === 'felt' ? u.felt : 0; this.tricks[i].disabled = s.gold < CFG.tricks[t] || u.mode === 'lock'; this.tricks[i].classList.toggle('on', left > 0 || g.aiming === t); this.tricks[i].querySelector('em')!.textContent = left > 0 ? `${left} s` : String(CFG.tricks[t]); });
+      const hp = us.reduce((a, q) => a + q.hp, 0) / us.length; (this.life.firstElementChild as HTMLElement).style.width = `${hp * 100}%`; this.life.className = `life ${hp < 0.35 ? 'low' : ''}`;
+      const only = us.every((q) => q.role === 'king'), on = { food: us.every((q) => q.site !== null && q.site < FIELDS.length), wood: us.every((q) => q.site !== null && q.site >= FIELDS.length), guard: us.every((q) => q.guard), crown: u.crown > 0 };
+      QUICK.forEach(([k], i) => { const b = this.quick[i]; b.disabled = (k === 'guard' || k === 'crown') && only || (k === 'crown' && s.stock.wood < CFG.crownCost && !u.crown); b.classList.toggle('on', on[k]); if (k === 'crown') b.classList.toggle('run', u.crown > 0); b.dataset.left = u.crown > 0 ? `${u.crown} s` : ''; });
     }
     const seen = new Set<number>();
     for (const v of s.units) {
       seen.add(v.id); let c = this.cardMap.get(v.id);
-      if (!c) { c = el('button', { type: 'button', class: 'card', 'aria-label': T.ROLE[v.role], 'data-tip': `${T.ROLE[v.role]}. ${T.SKILL[v.role]}`, html: ICON[v.role] }) as HTMLButtonElement; c.addEventListener('click', (e) => { if (e.shiftKey) { if (g.selected.has(v.id)) g.selected.delete(v.id); else g.selected.add(v.id); g.refresh(); } else g.focus(v.id); }); this.cardMap.set(v.id, c); this.cards.append(c); }
-      c.className = `card ${v.role === 'king' ? 'king' : ''} ${g.selected.has(v.id) ? 'sel' : ''} ${!v.masked ? 'bare' : ''} ${v.seen ? 'seen' : ''} ${v.mode === 'lock' ? 'fight' : ''} ${v.role === 'peasant' && v.site === null && v.mode === 'idle' && s.zone === null ? 'idle' : ''}`;
+      if (!c) { c = el('button', { type: 'button', class: 'card', 'aria-label': T.ROLE[v.role], 'data-tip': `${T.ROLE[v.role]}. ${T.SKILL[v.role]}`, html: `${ICON[v.role]}<s><b></b></s>` }) as HTMLButtonElement; c.addEventListener('click', (e) => { if (e.shiftKey) { if (g.selected.has(v.id)) g.selected.delete(v.id); else g.selected.add(v.id); g.refresh(); } else g.focus(v.id); }); this.cardMap.set(v.id, c); this.cards.append(c); }
+      c.className = `card ${v.role === 'king' ? 'king' : ''} ${g.selected.has(v.id) ? 'sel' : ''} ${!v.masked ? 'bare' : ''} ${v.seen ? 'seen' : ''} ${v.mode === 'fight' ? 'fight' : ''} ${v.guard ? 'guard' : ''} ${v.role === 'peasant' && v.site === null && v.mode === 'idle' && s.zone === null ? 'idle' : ''}`;
     }
+    for (const v of s.units) (this.cardMap.get(v.id)!.querySelector('s b') as HTMLElement).style.width = `${v.hp * 100}%`;
     for (const [id, c] of this.cardMap) if (!seen.has(id)) { c.remove(); this.cardMap.delete(id); }
     this.drawMap(s, g);
   }
@@ -91,8 +96,8 @@ export class Hud {
   labels(g: Game) {
     const seen = new Set<string>();
     for (const l of g.labels()) {
-      seen.add(l.key); let e = this.labelMap.get(l.key); if (!e) { e = el('div', { class: 'label' }, el('i'), el('span')); this.labelMap.set(l.key, e); this.labelBox.append(e); }
-      const cls = `label ${l.mine ? 'mine' : 'note'} ${l.role} ${l.sel ? 'sel' : ''} ${l.warn ? 'warn' : ''}`; if (e.className !== cls) e.className = cls;
+      seen.add(l.key); let e = this.labelMap.get(l.key); if (!e) { e = el('div', { class: 'label' }, el('i'), el('s', {}, el('b')), el('span')); this.labelMap.set(l.key, e); this.labelBox.append(e); }
+      const cls = `label ${l.cls} ${l.role} ${l.hp === null ? '' : l.hp < 0.35 ? 'hp low' : 'hp'}`; if (l.hp !== null) (e.children[1].firstElementChild as HTMLElement).style.width = `${l.hp * 100}%`; if (e.className !== cls) e.className = cls;
       if (e.dataset.r !== l.role) { e.dataset.r = l.role; e.firstElementChild!.innerHTML = ICON[l.role]; } if (e.lastElementChild!.textContent !== l.sub) e.lastElementChild!.textContent = l.sub;
       e.style.transform = `translate(${l.x.toFixed(1)}px,${l.y.toFixed(1)}px)`;
     }
@@ -121,10 +126,4 @@ export class Hud {
     this.tipBox.classList.add('on'); const r = this.tipBox.getBoundingClientRect(); this.put(m.x + 20 + r.width > innerWidth ? m.x - r.width - 14 : m.x + 20, m.y + 22 + r.height > innerHeight ? m.y - r.height - 12 : m.y + 22);
   }
   private put(x: number, y: number) { const r = this.tipBox.getBoundingClientRect(); this.tipBox.style.left = `${Math.max(8, Math.min(innerWidth - r.width - 8, x))}px`; this.tipBox.style.top = `${Math.max(8, Math.min(innerHeight - r.height - 8, y))}px`; }
-  openNote(x: number, y: number, pick: (r: Role | 'unknown' | null) => void) {
-    this.closeNote(); const all: (Role | 'unknown')[] = ['king', 'knight', 'thief', 'witch', 'peasant', 'unknown'];
-    this.note = el('div', { class: 'panel note', style: `left:${Math.min(innerWidth - 270, Math.max(10, x - 125))}px;top:${Math.max(10, y - 96)}px` }, el('div', { class: 'who' }, 'Kto to może być?'), el('div', { class: 'nrow' }, ...all.map((r) => el('button', { type: 'button', 'aria-label': r === 'unknown' ? 'Usuń notatkę' : T.ROLE[r], title: r === 'unknown' ? 'Usuń notatkę' : T.ROLE[r], html: ICON[r], onclick: () => { pick(r === 'unknown' ? null : r); this.closeNote(); } }))));
-    this.root.append(this.note);
-  }
-  closeNote() { this.note?.remove(); this.note = null; }
 }

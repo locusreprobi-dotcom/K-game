@@ -1,31 +1,30 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot } from '../shared/bot.ts';
-import { CFG } from '../shared/config.ts';
 import { SITES, dist } from '../shared/map.ts';
 import { Sim } from '../shared/sim.ts';
 import type { Side, Snapshot } from '../shared/types.ts';
 
-const TOP = ['time', 'side', 'gold', 'income', 'queue', 'units', 'foes', 'hamlets', 'lamps', 'prints', 'events', 'zone'].sort();
+const TOP = ['time', 'side', 'stock', 'queue', 'units', 'foes', 'hamlets', 'forests', 'prints', 'events', 'zone'].sort();
 const PUBLIC: Record<string, string[]> = {
-  birds: ['x', 'z'], lock: ['x', 'z', 'dur', 'king'], fight: ['x', 'z', 'mine', 'role', 'foeRole', 'result'], saved: ['x', 'z'], gold: ['x', 'z', 'n', 'loot'],
-  captured: ['hamlet', 'side'], fake: ['hamlet'], spawn: ['role'], lamp: ['lamp', 'x', 'z'], zone: ['stage'], zoneLoss: ['role'], denied: ['why'],
+  hit: ['x', 'z', 'fx', 'fz', 'kind', 'king'], slain: ['x', 'z', 'mine', 'role'], found: ['x', 'z'], alarm: ['x', 'z', 'king'], gain: ['x', 'z', 'n', 'kind', 'loot'], tree: ['x', 'z', 'forest'],
+  raid: ['hamlet'], captured: ['hamlet', 'side'], spawn: ['role'], zone: ['stage'], zoneLoss: ['role'], denied: ['why'],
 };
 
 /** Checks one message against the full truth. */
 function check(sim: Sim, side: Side, s: Snapshot) {
   assert.deepEqual(Object.keys(s).sort(), TOP);
   const truth = sim.units.filter((u) => u.alive && u.side !== side);
-  assert.equal(s.gold, Math.floor(sim.gold[side]));
+  assert.equal(s.stock.food, Math.floor(sim.stock[side].food));
   for (const u of s.units) assert.ok(sim.units.some((v) => v.id === u.id && v.side === side), 'own list holds own units only');
   for (const f of s.foes) {
-    assert.ok(Object.keys(f).every((k) => ['id', 'x', 'z', 'mode', 'masked', 'load', 'role'].includes(k)), `foe fields: ${Object.keys(f)}`);
+    assert.ok(Object.keys(f).every((k) => ['id', 'x', 'z', 'mode', 'masked', 'load', 'role', 'hp'].includes(k)), `foe fields: ${Object.keys(f)}`);
     const u = truth.find((v) => dist(v, f) < 0.02)!;
     assert.ok(u, 'a visible foe exists'); assert.ok(sim.sees(side, u), 'and stands in sight');
-    assert.equal('role' in f, !u.masked, 'role is present only without a hood');
+    assert.equal('role' in f, sim.knows(side, u), 'role is present only without a hood'); assert.equal('hp' in f, 'role' in f); assert.equal(f.masked, !('role' in f));
     assert.notEqual(f.id, String(u.id));
   }
-  for (const p of s.prints) assert.deepEqual(Object.keys(p).sort(), ['a', 'age', 'deep', 'own', 'x', 'z']);
+  for (const p of s.prints) assert.deepEqual(Object.keys(p).sort(), ['a', 'age', 'king', 'x', 'z']);
   for (const h of s.hamlets) { assert.deepEqual(Object.keys(h).sort(), ['flag', 'owner', 'visible']); if (h.flag) { assert.ok(h.visible); assert.deepEqual(Object.keys(h.flag).sort(), ['k', 'paused', 'side']); } }
   for (const e of s.events) assert.deepEqual(Object.keys(e).filter((k) => k !== 'e').sort(), [...PUBLIC[e.e]].sort(), e.e);
 }
@@ -52,33 +51,25 @@ test('a rival gets a new name after leaving sight', () => {
   assert.notEqual(first, second); assert.ok(eye.alive);
 });
 
-test('a pretended capture looks exactly like a real one until it completes', () => {
-  const watch = (role: 'king' | 'peasant') => {
-    const s = new Sim(9, ['king']), u = role === 'king' ? s.king(0) : s.add(0, role, { x: 0, z: 0 });
-    u.x = 1.4; u.z = 1.2; s.add(1, 'peasant', { x: 15, z: -4 });
-    s.order(0, { t: 'flag', ids: [u.id], hamlet: 1 });
-    const out: string[] = [];
-    for (let i = 0; i < (CFG.captureTime - 0.5) * CFG.tick; i++) { s.step(); const v = s.view(1); out.push(JSON.stringify([v.hamlets[1], v.foes.map(({ id: _, ...f }) => f), v.events])); }
-    return out;
-  };
-  assert.deepEqual(watch('king'), watch('peasant'));
+test('a king at work looks exactly like a peasant at work', () => {
+  for (const site of [1, 6]) {
+    const see = (role: 'king' | 'peasant') => {
+      const q = SITES[site], s = new Sim(4, ['king']), u = role === 'king' ? s.king(0) : s.add(0, role, q); u.x = q.x + 2; u.z = q.z; u.id = 50; s.add(1, 'peasant', { x: q.x + 12, z: q.z + 6 });
+      s.order(0, { t: 'gather', ids: [50], site }); const out = []; for (let i = 0; i < 90; i++) { s.step(); const v = s.view(1); out.push(v.foes.map(({ id: _, ...f }) => f), v.events, v.prints); } return out;
+    };
+    assert.ok(/"load":"(food|wood)"/.test(JSON.stringify(see('king')))); assert.deepEqual(see('king'), see('peasant'));
+  }
 });
 
-test('forged clues are identical to real ones on the wire', () => {
-  const see = (role: 'knight' | 'peasant') => {
-    const s = new Sim(4, ['king']), u = s.add(0, role, { x: -6, z: -44 }); s.add(1, 'peasant', { x: 0, z: -40 });
-    s.gold[0] = 50; if (role === 'peasant') s.order(0, { t: 'trick', id: u.id, trick: 'boots' });
-    s.order(0, { t: 'move', ids: [u.id], x: 8, z: -44 });
-    const out = []; for (let i = 0; i < 40; i++) { s.step(); const v = s.view(1); out.push(v.prints, v.foes.map(({ id: _, ...f }) => f), v.events); } return out;
-  };
-  assert.deepEqual(see('knight'), see('peasant'));
+test('golden tracks never show who is walking in plain sight', () => {
+  const s = new Sim(4, ['king']), k = s.king(0); k.x = -8; k.z = -44; s.add(1, 'peasant', { x: 0, z: -40 }); s.step(); s.order(0, { t: 'move', ids: [k.id], x: 8, z: -44 });
+  for (let i = 0; i < 40; i++) { s.step(); assert.equal(s.view(1).prints.length, 0); }
 });
 
-test('a sack never tells who carries it', () => {
+test('a false crown is identical to a real one on the wire', () => {
   const see = (role: 'king' | 'peasant') => {
-    const s = new Sim(4, ['king']), u = role === 'king' ? s.king(0) : s.add(0, role, SITES[1]); u.x = SITES[1].x + 5; u.z = SITES[1].z; u.id = 50; s.add(1, 'peasant', { x: SITES[1].x + 12, z: SITES[1].z + 6 });
-    s.order(0, { t: 'gather', ids: [50], site: 1 });
-    const out = []; for (let i = 0; i < 120; i++) { s.step(); const v = s.view(1); out.push(v.foes.map(({ id: _, ...f }) => f), v.events); } return out;
+    const s = new Sim(4, ['king']), u = role === 'king' ? s.king(0) : s.add(0, role, { x: -10, z: -44 }); u.x = -10; u.z = -44; s.stock[0].wood = 50; if (role === 'peasant') s.order(0, { t: 'crown', id: u.id });
+    s.order(0, { t: 'move', ids: [u.id], x: 30, z: -44 }); for (let i = 0; i < 90; i++) s.step(); u.x = 60; u.z = -20; const eye = s.add(1, 'peasant', { x: 0, z: -40 }); s.step(); assert.ok(eye); return s.view(1).prints;
   };
-  assert.ok(JSON.stringify(see('king')).includes('"load":true')); assert.deepEqual(see('king'), see('peasant'));
+  assert.ok(see('king').length > 2); assert.deepEqual(see('king'), see('peasant'));
 });

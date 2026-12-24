@@ -1,12 +1,12 @@
+import { level } from './levels.ts';
 /** Music and ambience: long loops that fade in and out. Audio elements keep them compressed in memory. */
 type Level = 0 | 1 | 2; // 0 calm, 1 someone is near, 2 fight
 type Scene = 'menu' | 'match' | 'none';
 
-/** Track and its trim, so that all of them sound equally loud. */
+/** Every file is levelled by `level`, so the mix below is all that decides what is louder. */
 const TRACKS = {
-  menu: ['music/menu-theme', 0.5], bed: ['music/music-bed', 0.52], hymn: ['music/day-hymn-2', 0.52], council: ['music/quiet-council', 0.75],
-  drums: ['music/war-drums', 0.24], combat: ['music/music-combat', 0.55], dread: ['music/soot-banner-dread', 0.66],
-  forest: ['ambient/forest-ambient', 0.5], water: ['ambient/water', 0.6], castle: ['ambient/castle-ambient', 0.5], wind: ['ambient/wind', 0.4],
+  menu: 'music/menu-theme', bed: 'music/music-bed', hymn: 'music/day-hymn-2', council: 'music/quiet-council', drums: 'music/war-drums', combat: 'music/music-combat', dread: 'music/soot-banner-dread',
+  forest: 'ambient/forest-ambient', water: 'ambient/water', castle: 'ambient/castle-ambient', wind: 'ambient/wind',
 } as const;
 type Id = keyof typeof TRACKS;
 const CALM: Id[] = ['bed', 'council', 'hymn'], AMBIENT: Id[] = ['forest', 'water', 'castle', 'wind'];
@@ -44,7 +44,7 @@ export class Music {
 
   constructor(base = '/audio/') {
     this.master.connect(this.ctx.destination); this.nature.connect(this.ctx.destination);
-    for (const id of Object.keys(TRACKS) as Id[]) this.loops[id] = new Loop(this.ctx, AMBIENT.includes(id) ? this.nature : this.master, `${base}${TRACKS[id][0]}.ogg`, TRACKS[id][1], CALM.includes(id) ? () => this.nextCalm() : null);
+    for (const id of Object.keys(TRACKS) as Id[]) this.loops[id] = new Loop(this.ctx, AMBIENT.includes(id) ? this.nature : this.master, `${base}${TRACKS[id]}.ogg`, level(TRACKS[id]), CALM.includes(id) ? () => this.nextCalm() : null);
   }
   async unlock() { if (this.ctx.state !== 'running') { await this.ctx.resume(); for (const l of Object.values(this.loops)) l.play(); } }
   setVolume(music: number, effects: number) { this.master.gain.setTargetAtTime(music, this.ctx.currentTime, 0.1); this.nature.gain.setTargetAtTime(effects * 0.8, this.ctx.currentTime, 0.1); }
@@ -61,7 +61,7 @@ export class Music {
     if (this.scene === 'menu') on.menu = 1;
     if (this.scene === 'match') {
       const base: Id = this.closing ? 'dread' : CALM[this.calm];
-      if (this.level === 2) { on.combat = 1; on[base] = 0.12; } else { on[base] = this.level === 1 ? 0.62 : 1; if (this.level === 1) on.drums = 1; }
+      if (this.level === 2) { on.combat = 1; } else { on[base] = this.level === 1 ? 0.8 : 1; if (this.level === 1) on.drums = 0.4; }
     }
     for (const id of Object.keys(TRACKS) as Id[]) if (!AMBIENT.includes(id)) this.loops[id].set(on[id] ?? 0, sec);
   }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CASTLES, CASTLE_SCALE, FORESTS, HAMLETS, HOMES, HOME_R, HOUSES, ROADS, RUINS, SITES } from '../../../shared/map.ts';
+import { CASTLES, CASTLE_SCALE, FORESTS, HAMLETS, HOMES, HOME_R, HOUSES, ROADS, RUINS, FIELDS, VILLAGE_R } from '../../../shared/map.ts';
 import { GROUND, rng } from './geo.ts';
 import { GROVE, MEADOWS } from './theme.ts';
 
@@ -20,12 +20,14 @@ export function paintGround(trees: { x: number; z: number; s: number }[]) {
   const trace = (p: { x: number; z: number }[], off = 0, wob = 0) => { x.beginPath(); p.forEach((q, i) => { const n = p[Math.min(p.length - 1, i + 1)], b = p[Math.max(0, i - 1)], L = Math.hypot(n.x - b.x, n.z - b.z) || 1, o = off + (wob ? (r() - 0.5) * wob : 0), px = q.x - ((n.z - b.z) / L) * o, pz = q.z + ((n.x - b.x) / L) * o; if (i) x.lineTo(px, pz); else x.moveTo(px, pz); }); x.stroke(); };
   const roads = (col: string, w: number, off = 0, wob = 0) => { x.strokeStyle = col; x.lineWidth = w; for (const p of ROADS) trace(p, off, wob); };
   x.filter = 'blur(7px)'; roads('rgba(70,64,44,.34)', 6.4); x.filter = 'none';
-  const round = (rad: number, col: string) => { x.fillStyle = col; for (const [h, k] of [...HAMLETS.map((q) => [q, 1] as const), ...HOMES.map((q) => [q, 1.7] as const)]) { x.beginPath(); for (let i = 0; i <= 30; i++) { const a = (i / 30) * Math.PI * 2, d = rad * k * (0.95 + ((i * 7) % 5) * 0.025); x.lineTo(h.x + Math.cos(a) * d, h.z + Math.sin(a) * d * 0.95); } x.fill(); } };
+  const round = (rad: number, col: string) => { x.fillStyle = col; for (const [h, k] of [...HOMES.map((q) => [q, 1.7] as const)]) { x.beginPath(); for (let i = 0; i <= 30; i++) { const a = (i / 30) * Math.PI * 2, d = rad * k * (0.95 + ((i * 7) % 5) * 0.025); x.lineTo(h.x + Math.cos(a) * d, h.z + Math.sin(a) * d * 0.95); } x.fill(); } };
   const yard = (g: number, col: string) => { x.fillStyle = col; for (const q of CASTLES) { x.save(); x.translate(q.x, q.z); x.rotate(-q.rot); x.scale(CASTLE_SCALE, CASTLE_SCALE); x.fillRect(-g, -g, 2 * g, 2 * g); x.restore(); } };
   for (const h of HOMES) { blob(h.x, h.z, HOME_R + 3, '196,190,120', 0.5); }
+  // Each village stands on its own trodden ground, so that its edge is plain to see.
+  HAMLETS.forEach((h, k) => { const R = VILLAGE_R[k]; const ring = (rad: number, col: string) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i <= 60; i++) { const a = (i / 60) * Math.PI * 2, d = rad * (0.985 + ((i * 7) % 5) * 0.008); x.lineTo(h.x + Math.cos(a) * d, h.z + Math.sin(a) * d); } x.fill(); }; if (k === 1) { ring(R - 1.5, '#9a8f5c'); ring(R - 2.4, '#a99a66'); } else { ring(R, '#8d8257'); ring(R - 0.8, '#a59763'); } ring(9.2, '#a78c62'); ring(8.6, '#bda077'); for (let i = 0; i < 240; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 8.3; x.fillStyle = r() > 0.5 ? 'rgba(226,202,160,.5)' : 'rgba(122,100,78,.32)'; x.beginPath(); x.ellipse(h.x + Math.cos(a) * d, h.z + Math.sin(a) * d, 0.34 + r() * 0.3, 0.26 + r() * 0.2, r() * 3, 0, 7); x.fill(); } });
   roads('#8a6d4c', 5, 0, 0.25); round(6, '#8a6d4c'); yard(9.6, '#8f7a5e'); roads('#a98760', 4.3, 0, 0.3); round(5.6, '#a98760'); yard(9, '#a08a68'); roads('#c09c70', 3.4, 0, 0.35); round(4.8, '#c09c70');
   // Wheat fields in ploughed rows, and trodden earth around the mines and ruins.
-  for (const q of SITES) if (q.kind === 'field') { x.save(); x.translate(q.x, q.z); x.rotate(0.12); x.beginPath(); x.ellipse(0, 0, q.r + 1.4, q.r + 0.6, 0, 0, 7); x.fillStyle = '#a98a4e'; x.fill(); x.clip(); for (let i = -12; i < 12; i++) { x.fillStyle = i % 2 ? '#c9a653' : '#b8924a'; x.fillRect(-14, i * 0.95, 28, 0.6); } x.restore(); } else { blob(q.x, q.z, q.r * 1.7, '150,132,120', 0.95); blob(q.x, q.z, q.r, '110,98,104', 0.7); }
+  for (const q of FIELDS) { x.save(); x.translate(q.x, q.z); x.rotate(0.12); x.beginPath(); x.ellipse(0, 0, q.r + 1.4, q.r + 0.6, 0, 0, 7); x.fillStyle = '#a98a4e'; x.fill(); x.clip(); for (let i = -12; i < 12; i++) { x.fillStyle = i % 2 ? '#c9a653' : '#b8924a'; x.fillRect(-14, i * 0.95, 28, 0.6); } x.restore(); }
   for (const q of RUINS) { blob(q.x, q.z, 10, '170,166,140', 0.8); x.strokeStyle = 'rgba(150,146,134,.7)'; x.lineWidth = 1.2; x.beginPath(); x.arc(q.x, q.z, 3.4, 0, 7); x.stroke(); }
   for (const [o, col, w] of [[-1.1, 'rgba(226,192,142,.4)', 0.34], [0.9, 'rgba(226,192,142,.36)', 0.4], [0.1, 'rgba(214,180,132,.36)', 0.5], [-0.5, 'rgba(120,92,64,.28)', 0.16], [1.4, 'rgba(120,92,64,.26)', 0.16], [-1.55, 'rgba(120,92,64,.22)', 0.14]] as const) roads(col, w, o, 0.3);
   for (let i = 0; i < 260; i++) { const p = ROADS[i % ROADS.length], q = p[Math.floor(r() * p.length)]; blob(q.x + (r() - 0.5) * 2.4, q.z + (r() - 0.5) * 2.4, 0.4 + r() * 1.1, r() > 0.5 ? '232,204,156' : '130,102,72', 0.2, 0.6); }

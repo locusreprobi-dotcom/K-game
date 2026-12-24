@@ -2,58 +2,60 @@
 export const CFG = {
   tick: 10,
   speed: 5,
-  chargeSpeed: 1.35,
-  chargeRange: 10,
-  chargeTime: 4,
-  contact: 1.7,
-  lock: 1.2,
-  lockAmbush: 0.4,
-  lockKing: 3,
-  /** Knights drag a king away faster than anyone else. */
-  lockKingKnight: 2,
-  /** Striking someone who is busy holding a king is quick. */
-  lockRescue: 0.6,
-  attackCooldown: 3,
+
+  /** Fighting: everyone strikes once per `strike` seconds. */
+  strike: 1,
+  hp: { king: 240, knight: 130, thief: 80, witch: 70, peasant: 45 },
+  dmg: { king: 13, knight: 16, thief: 11, witch: 13, peasant: 4 },
+  reach: { king: 2, knight: 2, thief: 2, witch: 11, peasant: 2 },
+  /** Idle fighters attack rivals this close, and give up this far from their post. */
+  aggro: 12,
+  leash: 20,
+  /** A king with a fighter this close takes only half of every blow. */
+  shieldRadius: 7,
+  shield: 0.5,
+  towerRange: 24,
+  towerDmg: 13,
+  /** Wounds close at home, a few seconds after the last blow. */
+  heal: 4,
+  healAfter: 5,
   rehood: 10,
 
   visionUnit: 25,
-  visionHome: 34,
-  visionHamlet: 24,
-  inspect: 13,
-  /** The witch reads tracks from afar and senses ambushes. */
-  inspectWitch: 25,
-  senseWitch: 14,
+  visionHome: 36,
+  visionHamlet: 26,
+  /** The spy looks under hoods from this close. */
+  spy: 9,
+  /** Rival footprints show from this close. */
+  inspect: 18,
   ambushStill: 3,
   ambushReveal: 5,
 
-  startGold: 20,
-  castleIncomeEvery: 10,
-  hamletIncomeEvery: 4,
-  maxUnits: 12,
-  /** Gathering: one load per trip. Peasants carry a full load, everyone else half. */
-  gatherTime: 6,
-  load: 3,
-  loadRich: 8,
-  dropRadius: 7,
-  /** A thief empties the pockets of whoever it beats. */
-  thiefLoot: 15,
+  startStock: { food: 15, wood: 10 },
+  castleEvery: 10,
+  hamletEvery: 8,
+  maxUnits: 14,
+  gatherTime: 5,
+  load: 2,
+  /** A peasant carries this many times more. */
+  peasantLoad: 2,
+  dropRadius: 8,
+  trees: 14,
+  regrow: 40,
   spawnTime: 5,
-  cost: { peasant: 15, thief: 25, witch: 25, knight: 30 },
+  cost: {
+    peasant: { food: 10, wood: 0 }, thief: { food: 15, wood: 5 }, witch: { food: 15, wood: 15 }, knight: { food: 20, wood: 15 },
+  },
   start: ['king', 'knight', 'knight', 'thief', 'witch', 'peasant', 'peasant', 'peasant'],
 
   captureTime: 8,
-  captureRadius: 3,
-  contestRadius: 6,
+  captureRadius: 8,
 
-  printEvery: 1.7,
-  printLife: 90,
-  birdsEvery: 12,
-  lampRadius: 4,
-  lampOut: 30,
-
-  tricks: { boots: 15, stone: 8, lamp: 8, felt: 15 },
-  trickTime: 60,
-  stoneRange: 15,
+  printEvery: 2.6,
+  printLife: 60,
+  /** A false crown: this unit leaves golden footprints, just like the king. */
+  crownCost: 10,
+  crownTime: 60,
 
   zoneWarn: 570,
   zoneStart: 600,

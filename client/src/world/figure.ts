@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Mode, Role, Side } from '../../../shared/types.ts';
+import type { Goods, Mode, Role, Side } from '../../../shared/types.ts';
 import { C, CLOAK, Geo, TEAM, duskify } from './geo.ts';
 
 /*
@@ -36,6 +36,7 @@ function hood(side: Side) {
 }
 const foot = () => new Geo(3).box(0.24, 0.18, 0.42, '#2a2028', 0, 0.09, 0.08).build();
 
+const logs = () => { const g = new Geo(9); for (const [x, y] of [[-0.2, 0], [0.2, 0], [0, 0.32]]) { g.cyl(0.19, 0.19, 1.9, 7, '#7a553c', x, y, 0, [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) g.cyl(0.15, 0.15, 0.04, 7, '#dcb98a', x, y, s * 0.96, [Math.PI / 2, 0, 0]); } return g.build(); };
 const sack = () => new Geo(9).lump(0.56, '#d8b36a', 0, 0, 0, 0.1, 1, 0.95, 0.06, true).cyl(0.16, 0.24, 0.24, 6, '#b98f4c', 0, 0.55, 0).box(0.1, 0.1, 0.9, '#8a6a42', -0.18, 0.5, 0.45, [0.3, 0, 0]).build();
 
 /** Head and tell-tale gear, seen only once the hood is down. Origin at the neck. */
@@ -91,8 +92,10 @@ export class Figure {
   fall = -1;
   /** The owner always sees faces; the rival sees only hoods. */
   own = false;
-  load = false;
-  private sack: THREE.Mesh | null = null;
+  load: Goods | null = null;
+  private sack: THREE.Mesh | null = null; private carries: Goods | null = null;
+  /** Set on every blow; the body lunges. */
+  swing = 0;
   readonly side: Side;
 
   constructor(side: Side) {
@@ -109,12 +112,13 @@ export class Figure {
   }
 
   update(dt: number) {
-    const run = this.mode === 'charge', speed = run ? 13 : 9.5, target = this.moving > 0.4 ? 1 : 0;
+    const run = this.mode === 'fight', speed = run ? 13 : 9.5, target = this.moving > 0.4 ? 1 : 0;
     this.lean += ((target * (run ? 0.34 : 0.12)) - this.lean) * Math.min(1, dt * 8);
     this.phase += dt * (target ? speed : 1.7);
+    this.swing = Math.max(0, this.swing - dt * 3.2);
     const s = Math.sin(this.phase), c = Math.cos(this.phase);
     this.body.position.y = target ? Math.abs(s) * 0.09 : s * 0.02;
-    this.body.rotation.set(this.lean + (this.mode === 'lock' ? Math.sin(this.phase * 9) * 0.05 : 0), 0, target ? c * 0.045 : 0);
+    this.body.rotation.set(this.lean + (this.mode === 'fight' ? Math.max(0, this.swing) * 0.5 : 0), 0, target ? c * 0.045 : 0);
     this.feet.forEach((f, i) => { const k = i ? 1 : -1; f.position.z = target ? s * k * 0.38 : 0.05; f.position.y = target ? Math.max(0, c * k) * 0.2 : 0; });
     let d = this.heading - this.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); this.root.rotation.y += d * Math.min(1, dt * 9);
 
@@ -123,8 +127,8 @@ export class Figure {
     if (this.role && open && !this.head) { this.head = new THREE.Mesh(geo(`p${this.role}${this.side}`, () => person(this.role!, this.side)), mats[this.side]); this.head.castShadow = true; this.head.renderOrder = 3; this.neck.add(this.head); }
     if (this.head) { this.head.visible = this.open > 0.12; this.head.scale.setScalar(Math.min(1, 0.6 + this.open * 0.4)); if (!open && this.open < 0.05) { this.neck.remove(this.head); this.head = null; } }
     const o = this.open; this.hoodMesh.rotation.x = -1.75 * o; this.hoodMesh.position.set(0, -0.12 * o, -0.2 * o); this.hoodMesh.scale.set(1, 1 - 0.25 * o, 1 - 0.35 * o);
-    if (this.load && !this.sack) { this.sack = new THREE.Mesh(geo('sack', sack), mats[this.side]); this.sack.castShadow = true; this.sack.renderOrder = 3; this.sack.position.set(0.1, 1.55, -0.72); this.body.add(this.sack); }
-    if (this.sack) this.sack.visible = this.load;
+    if (this.load && this.load !== this.carries) { if (this.sack) this.body.remove(this.sack); this.carries = this.load; const wood = this.load === 'wood'; this.sack = new THREE.Mesh(geo(wood ? 'logs' : 'sack', wood ? logs : sack), mats[this.side]); this.sack.castShadow = true; this.sack.renderOrder = 3; this.sack.position.set(wood ? 0 : 0.1, wood ? 1.9 : 1.55, -0.72); if (wood) this.sack.rotation.y = Math.PI / 2; this.body.add(this.sack); }
+    if (this.sack) this.sack.visible = !!this.load;
     if (this.mode === 'work') { const w = Math.max(0, Math.sin(this.phase * 2.6)); this.body.rotation.x = 0.18 + w * 0.4; }
     if (this.fall >= 0) { this.fall += dt; const k = Math.min(1, this.fall / 0.9); this.root.rotation.z = k * k * 1.45; this.root.position.y -= dt * 0.25; }
   }

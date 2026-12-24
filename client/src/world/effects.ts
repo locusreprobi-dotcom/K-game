@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { FORESTS } from '../../../shared/map.ts';
-import type { Print } from '../../../shared/types.ts';
+import type { Print, Side } from '../../../shared/types.ts';
 import type { Built, Glow } from './buildings.ts';
-import { Geo, U, VIS_GLSL, duskify, radialTexture, rng } from './geo.ts';
+import { Geo, U, duskify, radialTexture, rng } from './geo.ts';
 import { height, standY } from './terrain.ts';
 
 const MAXP = 1400;
@@ -10,18 +10,21 @@ export class Effects {
   group = new THREE.Group();
   private flames: THREE.InstancedMesh; private flameAt: THREE.Vector3[];
   private smoke: THREE.InstancedMesh; private chimneys: THREE.Vector3[];
-  private glow: THREE.InstancedMesh; private glows: Glow[]; private lit: number[];
+  private glow: THREE.InstancedMesh; private glows: Glow[];
   private prints: THREE.InstancedMesh; private pInfo: THREE.InstancedBufferAttribute; private list: { p: Print; born: number }[] = [];
   private birds: { m: THREE.Mesh; v: THREE.Vector3; t: number; w: number }[] = [];
   private birdMat = new THREE.MeshBasicMaterial({ color: '#d9d4ea', side: THREE.DoubleSide });
   private bits: { m: THREE.Mesh; v: THREE.Vector3; t: number; life: number; spin: number }[] = [];
   private rings: { m: THREE.Mesh; t: number; life: number; from: number; to: number }[] = [];
-  private built: Built; private lampOn: boolean[];
+  private built: Built;
   private d = new THREE.Object3D(); private c = new THREE.Color();
   mists: THREE.Sprite[] = [];
+  private foe = { value: new THREE.Color('#d8323c') }; private shots: { m: THREE.Mesh; a: THREE.Vector3; b: THREE.Vector3; t: number; life: number; arc: number }[] = [];
+  /** Footprints wear the rival's colour; those of a king are golden. */
+  setFoe(side: Side) { this.foe.value.set(side ? '#c8202c' : '#1f5fd8'); }
 
   constructor(built: Built, glows: Glow[], time: () => number) {
-    this.built = built; this.glows = glows; this.lit = glows.map(() => 1); this.lampOn = built.lampHeads.map(() => true); this.time = time;
+    this.built = built; this.glows = glows; this.time = time;
     const r = rng(11);
     // Flames: three nested shapes each.
     this.flameAt = built.flames;
@@ -38,9 +41,9 @@ export class Effects {
     const pg = new Geo(1); for (const s of [-1, 1]) { pg.quad([s * 0.24 - 0.13, 0, s * 0.28 - 0.3], [s * 0.24 - 0.11, 0, s * 0.28 + 0.24], [s * 0.24 + 0.11, 0, s * 0.28 + 0.24], [s * 0.24 + 0.13, 0, s * 0.28 - 0.3], '#ffffff'); pg.tri([s * 0.24 - 0.11, 0, s * 0.28 + 0.24], [s * 0.24, 0, s * 0.28 + 0.38], [s * 0.24 + 0.11, 0, s * 0.28 + 0.24], '#ffffff'); }
     const geo = pg.build(); this.pInfo = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 2), 2); geo.setAttribute('aInfo', this.pInfo);
     this.prints = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
-      uniforms: U, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, side: THREE.DoubleSide,
+      uniforms: { ...U, uFoe: this.foe }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `attribute vec2 aInfo; varying vec2 vI; varying vec3 vW; void main() { vI = aInfo; vec4 w = instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: /* glsl */ `varying vec2 vI; varying vec3 vW; ${VIS_GLSL} void main() { vec3 c = mix(vec3(0.05, 0.035, 0.05), vec3(0.012, 0.008, 0.02), vI.y); gl_FragColor = vec4(dusk(c, vW), vI.x);
+      fragmentShader: /* glsl */ `varying vec2 vI; varying vec3 vW; uniform vec3 uFoe; void main() { vec3 c = mix(uFoe, vec3(1.0, 0.72, 0.16), vI.y); gl_FragColor = vec4(c, vI.x);
         #include <colorspace_fragment>
       }`,
     }), MAXP);
@@ -61,16 +64,19 @@ export class Effects {
   }
   private time: () => number;
 
-  setLamp(i: number, on: boolean) { if (this.lampOn[i] === on) return; this.lampOn[i] = on; this.built.lampHeads[i].visible = on; }
   addPrints(ps: Print[]) { for (const p of ps) this.list.push({ p, born: this.time() - p.age }); if (this.list.length > MAXP) this.list.splice(0, this.list.length - MAXP); }
-  clear() { this.list = []; this.built.lampHeads.forEach((_, i) => this.setLamp(i, true)); }
+  clear() { this.list = []; }
   /** Newest rival footprints near a point, for the hover hint. */
-  printNear(x: number, z: number) { let best: { p: Print; age: number } | null = null, d = 2.8; for (const q of this.list) { const k = Math.hypot(q.p.x - x, q.p.z - z); if (!q.p.own && k < d) { d = k; best = { p: q.p, age: this.time() - q.born }; } } return best; }
+  printNear(x: number, z: number) { let best: { p: Print; age: number } | null = null, d = 2.8; for (const q of this.list) { const k = Math.hypot(q.p.x - x, q.p.z - z); if (k < d) { d = k; best = { p: q.p, age: this.time() - q.born }; } } return best; }
 
-  flock(x: number, z: number) {
+  /** A bolt of magic or an arrow on its way. */
+  shot(fx: number, fz: number, x: number, z: number, magic: boolean, high: boolean) {
+    const m = new THREE.Mesh(magic ? new THREE.IcosahedronGeometry(0.34, 0) : new THREE.BoxGeometry(0.09, 0.09, 1.3), new THREE.MeshBasicMaterial({ color: magic ? '#8af7ff' : '#3a2a20', toneMapped: false })), a = new THREE.Vector3(fx, standY(fx, fz) + (high ? 8.5 : 3), fz), b = new THREE.Vector3(x, standY(x, z) + 1.4, z);
+    m.position.copy(a); m.renderOrder = 8; this.group.add(m); this.shots.push({ m, a, b, t: 0, life: 0.12 + a.distanceTo(b) / 42, arc: magic ? 0.5 : 2 });
+  }
+  flock(x: number, z: number, n = 13) {
     const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.3, 0.75, 0.12, -0.12, 0, 0, -0.18, 0, 0, 0.3, 0, 0, -0.18, -0.75, 0.12, -0.12], 3));
-    for (let i = 0; i < 13; i++) { const m = new THREE.Mesh(wing, this.birdMat), a = Math.random() * 6.28; m.position.set(x + (Math.random() - 0.5) * 5, 3 + Math.random() * 2, z + (Math.random() - 0.5) * 5); const v = new THREE.Vector3(Math.cos(a) * 4, 4.5 + Math.random() * 3, Math.sin(a) * 4 - 2); m.rotation.y = Math.atan2(v.x, v.z); m.renderOrder = 8; this.group.add(m); this.birds.push({ m, v, t: -i * 0.05, w: 14 + Math.random() * 6 }); }
-    this.pulse(x, z, 2, 13, 1.6, '#d9d4ea');
+    for (let i = 0; i < n; i++) { const m = new THREE.Mesh(wing, this.birdMat), a = Math.random() * 6.28; m.position.set(x + (Math.random() - 0.5) * 5, 3 + Math.random() * 2, z + (Math.random() - 0.5) * 5); const v = new THREE.Vector3(Math.cos(a) * 4, 4.5 + Math.random() * 3, Math.sin(a) * 4 - 2); m.rotation.y = Math.atan2(v.x, v.z); m.renderOrder = 8; this.group.add(m); this.birds.push({ m, v, t: -i * 0.05, w: 14 + Math.random() * 6 }); }
   }
   burst(x: number, z: number, color: string, n = 16, up = 5) {
     const mat = new THREE.MeshBasicMaterial({ color, toneMapped: false }), g = new THREE.TetrahedronGeometry(0.2), y = standY(x, z) + 1.4;
@@ -87,17 +93,18 @@ export class Effects {
     this.flames.instanceMatrix.needsUpdate = true; if (this.flames.instanceColor) this.flames.instanceColor.needsUpdate = true;
     this.chimneys.forEach((p, i) => { for (let k = 0; k < 6; k++) { const a = (t * 0.13 + k / 6 + i * 0.17) % 1, s = Math.sin(Math.PI * Math.min(1, a * 1.15)) * (0.55 + a * 1.5); d.position.set(p.x + a * a * 2.4 + Math.sin(t * 0.6 + k * 2 + i) * 0.25 * a, p.y + a * 5.2, p.z + Math.cos(k * 3 + i) * 0.3 * a); d.rotation.set(k, t * 0.2 + k, 0); d.scale.setScalar(Math.max(0.001, s)); d.updateMatrix(); this.smoke.setMatrixAt(i * 6 + k, d.matrix); } });
     this.smoke.instanceMatrix.needsUpdate = true;
-    this.glows.forEach((g, i) => { const on = g.lamp === undefined || this.lampOn[g.lamp] ? 1 : 0; this.lit[i] += (on - this.lit[i]) * Math.min(1, dt * 6); this.glow.setColorAt(i, this.c.set(g.color).multiplyScalar(g.k * 0.62 * this.lit[i] * (0.94 + Math.sin(t * 5 + i * 1.7) * 0.06))); });
+    this.glows.forEach((g, i) => { this.glow.setColorAt(i, this.c.set(g.color).multiplyScalar(g.k * 0.62 * (0.94 + Math.sin(t * 5 + i * 1.7) * 0.06))); });
     this.glow.instanceColor!.needsUpdate = true;
     this.built.wheels.forEach((w) => { if (w.userData.wind) w.rotation.z -= dt * 0.7; else w.rotation.x += dt * 0.5; });
     this.built.banners.forEach((b, i) => { b.position.y = 0; b.rotation.z = Math.sin(t * 1.4 + i) * 0.006; });
     this.mists.forEach((m, i) => { m.position.x = m.userData.x + Math.sin(t * 0.09 + i * 1.7) * 3; });
 
-    const now = this.time(); this.list = this.list.filter((q) => now - q.born < 90);
+    const now = this.time(); this.list = this.list.filter((q) => now - q.born < 60);
     const big = 1 + Math.max(0, zoom - 60) / 130;
-    this.list.forEach((q, i) => { d.position.set(q.p.x, height(q.p.x, q.p.z) + 0.1, q.p.z); d.rotation.set(0, q.p.a, 0); const s = (q.p.deep ? 1.5 : 0.95) * big; d.scale.set(s, 1, s); d.updateMatrix(); this.prints.setMatrixAt(i, d.matrix); const f = 1 - (now - q.born) / 90; this.pInfo.setXY(i, (q.p.own ? 0.26 : 1) * (q.p.deep ? 0.92 : 0.5) * Math.min(1, f * 1.6 + 0.08), q.p.deep ? 1 : 0); });
+    this.list.forEach((q, i) => { d.position.set(q.p.x, height(q.p.x, q.p.z) + 0.1, q.p.z); d.rotation.set(0, q.p.a, 0); const s = (q.p.king ? 1.75 : 1.45) * big; d.scale.set(s, 1, s); d.updateMatrix(); this.prints.setMatrixAt(i, d.matrix); const f = 1 - (now - q.born) / 60; this.pInfo.setXY(i, (q.p.king ? 0.95 : 0.62) * Math.min(1, f * 1.5 + 0.1), q.p.king ? 1 : 0); });
     this.prints.count = this.list.length; this.prints.instanceMatrix.needsUpdate = true; this.pInfo.needsUpdate = true;
 
+    this.shots = this.shots.filter((q) => { q.t += dt; const k = Math.min(1, q.t / q.life), y = q.m.position.y; q.m.position.lerpVectors(q.a, q.b, k); q.m.position.y += Math.sin(k * Math.PI) * q.arc; if (k < 0.98) q.m.lookAt(q.b.x, q.b.y + (q.m.position.y - y) * 2, q.b.z); if (k >= 1) { this.group.remove(q.m); q.m.geometry.dispose(); return false; } return true; });
     this.birds = this.birds.filter((b) => { b.t += dt; if (b.t < 0) return true; b.m.position.addScaledVector(b.v, dt); b.v.x *= 1 + dt * 0.35; b.v.z *= 1 + dt * 0.35; b.m.scale.set(1, 1 + Math.sin(b.t * b.w) * 7, 1).multiplyScalar(0.9 * big); if (b.t > 3.6) { this.group.remove(b.m); return false; } return true; });
     this.bits = this.bits.filter((b) => { b.t += dt; b.v.y -= 12 * dt; b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += b.spin * dt; b.m.scale.setScalar(Math.max(0.01, 1 - b.t / b.life) * 1.3); if (b.t > b.life) { this.group.remove(b.m); return false; } return true; });
     this.rings = this.rings.filter((b) => { b.t += dt; const k = Math.min(1, b.t / b.life), s = b.from + (b.to - b.from) * (1 - (1 - k) ** 2); b.m.scale.set(s, 1, s); (b.m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85; if (k >= 1) { this.group.remove(b.m); b.m.geometry.dispose(); return false; } return true; });

@@ -1,64 +1,66 @@
 export type Side = 0 | 1;
 export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant';
 export type Buyable = Exclude<Role, 'king'>;
-export type Trick = 'boots' | 'stone' | 'lamp' | 'felt';
-export type Mode = 'idle' | 'walk' | 'charge' | 'lock' | 'flag' | 'work';
+export type Goods = 'food' | 'wood';
+export type Stock = Record<Goods, number>;
+export type Mode = 'idle' | 'walk' | 'fight' | 'work';
 export interface P { x: number; z: number }
 
 /** Intentions a client may send. Everything is validated on the server. */
 export type Order =
   | { t: 'move'; ids: number[]; x: number; z: number }
   | { t: 'attack'; ids: number[]; target: string }
-  | { t: 'flag'; ids: number[]; hamlet: number }
   | { t: 'gather'; ids: number[]; site: number }
+  | { t: 'guard'; ids: number[] }
   | { t: 'stop'; ids: number[] }
   | { t: 'buy'; role: Buyable }
-  | { t: 'trick'; id: number; trick: Trick; x?: number; z?: number };
+  | { t: 'crown'; id: number };
 
 export interface MyUnit extends P {
-  id: number; role: Role; mode: Mode; masked: boolean;
-  boots: number; felt: number; cooldown: number; hidden: boolean; outside: number; seen: boolean; site: number | null; load: number;
+  id: number; role: Role; mode: Mode; hp: number; masked: boolean; guard: boolean; shield: boolean;
+  crown: number; hidden: boolean; outside: number; seen: boolean; site: number | null; load: Goods | null;
 }
-/** What a player may know about a rival unit. `role` exists only while it is unmasked. */
-export interface Foe extends P { id: string; mode: Mode; masked: boolean; load: boolean; role?: Role }
-export interface Print extends P { a: number; deep: boolean; age: number; own: boolean }
+/** What a player may know about a rival unit. `role` and `hp` exist only while it is unmasked. */
+export interface Foe extends P { id: string; mode: Mode; masked: boolean; load: Goods | null; role?: Role; hp?: number }
+/** A rival footprint. Golden ones belong to a king, or to someone who pretends. */
+export interface Print extends P { a: number; king: boolean; age: number }
 
 export type GameEvent =
-  | { e: 'birds'; x: number; z: number }
-  | { e: 'lock'; x: number; z: number; dur: number; king: boolean }
-  | { e: 'fight'; x: number; z: number; mine: boolean; role: Role; foeRole: Role; result: 'won' | 'lost' | 'both' | 'scout' }
-  | { e: 'saved'; x: number; z: number }
-  | { e: 'gold'; x: number; z: number; n: number; loot: boolean }
+  | { e: 'hit'; x: number; z: number; fx: number; fz: number; kind: 'blade' | 'magic' | 'arrow'; king: boolean }
+  | { e: 'slain'; x: number; z: number; mine: boolean; role: Role }
+  | { e: 'found'; x: number; z: number }
+  | { e: 'alarm'; x: number; z: number; king: boolean }
+  | { e: 'gain'; x: number; z: number; n: number; kind: Goods; loot: boolean }
+  | { e: 'tree'; x: number; z: number; forest: number }
+  | { e: 'raid'; hamlet: number }
   | { e: 'captured'; hamlet: number; side: Side }
-  | { e: 'fake'; hamlet: number }
   | { e: 'spawn'; role: Role }
-  | { e: 'lamp'; lamp: number; x: number; z: number }
   | { e: 'zone'; stage: 'warn' | 'start' | 'unmask' }
   | { e: 'zoneLoss'; role: Role }
-  | { e: 'denied'; why: 'gold' | 'limit' | 'range' | 'busy' | 'castle' };
+  | { e: 'denied'; why: Goods | 'limit' };
 
 export interface HamletView { owner: Side | null; flag: { side: Side; k: number; paused: boolean } | null; visible: boolean }
 
 export interface Snapshot {
   time: number; side: Side;
-  gold: number; income: number; queue: { role: Role; left: number }[];
+  stock: Stock; queue: { role: Role; left: number }[];
   units: MyUnit[]; foes: Foe[];
   hamlets: HamletView[];
-  /** Lamps in sight only: [index, lit]. */
-  lamps: [number, boolean][];
+  /** Forests in sight only: [index, trees felled]. */
+  forests: [number, number][];
   prints: Print[];
   events: GameEvent[];
   zone: number | null;
 }
 
-export type EndReason = 'king' | 'zone' | 'hamlets' | 'gold' | 'draw' | 'left' | 'surrender';
+export type EndReason = 'king' | 'zone' | 'hamlets' | 'goods' | 'draw' | 'left' | 'surrender';
 export interface Summary {
   winner: Side | null; reason: EndReason; time: number;
   units: { side: Side; role: Role; lostAt: number | null }[];
   paths: [P[], P[]];
-  tricks: { side: Side; time: number; kind: Trick | 'flag'; x: number; z: number; seen: boolean }[];
+  crowns: { side: Side; time: number; x: number; z: number }[];
   captures: { side: Side; time: number; hamlet: number }[];
-  gold: [number, number];
+  earned: [number, number];
   kills: [number, number];
 }
 

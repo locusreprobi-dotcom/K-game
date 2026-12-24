@@ -1,6 +1,6 @@
 # Kaptury
 
-Gra 1v1 w przeglądarce. Oboje macie króla ukrytego wśród ludzi w jednakowych kapturach. Chłopi zbierają złoto, król przejmuje wioski, a Ty czytasz tropy, podrzucasz fałszywe i starasz się pierwszy pojmać króla rywala. Partia trwa zwykle 6–12 minut.
+Gra 1v1 w przeglądarce. Zbieraj zboże i drewno, najmuj ludzi, zajmuj wioski i walcz. Każdy z was ukrywa króla wśród kapturów: wygrywa ten, kto pierwszy znajdzie i pokona króla rywala. Partia trwa zwykle 10–15 minut.
 
 ![Dolina](reference/gra.jpg)
 
@@ -35,6 +35,7 @@ Cloudflared wypisze adres `https://….trycloudflare.com`. **Oboje otwórzcie gr
 | `npm run dev` | serwer (3000) i klient z odświeżaniem na żywo (5173) |
 | `npm test` | zasady, tajność i połączenia |
 | `npm run balance -- 200` | 200 meczów bota z botem i statystyki |
+| `python3 scripts/levels.py` | wyrównanie głośności po dodaniu dźwięków |
 | `npm run build` | kontrola typów i wersja produkcyjna w `dist/` |
 
 - `shared/` – zasady, mapa, bot i pokój. Czysta logika, bez grafiki i sieci.

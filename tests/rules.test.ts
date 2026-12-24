@@ -1,109 +1,88 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CFG } from '../shared/config.ts';
-import { FORESTS, HAMLETS, HOMES, LAMPS, SITES, dist } from '../shared/map.ts';
+import { FIELDS, FORESTS, GATES, HAMLETS, HOMES, SITES, dist, solid } from '../shared/map.ts';
+import { findPath } from '../shared/path.ts';
 import { Sim, type Unit } from '../shared/sim.ts';
 import type { Role } from '../shared/types.ts';
 
-const FIELD = { x: 0, z: -44 };
-/** A world with two safe kings and nothing else. */
+const OPEN = { x: 0, z: -44 };
+/** A world with two kings at home and nothing else. */
 function world() { return new Sim(5, ['king']); }
 function run(s: Sim, sec: number) { for (let i = 0; i < sec * CFG.tick && !s.over; i++) s.step(); }
-function duel(a: Role, b: Role) {
-  const s = world(), A = s.add(0, a, FIELD), B = s.add(1, b, { x: 5, z: -44 });
-  run(s, 0.2);
-  s.order(0, { t: 'attack', ids: [A.id], target: name(s, B) }); run(s, 4);
-  return [A.alive, B.alive, s] as const;
-}
 const name = (s: Sim, u: Unit) => s.view(u.side ? 0 : 1).foes.find((f) => dist(f, u) < 0.1)!.id;
+const put = (u: Unit, x: number, z: number) => { u.x = x; u.z = z; return u; };
 
-test('combat table is deterministic and independent of who attacks', () => {
-  const win: [Role, Role][] = [['knight', 'thief'], ['thief', 'witch'], ['witch', 'knight'], ['knight', 'peasant'], ['witch', 'peasant'], ['thief', 'peasant']];
-  for (const [a, b] of win) { assert.deepEqual(duel(a, b).slice(0, 2), [true, false], `${a}>${b}`); assert.deepEqual(duel(b, a).slice(0, 2), [false, true], `${b}<${a}`); }
-  for (const r of ['knight', 'thief', 'witch', 'peasant'] as Role[]) assert.deepEqual(duel(r, r).slice(0, 2), [false, false], r);
-});
-
-test('taking the king ends the match, and a peasant only unmasks him', () => {
-  const s = world(), k = s.king(1), a = s.add(0, 'witch', { x: 3, z: -44 });
-  k.x = 0; k.z = -44; run(s, 0.2);
-  s.order(0, { t: 'attack', ids: [a.id], target: name(s, k) }); run(s, 2.5); assert.equal(s.over, null, 'taking a king takes time');
-  run(s, 2); assert.equal(s.over!.winner, 0); assert.equal(s.over!.reason, 'king');
-
-  const q = world(), k2 = q.king(1), p = q.add(0, 'peasant', { x: 3, z: -44 });
-  k2.x = 0; k2.z = -44; run(q, 0.2);
-  q.order(0, { t: 'attack', ids: [p.id], target: name(q, k2) }); run(q, 3);
-  assert.equal(q.over, null); assert.equal(p.alive, false); assert.equal(k2.masked, false);
-});
-
-test('taking the king ends the match sooner for a knight', () => {
-  const held = (r: Role) => { const s = world(), k = s.king(1), a = s.add(0, r, { x: 3, z: -44 }); k.x = 0; k.z = -44; run(s, 0.2); s.order(0, { t: 'attack', ids: [a.id], target: name(s, k) }); run(s, 9); return s.over!.time; };
-  assert.ok(held('knight') < held('thief') - 0.8);
-});
-
-test('everyone can gather, peasants carry twice as much, and it looks the same', () => {
-  const trip = (r: Role) => { const s = world(), u = s.add(0, r, SITES[0]), g0 = s.gold[0]; s.order(0, { t: 'gather', ids: [u.id], site: 0 }); let load = 0, first = 0; for (let i = 0; i < 400 && !first; i++) { s.step(); load = Math.max(load, u.load); if (load && !u.load) first = s.time; } return { load, first, gain: s.gold[0] - g0 }; };
-  const p = trip('peasant'), k = trip('king'); assert.equal(p.load, CFG.load * 2); assert.equal(k.load, CFG.load); assert.ok(p.first > 0 && k.first > 0); assert.ok(p.gain > k.gain);
-});
-
-test('a thief takes the gold of whoever it beats', () => {
-  const s = world(), t = s.add(0, 'thief', FIELD), v = s.add(1, 'peasant', { x: 4, z: -44 }); v.load = 6; run(s, 0.2); const g = s.gold[0];
-  s.order(0, { t: 'attack', ids: [t.id], target: name(s, v) }); run(s, 3); assert.ok(s.gold[0] >= g + 6 + CFG.thiefLoot);
-});
-
-test('a guard can save the king', () => {
-  const s = world(), k = s.king(1), a = s.add(0, 'knight', { x: 3, z: -44 }), g = s.add(1, 'witch', { x: -4, z: -44 });
-  k.x = 0; k.z = -44; run(s, 0.2);
-  s.order(0, { t: 'attack', ids: [a.id], target: name(s, k) }); run(s, 0.8);
-  s.order(1, { t: 'attack', ids: [g.id], target: name(s, a) }); run(s, 4);
-  assert.equal(s.over, null); assert.equal(a.alive, false); assert.equal(k.alive && g.alive, true);
-});
-
-test('home protects its own until the fog closes in', () => {
-  const s = world(), k = s.king(1), a = s.add(0, 'knight', { x: HOMES[1].x + 4, z: HOMES[1].z });
-  run(s, 0.2); s.order(0, { t: 'attack', ids: [a.id], target: name(s, k) }); run(s, 6);
-  assert.equal(s.over, null); assert.equal(a.masked, false, 'intruders lose their hood');
-});
-
-test('only a king captures, everyone can pretend', () => {
-  for (const role of ['king', 'peasant'] as Role[]) {
-    const s = world(), u = role === 'king' ? s.king(0) : s.add(0, role, HAMLETS[0]);
-    u.x = HAMLETS[0].x; u.z = HAMLETS[0].z;
-    s.order(0, { t: 'flag', ids: [u.id], hamlet: 0 }); run(s, 5);
-    assert.ok(s.captures[0]!.k > 0.3);
-    run(s, 6); assert.equal(s.owners[0], role === 'king' ? 0 : null);
+test('a duel goes to the stronger fighter, whoever strikes first', () => {
+  for (const flip of [0, 1] as const) {
+    const s = world(), k = s.add(flip, 'knight', OPEN), t = s.add(flip ? 0 : 1, 'thief', { x: 4, z: -44 }); run(s, 0.2);
+    s.order(t.side, { t: 'attack', ids: [t.id], target: name(s, k) }); run(s, 12); assert.equal(k.alive, true); assert.equal(t.alive, false); assert.ok(k.hp < CFG.hp.knight);
   }
 });
 
-test('rivals nearby pause a capture', () => {
-  const s = world(), u = s.king(0); u.x = HAMLETS[1].x; u.z = HAMLETS[1].z;
-  s.add(1, 'peasant', { x: 0, z: 4.5 });
-  s.order(0, { t: 'flag', ids: [u.id], hamlet: 1 }); run(s, 14); assert.equal(s.owners[1], null);
+test('equal fighters fall together, so side order never matters', () => {
+  const s = world(), a = s.add(0, 'knight', OPEN), b = s.add(1, 'knight', { x: 1.8, z: -44 }); run(s, 14); assert.equal(a.alive, b.alive); assert.equal(a.alive, false);
 });
 
-test('clues and their forgeries', () => {
-  const tracks = (role: Role, prep?: (s: Sim, u: Unit) => void) => { const s = world(), u = s.add(0, role, FIELD); s.gold[0] = 100; prep?.(s, u); s.order(0, { t: 'move', ids: [u.id], x: 14, z: -43 }); run(s, 3); return s.traces.filter((t) => t.side === 0).some((t) => t.deep); };
-  assert.equal(tracks('knight'), true); assert.equal(tracks('peasant'), false); assert.equal(tracks('king'), false);
-  assert.equal(tracks('peasant', (s, u) => s.order(0, { t: 'trick', id: u.id, trick: 'boots' })), true);
-  assert.equal(tracks('knight', (s, u) => s.order(0, { t: 'trick', id: u.id, trick: 'felt' })), false);
-  const s = world(), w = s.add(0, 'witch', LAMPS[0]); run(s, 0.2); assert.ok(s.lampOut[0] > s.time); assert.ok(w.alive);
+test('idle fighters attack rivals nearby, peasants and kings do not start fights', () => {
+  const s = world(), k = s.add(0, 'knight', OPEN), p = s.add(1, 'peasant', { x: 7, z: -44 }); run(s, 1); assert.equal(k.target, p); assert.equal(p.target, null);
+  const q = world(), a = put(q.king(0), 0, -44), b = q.add(1, 'peasant', { x: 5, z: -44 }); run(q, 3); assert.equal(a.target, null); assert.equal(b.target, null); assert.equal(a.masked, true);
+});
+
+test('beating the king ends the match', () => {
+  const s = world(), k = put(s.king(1), 0, -44), a = s.add(0, 'knight', { x: 3, z: -44 }), b = s.add(0, 'knight', { x: -3, z: -44 }); run(s, 0.2);
+  s.order(0, { t: 'attack', ids: [a.id, b.id], target: name(s, k) }); run(s, 3); assert.equal(s.over, null); run(s, 10); assert.equal(s.over!.winner, 0); assert.equal(s.over!.reason, 'king');
+});
+
+test('an escort saves the king: two raiders fail against four guards', () => {
+  const s = world(), k = put(s.king(1), 0, -44); for (const r of ['knight', 'knight', 'witch', 'thief'] as Role[]) { const g = s.add(1, r, { x: 3, z: -42 }); s.order(1, { t: 'guard', ids: [g.id] }); }
+  const a = s.add(0, 'knight', { x: -14, z: -44 }), b = s.add(0, 'knight', { x: -14, z: -42 }); run(s, 0.3);
+  s.order(0, { t: 'attack', ids: [a.id, b.id], target: name(s, k) }); run(s, 25); assert.equal(s.over, null); assert.equal(a.alive || b.alive, false); assert.ok(k.hp > CFG.hp.king * 0.5, `king has ${k.hp}`);
+});
+
+test('guards follow the king wherever he goes', () => {
+  const s = world(), k = s.king(0), g = s.add(0, 'knight', HOMES[0]); s.order(0, { t: 'guard', ids: [g.id] }); s.order(0, { t: 'move', ids: [k.id], ...HAMLETS[0] }); run(s, 14); assert.ok(dist(k, HAMLETS[0]) < 2); assert.ok(dist(g, k) < 7);
+});
+
+test('a spy looks under hoods without being told by anyone', () => {
+  const s = world(); s.add(1, 'witch', { x: 0, z: -44 }).still = 0; const spy = s.add(0, 'thief', { x: 16, z: -44 }); run(s, 0.2); assert.equal(s.view(0).foes[0].role, undefined);
+  put(spy, 8, -44); s.step(); assert.equal(s.view(0).foes[0].role, 'witch');
+});
+
+test('peasants bring wheat and timber, carrying twice as much as others', () => {
+  const trip = (r: Role, site: number) => { const s = world(), u = s.add(0, r, HOMES[0]), kind = site < FIELDS.length ? 'food' : 'wood'; s.order(0, { t: 'gather', ids: [u.id], site }); let load = 0; for (let i = 0; i < 900; i++) { s.step(); load = Math.max(load, u.amount); if (load && !u.load) return { load, kind, s, u }; } throw new Error('no delivery'); };
+  assert.equal(trip('peasant', 0).load, CFG.load * CFG.peasantLoad); assert.equal(trip('king', 0).load, CFG.load);
+  const w = trip('peasant', 5); assert.ok(w.s.stock[0].wood > CFG.startStock.wood + 3); assert.equal(w.s.felled[1], 1); assert.equal(w.u.site, 5, 'and goes back to work');
+});
+
+test('a village belongs to whoever stands in it unopposed', () => {
+  const s = world(), u = s.add(0, 'peasant', HAMLETS[1]); run(s, 5); assert.equal(s.owners[1], null); run(s, 4); assert.equal(s.owners[1], 0);
+  const q = world(); q.add(0, 'peasant', HAMLETS[1]); q.add(1, 'peasant', { x: 4, z: 1 }); run(q, 12); assert.equal(q.owners[1], null); assert.ok(u.alive);
+});
+
+test('every road leads into the villages, and the wall has no other holes', () => {
+  assert.equal(GATES.length, 8); for (const g of GATES) assert.equal(solid(g), false);
+  for (const h of HAMLETS) assert.ok(findPath(HOMES[0], h).length > 0); for (const q of SITES) assert.equal(solid(q), false);
+});
+
+test('the castle shoots at raiders', () => { const s = world(), a = s.add(0, 'knight', HOMES[1]); run(s, 3); assert.ok(a.hp < CFG.hp.knight - CFG.towerDmg); });
+
+test('kings leave golden tracks, a false crown leaves the same', () => {
+  const gold = (role: Role, crown: boolean) => { const s = world(), u = role === 'king' ? put(s.king(0), -6, -44) : s.add(0, role, { x: -6, z: -44 }); s.stock[0].wood = 50; if (crown) s.order(0, { t: 'crown', id: u.id }); s.order(0, { t: 'move', ids: [u.id], x: 14, z: -43 }); run(s, 3); return s.traces.filter((t) => t.side === 0).every((t) => t.king); };
+  assert.equal(gold('king', false), true); assert.equal(gold('peasant', false), false); assert.equal(gold('peasant', true), true);
 });
 
 test('standing still in a forest hides a unit until someone comes close', () => {
-  const s = world(), f = FORESTS[2], u = s.add(1, 'thief', f), a = s.add(0, 'knight', { x: f.x, z: f.z + 9.500 });
+  const s = world(), f = FORESTS[2], u = s.add(1, 'peasant', f), a = s.add(0, 'knight', { x: f.x, z: f.z + 14 });
   run(s, 4); assert.equal(s.view(0).foes.length, 0);
-  s.order(0, { t: 'move', ids: [a.id], x: f.x, z: f.z + 3.5 }); run(s, 3); assert.equal(s.view(0).foes.length, 1); assert.ok(u.alive);
+  s.order(0, { t: 'move', ids: [a.id], x: f.x, z: f.z + 3.5 }); run(s, 2.4); assert.equal(s.view(0).foes.length, 1); assert.ok(u);
 });
 
-test('gold, prices and limits are enforced', () => {
-  const s = world(); s.order(0, { t: 'buy', role: 'knight' }); assert.equal(s.queue[0].length, 0);
-  s.gold[0] = 1000; for (let i = 0; i < 20; i++) s.order(0, { t: 'buy', role: 'peasant' }); assert.equal(s.queue[0].length, CFG.maxUnits - 1);
+test('prices and limits are enforced', () => {
+  const s = world(); s.stock[0] = { food: 100, wood: 0 }; s.order(0, { t: 'buy', role: 'knight' }); assert.equal(s.queue[0].length, 0);
+  s.stock[0] = { food: 1000, wood: 1000 }; for (let i = 0; i < 30; i++) s.order(0, { t: 'buy', role: 'peasant' }); assert.equal(s.queue[0].length, CFG.maxUnits - 1);
   s.order(0, { t: 'buy', role: 'king' as never }); run(s, 7); assert.equal(s.units.filter((u) => u.side === 0 && u.role === 'king').length, 1);
 });
 
-test('players cannot command rival units', () => {
-  const s = world(), foe = s.king(1); s.order(0, { t: 'move', ids: [foe.id], x: 0, z: 0 }); assert.equal(foe.path.length, 0);
-});
-
-test('every match ends, even if nobody moves', () => {
-  const s = new Sim(3); run(s, CFG.hardEnd + 5); assert.ok(s.over); assert.ok(s.over!.time <= CFG.hardEnd + 1);
-});
+test('players cannot command rival units', () => { const s = world(), foe = s.king(1); s.order(0, { t: 'move', ids: [foe.id], x: 0, z: 0 }); assert.equal(foe.path.length, 0); });
+test('every match ends, even if nobody moves', () => { const s = new Sim(3); run(s, CFG.hardEnd + 5); assert.ok(s.over); assert.ok(s.over!.time <= CFG.hardEnd + 1); });

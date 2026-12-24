@@ -52,12 +52,12 @@ function receive(m: ServerMsg) {
     case 'start':
       screens.close(); game?.dispose(); hud.show(true);
       game = new Game(m.side, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; hud.bind(game); music = ''; play('match');
-      if (kind === 'tutorial') lesson(0); else hud.big(m.side ? 'Grasz czerwonymi' : 'Grasz niebieskimi', 'Ukryj króla. Znajdź króla rywala.'); break;
+      if (kind === 'tutorial') lesson(0); else hud.big(m.side ? 'Grasz czerwonymi' : 'Grasz niebieskimi', 'Chroń swojego króla. Znajdź i pokonaj króla rywala.'); break;
     case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
     case 'pause': veil.textContent = m.left === null ? '' : `Rywal stracił połączenie. Czekamy jeszcze ${m.left} s.`; veil.classList.toggle('on', m.left !== null); break;
     case 'end': {
       const g = game, s = m.summary; screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; sound.hush(); sfx.end(s.winner === m.side, s.reason === 'king' || s.reason === 'zone');
-      hud.big(s.winner === null ? 'Remis' : s.winner === m.side ? 'Król rywala jest Twój' : 'Król pojmany', ''); if (s.reason !== 'king' && s.winner !== null) hud.big(s.winner === m.side ? 'Zwycięstwo' : 'Koniec partii', '');
+      hud.big(s.winner === null ? 'Remis' : s.winner === m.side ? 'Król rywala pokonany' : 'Twój król poległ', ''); if (s.reason !== 'king' && s.winner !== null) hud.big(s.winner === m.side ? 'Zwycięstwo' : 'Koniec partii', '');
       setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? 'Ty', room?.names[1 - i] ?? 'Rywal'], !!room?.bot); if (room) screens.rematch(room); } play('menu'); }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
       break;
     }
@@ -69,17 +69,18 @@ function receive(m: ServerMsg) {
 const GOAL = { x: -44, z: -46 }; let sawPrint = false;
 function lesson(i: number) {
   step = i; sawPrint = false; const s = STEPS[i]; hud.tutorial.hidden = false; hud.tutorial.replaceChildren(el('span', { class: 'who' }, `Lekcja ${i + 1} z ${STEPS.length}`), el('h3', {}, s.title), el('p', {}, s.body));
-  if (!game) return; game.onHoverPrint = (deep) => { if (deep) sawPrint = true; };
-  const at = [GOAL, SITES[0], HAMLETS[0], { x: -20, z: -44 }, null, { x: 5, z: -6 }][i]; game.mark(at); if (i > 0) sfx.flag(true);
-  if (at && i > 0) stage.look(i === 1 ? -76 : at.x, i === 1 ? -24 : at.z, i === 5 ? 60 : 72);
+  if (!game) return; game.onHoverPrint = (king) => { if (king) sawPrint = true; };
+  const at = [GOAL, SITES[0], SITES[5], null, HAMLETS[0], { x: -20, z: -33 }, { x: 4, z: -5 }][i]; game.mark(at); if (i > 0) sfx.flag(true);
+  if (at && i > 0) stage.look(i === 1 ? -76 : at.x, i === 1 ? -24 : i === 2 ? -20 : at.z, i > 4 ? 62 : 76);
 }
 function teach() {
-  const s = game?.snap; if (!s || step < 0) return; const u = (r: string) => s.units.find((q) => q.role === r);
-  if (step === 0 && u('knight') && dist(u('knight')!, GOAL) < 4) lesson(1);
-  else if (step === 1 && u('peasant')?.load) lesson(2);
-  else if (step === 2 && s.hamlets[0].owner === 0) lesson(3);
-  else if (step === 3 && sawPrint) lesson(4);
-  else if (step === 4 && s.units.some((q) => q.boots > 0)) lesson(5);
+  const s = game?.snap; if (!s || step < 0) return; const near = (r: string, p: { x: number; z: number }, d: number) => s.units.some((q) => q.role === r && dist(q, p) < d);
+  if (step === 0 && near('knight', GOAL, 4)) lesson(1);
+  else if (step === 1 && s.units.some((q) => q.load === 'food')) lesson(2);
+  else if (step === 2 && s.units.some((q) => q.load === 'wood')) lesson(3);
+  else if (step === 3 && (s.queue.length || s.units.filter((q) => q.role === 'knight').length > 1)) lesson(4);
+  else if (step === 4 && s.hamlets[0].owner === 0) lesson(5);
+  else if (step === 5 && sawPrint) lesson(6);
 }
 
 // ---------- wiring ----------
