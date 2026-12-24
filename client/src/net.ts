@@ -14,7 +14,8 @@ export class Local implements Link {
     queueMicrotask(() => this.room.join(name, (m) => get(structuredClone(m)), 'me'));
     this.timer = window.setInterval(() => {
       const now = performance.now(), step = 1000 / CFG.tick;
-      if (this.paused || now - this.last > 600) { this.last = now; return; }
+      if (this.paused || document.hidden) { this.last = now; return; }
+      this.last = Math.max(this.last, now - 500); // slow machine: slow down instead of stopping
       while (now - this.last >= step) { this.last += step; this.room.tick(); }
     }, 25);
   }
