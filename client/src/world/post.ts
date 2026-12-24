@@ -11,7 +11,13 @@ const DEPTH = /* glsl */ `uniform sampler2D tDepth; uniform vec2 uClip; uniform 
 const NOISE = /* glsl */ `float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }`;
 /** How far out of focus a depth is: negative in front, positive behind, 0 within the sharp band. */
-const FOCUS = /* glsl */ `uniform float uFocus, uBlur; float blurOf(float z) { float d = (z - uFocus) / uFocus; return sign(d) * clamp(abs(d) * 2.7 - 0.6, 0.0, 1.0) * uBlur; }`;
+const FOCUS = /* glsl */ `uniform float uFocus, uBlur; float blurOf(float z) { float d = (z - uFocus) / uFocus;
+  #ifdef FINE
+    return sign(d) * clamp(abs(d) * 2.7 - 0.6, 0.0, 1.0) * uBlur;
+  #else
+    return sign(d) * clamp(abs(d) * 1.9 - 0.7, 0.0, 1.0) * uBlur;
+  #endif
+  }`;
 const quad = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false }));
 
 /** `plain` has no contact shadows, `fine` adds soft focus, `ultra` adds real bokeh, shafts of light, reflections and short shadows. */
@@ -79,10 +85,11 @@ export class Post {
           float wet = 1.0 - clamp(raw.a, 0.0, 1.0);
           if (wet > 0.02) {
             vec2 f = q.xz * vec2(0.9, 1.3); float t = uTime * 0.7, e = 0.35; vec2 g = vec2(noise(f + vec2(e, t)) - noise(f - vec2(e, -t)), noise(f + vec2(t, e)) - noise(f + vec2(t, -e))) + 0.5 * vec2(noise(f * 2.7 + vec2(e, -t)) - noise(f * 2.7 - vec2(e, t)), noise(f * 2.7 + vec2(-t, e)) - noise(f * 2.7 - vec2(t, e)));
-            vec3 up = normalize(vec3(g.x * 0.075, 1.0, g.y * 0.075)), look = normalize(q - uCam[3].xyz), out3 = reflect(look, up); out3.y = max(out3.y, 0.05); vec3 dir = transpose(mat3(uCam)) * out3, mirror = skyAt(out3.y); float step1 = 0.35 + z * 0.002, far = step1 * dither(), hit = 0.0; vec2 at = vUv;
+            vec3 up = normalize(vec3(g.x * 0.075, 1.0, g.y * 0.075)), look = normalize(q - uCam[3].xyz), out3 = reflect(look, up); out3.y = max(out3.y, 0.05); vec3 dir = transpose(mat3(uCam)) * out3, mirror = skyAt(out3.y); float shown = 0.0; float step1 = 0.35 + z * 0.002, far = step1 * dither(), hit = 0.0; vec2 at = vUv;
             for (int i = 0; i < 26; i++) { far += step1; step1 *= 1.12; vec3 m = p + dir * far; at = onScreen(m); if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) break; float d = -m.z - eye(at); if (d > 0.0 && d < step1 * 2.4 + 0.4) { hit = 1.0; break; } }
-            if (hit > 0.5) { vec4 seen = texture2D(tColor, at); vec2 rim = smoothstep(vec2(0.0), vec2(0.08), at) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - at); mirror = mix(mirror, seen.rgb, rim.x * rim.y * clamp(seen.a, 0.0, 1.0)); }
-            float grazing = pow(1.0 - clamp(dot(-look, up), 0.0, 1.0), 2.5); c = mix(c, mirror * mix(0.5, 0.42, uDusk), wet * clamp(0.3 + grazing * 0.9, 0.0, 0.8));
+            if (hit > 0.5) { vec4 seen = texture2D(tColor, at); vec2 rim = smoothstep(vec2(0.0), vec2(0.08), at) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - at); shown = rim.x * rim.y * clamp(seen.a, 0.0, 1.0); mirror = mix(mirror, seen.rgb, shown); }
+            float grazing = pow(1.0 - clamp(dot(-look, up), 0.0, 1.0), 2.5); // The bank shows clearly, the pale sky only a little, so that the river stays blue.
+            c = mix(c, mirror * mix(0.5, 0.42, uDusk), wet * clamp(0.3 + grazing * 0.9, 0.0, 0.8) * mix(0.25, 1.0, shown));
             vec3 h = normalize(uSunDir - look); vec3 fine = normalize(vec3(g.x * 0.5, 1.0, g.y * 0.5)); c += vec3(1.0, 0.80, 0.55) * pow(max(0.0, dot(h, fine)), 220.0) * wet * 2.2 * (1.0 - uGloom) * s.g;
           }
           c *= mix(vec3(0.60, 0.62, 0.72), vec3(1.0), mix(s.g, 1.0, wet));
@@ -92,7 +99,7 @@ export class Post {
         float haze = clamp(away * (0.2 + low * 0.22) + uThick * (0.12 + 0.4 * low) * smoothstep(uFar * 0.7, uFar * 1.5, z) + uThick * low * 0.1, 0.0, 0.9); if (z > 590.0) haze = uThick * 0.6;
         c = mix(c, uHaze, haze);
         #ifdef ULTRA
-          vec3 warm = mix(vec3(1.0, 0.82, 0.58), vec3(0.98, 0.60, 0.50), uDusk); if (z < 590.0) c = c * (1.0 - s.b * 0.22) + warm * s.b * (0.34 + uThick * 0.3) * (1.0 - uGloom * 0.45);
+          vec3 warm = mix(vec3(1.0, 0.82, 0.58), vec3(0.98, 0.60, 0.50), uDusk); if (z < 590.0) c = c * (1.0 - s.b * 0.1) + warm * s.b * (0.12 + uThick * 0.25) * (1.0 - uGloom * 0.45);
         #endif
         gl_FragColor = vec4(c, 1.0);
       }`, { ...depth, ...light, tColor: { value: this.scene.texture }, tShade: { value: this.shade.texture }, uHalf: this.half, uHaze: { value: new THREE.Color() }, uThick: this.thick, uGloom: this.gloom, uFar: { value: 100 } });
@@ -101,7 +108,7 @@ export class Post {
       void main() { vec3 c = vec3(0.0); float b = 0.0; for (int i = 0; i < 4; i++) { vec2 uv = vUv + (vec2(i % 2, i / 2) - 0.5) * uPx; c += min(texture2D(tColor, uv).rgb, vec3(6.0)); float q = blurOf(eye(uv)); if (abs(q) > abs(b) || i == 0) b = q; } gl_FragColor = vec4(c * 0.25, b); }`, { ...depth, tColor: { value: this.mixed.texture }, uPx: this.px, uFocus: this.focus, uBlur: this.blur });
     this.bokeh = quad(/* glsl */ `varying vec2 vUv; uniform sampler2D tSoft; uniform vec2 uHalf;
       void main() {
-        vec4 me = texture2D(tSoft, vUv); float size = 0.0075 / uHalf.y, own = abs(me.a) * size; vec3 sum = me.rgb; float w = 1.0, cover = 0.0;
+        vec4 me = texture2D(tSoft, vUv); float size = 0.005 / uHalf.y, own = abs(me.a) * size; vec3 sum = me.rgb; float w = 1.0, cover = 0.0;
         for (int i = 0; i < 44; i++) {
           float r = sqrt((float(i) + 0.5) / 44.0) * size, a = float(i) * 2.399963; vec4 s = texture2D(tSoft, vUv + vec2(cos(a), sin(a)) * r * uHalf); float his = abs(s.a) * size; if (s.a > me.a) his = min(his, own + 0.5);
           float k = smoothstep(r - 1.2, r + 0.6, his) / (1.0 + his * 0.12), glint = 1.0 + 1.6 * smoothstep(0.9, 2.2, max(s.r, max(s.g, s.b))); sum += s.rgb * k * glint; w += k * glint; if (s.a < 0.0) cover += k;
