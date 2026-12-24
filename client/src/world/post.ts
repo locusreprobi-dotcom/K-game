@@ -139,12 +139,13 @@ export class Post {
         vec3 shade = mix(vec3(0.86, 0.97, 1.16), vec3(0.92, 0.90, 1.18), uDusk), light = mix(vec3(1.09, 1.01, 0.87), vec3(1.10, 0.97, 0.90), uDusk); c *= mix(mix(shade, vec3(0.97, 1.0, 1.05), uGloom * 0.5), light, smoothstep(0.04, 0.55, l));
         c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.2);
         c *= 1.0 - smoothstep(0.12, 0.85, dot(mid, mid) * 1.7) * 0.4;
-        float grain = fract(sin(dot(gl_FragCoord.xy + floor(uTime * 24.0) * 17.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += grain * (GRAIN * (1.0 - l * 0.7) + 1.0 / 255.0); gl_FragColor = vec4(c, 1.0);
+        // A still dither hides banding. Moving grain made the picture tingle.
+        float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += grain / 255.0; gl_FragColor = vec4(c, 1.0);
       }`, { ...depth, tColor: { value: this.mixed.texture }, tSoft: { value: this.soft[1].texture }, uPx: this.px, uDusk: this.dusk, uFocus: this.focus, uBlur: this.blur, uGloom: this.gloom, uTime: this.time });
   }
   size(w: number, h: number, ratio: number, tier: Tier) {
     const W = Math.max(2, Math.floor(w * ratio)), H = Math.max(2, Math.floor(h * ratio)), top = tier === 'ultra'; this.scene.setSize(W, H); this.mixed.setSize(W, H); this.shade.setSize(W >> 1, H >> 1); for (const t of this.soft) t.setSize(top ? W >> 1 : 4, top ? H >> 1 : 4); this.bloom.setSize(W / 2, H / 2); this.px.value.set(1 / W, 1 / H); this.half.value.set(2 / W, 2 / H); this.tier = tier;
-    const defs = { ...(top ? { ULTRA: 1 } : tier === 'fine' ? { FINE: 1 } : tier === 'plain' ? { PLAIN: 1 } : {}), GRAIN: top || tier === 'fine' ? '0.022' : '0.012' }; for (const q of [this.ao, this.mix, this.grade]) { const m = q.material as THREE.ShaderMaterial; m.defines = defs; m.needsUpdate = true; }
+    const defs = { ...(top ? { ULTRA: 1 } : tier === 'fine' ? { FINE: 1 } : tier === 'plain' ? { PLAIN: 1 } : {}) }; for (const q of [this.ao, this.mix, this.grade]) { const m = q.material as THREE.ShaderMaterial; m.defines = defs; m.needsUpdate = true; }
   }
   render(o: Air) {
     const c = this.c, t = Math.tan((c.fov * Math.PI) / 360), r = this.r, u = (this.mix.material as THREE.ShaderMaterial).uniforms, top = this.tier === 'ultra';

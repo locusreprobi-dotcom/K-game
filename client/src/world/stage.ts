@@ -25,6 +25,8 @@ const WIDE = 260, MAX = 440;
 
 const wide = (d: number) => Math.max(0, (d - WIDE) / (MAX - WIDE));
 
+/** Where the light comes from. */
+const SUN = new THREE.Vector3(-165, 160, 93), UP = new THREE.Vector3(0, 1, 0);
 /** Renderer, light, camera and everything in the valley that is not a player. */
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(30, 1, 3, 1000);
@@ -76,6 +78,17 @@ export class Stage {
   wear(a: number, b: number, mine: Side = 0) { wear(a, b); tintFigures(); drawIcons(this.renderer, mine); }
   private jolt = 0; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   shake(v: number) { if (!this.calm) this.jolt = Math.min(1, Math.max(this.jolt, v)); }
+  /**
+   * The shadow box follows the camera in whole texels of the map, measured along the light, so edges stand still while the view moves.
+   * Its size changes in steps, and the light keeps one direction: every change of either would make all edges crawl.
+   */
+  private lx = new THREE.Vector3(); private ly = new THREE.Vector3(); private spot = new THREE.Vector3(); private boxed = 0;
+  private placeSun(x: number, z: number, d: number) {
+    const cam = this.sun.shadow.camera, want = Math.min(190, 20 + d * 0.62); let r = this.boxed;
+    if (want > r || want < r * 0.68) { r = this.boxed = Math.min(190, 24 * 1.22 ** Math.ceil(Math.log(want / 24) / Math.log(1.22))); cam.left = cam.bottom = -r; cam.right = cam.top = r; cam.near = 10; cam.far = 520; cam.updateProjectionMatrix(); }
+    this.lx.crossVectors(UP, SUN).normalize(); this.ly.crossVectors(SUN, this.lx).normalize(); this.spot.set(x, 0, z); const texel = (r * 2) / this.sun.shadow.mapSize.x, a = this.spot.dot(this.lx), b = this.spot.dot(this.ly);
+    this.spot.addScaledVector(this.lx, Math.round(a / texel) * texel - a).addScaledVector(this.ly, Math.round(b / texel) * texel - b); this.sun.target.position.copy(this.spot); this.sun.position.copy(this.spot).add(SUN);
+  }
   /** Moves the sun: 0 is a golden afternoon, 1 is dusk. */
   setTime(k: number) {
     this.day = k; const mix = (a: string, b: string) => new THREE.Color(a).lerp(new THREE.Color(b), k);
@@ -158,9 +171,7 @@ export class Stage {
     if (this.orbit !== null) this.orbit += dt * 0.025;
     const { x, z } = this.aim(); this.jolt = Math.max(0, this.jolt - dt * 3.5); if (this.jolt) { const a = this.jolt * this.jolt * c.d * 0.0055, t = U.uTime.value; this.camera.position.x += Math.sin(t * 71) * a; this.camera.position.y += Math.sin(t * 83 + 1) * a; this.camera.updateMatrixWorld(); }
     const f = this.scene.fog as THREE.Fog; f.near = c.d + 80; f.far = c.d + 400;
-    // The shadow box follows the camera and snaps to texels to avoid shimmer.
-    const r = Math.min(190, 20 + c.d * 0.62), s = this.sun.shadow.camera; if (Math.abs(s.right - r) > 1) { s.left = s.bottom = -r; s.right = s.top = r; s.near = 10; s.far = 520; s.updateProjectionMatrix(); }
-    const snap = (r * 2) / 256, tx = Math.round(x / snap) * snap, tz = Math.round((z - 4) / snap) * snap; this.sun.target.position.set(tx, 0, tz); this.sun.position.set(tx - 165, 177 - this.day * 51, tz + 93); this.sun.target.updateMatrixWorld();
+    this.placeSun(x, z - 4, c.d); this.sun.target.updateMatrixWorld();
 
     const data = this.visTex.image.data as Uint8Array, q = Math.min(1, dt * 4); let changed = false;
     for (let i = 0; i < data.length; i++) { const v = this.vis[i] + (this.visGoal[i] - this.vis[i]) * q; this.vis[i] = v; const b = (v * 255) | 0; if (b !== data[i]) { data[i] = b; changed = true; } }
