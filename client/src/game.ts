@@ -42,7 +42,7 @@ export class Game {
     this.marker = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.1, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd58a', transparent: true, depthTest: false, toneMapped: false })); this.marker.visible = false; this.marker.renderOrder = 9; stage.scene.add(this.marker);
     this.listen();
   }
-  dispose() { this.off.abort(); for (const a of [...this.actors.values(), ...this.dying]) this.remove(a); this.stage.scene.remove(this.marker); U.uZone.value = 999; this.stage.setVision(null); this.stage.setHamlets(null); }
+  dispose() { this.off.abort(); this.endPan(); for (const a of [...this.actors.values(), ...this.dying]) this.remove(a); this.stage.scene.remove(this.marker); U.uZone.value = 999; this.stage.setVision(null); this.stage.setHamlets(null); }
   private remove(a: Actor) { this.stage.scene.remove(a.fig.root, a.ring); }
   mark(p: P | null) { this.marker.visible = !!p; if (p) this.marker.position.set(p.x, standY(p.x, p.z) + 0.3, p.z); }
 
@@ -146,17 +146,17 @@ export class Game {
     el.addEventListener('contextmenu', (e) => e.preventDefault(), o);
     el.addEventListener('pointerdown', (e) => {
       this.hud.closeNote(); if (this.ended) return;
-      if (e.button === 1) { e.preventDefault(); this.pan = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); }
+      if (e.button === 1 || (e.button === 2 && !this.aiming && !this.selected.size)) { e.preventDefault(); this.pan = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); document.body.classList.add('panning'); return; }
       if (e.button === 0) { if (this.aiming) { this.aim(e.clientX, e.clientY); return; } this.drag = { x: e.clientX, y: e.clientY, on: false }; el.setPointerCapture(e.pointerId); }
       if (e.button === 2) { if (this.aiming) { this.setAim(null); return; } this.command(e.clientX, e.clientY); }
     }, o);
     addEventListener('pointermove', (e) => {
       this.mouse = { x: e.clientX, y: e.clientY, in: true };
-      if (this.pan) { const k = this.stage.cam.d * 0.00078; this.stage.goal.x -= (e.clientX - this.pan.x) * k; this.stage.goal.z -= (e.clientY - this.pan.y) * k * 1.25; this.pan = { x: e.clientX, y: e.clientY }; }
+      if (this.pan) { this.stage.dragBy(this.pan.x, this.pan.y, e.clientX, e.clientY); this.pan = { x: e.clientX, y: e.clientY }; }
       if (this.drag) { if (!this.drag.on && Math.hypot(e.clientX - this.drag.x, e.clientY - this.drag.y) > 6) this.drag.on = true; if (this.drag.on) this.hud.box(this.drag.x, this.drag.y, e.clientX, e.clientY); }
     }, o);
     addEventListener('pointerup', (e) => {
-      if (e.button === 1) this.pan = null;
+      if (this.pan && (e.button === 1 || e.button === 2)) this.endPan();
       if (e.button !== 0 || !this.drag) return;
       const d = this.drag; this.drag = null; this.hud.box(0, 0, 0, 0);
       if (d.on) { const x0 = Math.min(d.x, e.clientX), x1 = Math.max(d.x, e.clientX), y0 = Math.min(d.y, e.clientY), y1 = Math.max(d.y, e.clientY); if (!e.shiftKey) this.selected.clear(); for (const a of this.actors.values()) if (a.mine) { const p = this.stage.project(a.x, a.fig.root.position.y + 1.4, a.z); if (p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1) this.selected.add(a.mine.id); } this.refresh(); return; }
@@ -167,7 +167,7 @@ export class Game {
       this.refresh();
     }, o);
     el.addEventListener('wheel', (e) => { e.preventDefault(); this.stage.zoomAt(e.clientX, e.clientY, Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0016)); }, { ...o, passive: false });
-    document.addEventListener('pointerleave', () => { this.mouse.in = false; }, o); addEventListener('blur', () => { this.keys.clear(); this.mouse.in = false; }, o);
+    document.addEventListener('pointerleave', () => { this.mouse.in = false; }, o); addEventListener('pointercancel', () => this.endPan(), o); addEventListener('blur', () => { this.endPan(); this.keys.clear(); this.mouse.in = false; }, o);
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || this.ended || this.hud.modal()) return;
       this.keys.add(e.code); const ks: Trick[] = ['boots', 'stone', 'lamp', 'felt'];
@@ -180,6 +180,7 @@ export class Game {
     }, o);
     addEventListener('keyup', (e) => this.keys.delete(e.code), o);
   }
+  private endPan() { this.pan = null; document.body.classList.remove('panning'); }
   cancel() { if (this.aiming) { this.setAim(null); return true; } if (this.selected.size) { this.selected.clear(); this.refresh(); return true; } return false; }
   refresh() { if (this.snap) this.hud.update(this.snap, this); }
   private cycle(d: number) { const us = this.snap?.units ?? []; if (!us.length) return; const i = us.findIndex((u) => this.selected.has(u.id)); this.focus(us[(i + d + us.length) % us.length].id); }
@@ -188,7 +189,7 @@ export class Game {
     if (this.ended || this.hud.modal()) return;
     let x = 0, z = 0; const k = this.keys, m = this.mouse, e = 5;
     if (k.has('KeyA') || k.has('ArrowLeft')) x--; if (k.has('KeyD') || k.has('ArrowRight')) x++; if (k.has('KeyW') || k.has('ArrowUp')) z--; if (k.has('KeyS') || k.has('ArrowDown')) z++;
-    if (this.edgePan && m.in && !this.drag && document.hasFocus()) { if (m.x < e) x--; if (m.x > innerWidth - e) x++; if (m.y < e) z--; if (m.y > innerHeight - e) z++; }
+    if (this.edgePan && m.in && !this.drag && !this.pan && document.hasFocus()) { if (m.x < e) x--; if (m.x > innerWidth - e) x++; if (m.y < e) z--; if (m.y > innerHeight - e) z++; }
     const v = dt * (14 + this.stage.cam.d * 0.55); this.stage.goal.x += x * v; this.stage.goal.z += z * v;
   }
   private actorAt(px: number, py: number): Actor | null {

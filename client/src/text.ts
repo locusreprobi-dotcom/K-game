@@ -35,7 +35,7 @@ export const REASON: Record<EndReason, [string, string]> = {
   draw: ['Nikt nie okazał się sprytniejszy.', 'Nikt nie okazał się sprytniejszy.'],
 };
 export const STEPS = [
-  { title: 'Ruch', body: 'Zaznacz rycerza lewym przyciskiem myszy, a potem kliknij prawym w jasny krąg. Kółkiem przybliżasz, klawiszami WSAD przesuwasz widok.' },
+  { title: 'Ruch', body: 'Zaznacz rycerza lewym przyciskiem myszy, a potem kliknij prawym w jasny krąg. Kółkiem przybliżasz, a mapę przesuwasz klawiszami WSAD albo prawym przyciskiem, gdy nikt nie jest zaznaczony.' },
   { title: 'Tropy', body: 'Ktoś tędy przechodził. Najedź kursorem na głębokie ślady przy wiosce. Takie zostawia tylko rycerz, albo ktoś, kto go udaje.' },
   { title: 'Podstęp', body: 'Zaznacz chłopa i kup mu ciężkie buty (klawisz 1), a potem gdzieś go wyślij. Od teraz zostawia ślady rycerza.' },
   { title: 'Wioska', body: 'Zaznacz króla i kliknij prawym flagę w wiosce. Tylko król naprawdę ją przejmie, ale każdy może udawać. Trwa to osiem sekund.' },

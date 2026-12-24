@@ -90,9 +90,27 @@ export class Stage {
     return { x: o.x + d.x * t, z: o.z + d.z * t };
   }
   project(x: number, y: number, z: number) { this.v.set(x, y, z).project(this.camera); return { x: ((this.v.x + 1) / 2) * innerWidth, y: ((1 - this.v.y) / 2) * innerHeight, ok: this.v.z < 1 && Math.abs(this.v.x) < 1.1 && Math.abs(this.v.y) < 1.15 }; }
+  /** Moves the valley with the cursor, so that the grabbed spot stays under it. */
+  dragBy(x0: number, y0: number, x1: number, y1: number) {
+    const a = this.pick(x0, y0), b = this.pick(x1, y1); if (!a || !b) return;
+    const k = 1 / (1 - Math.max(0, (this.cam.d - 120) / 56) * 0.92 || 1), dx = (a.x - b.x) * Math.min(3, Math.abs(k)), dz = (a.z - b.z) * Math.min(3, Math.abs(k));
+    const g = this.goal, c = this.cam; g.x = Math.max(-74, Math.min(74, c.x + dx)); g.z = Math.max(-54, Math.min(56, c.z + dz)); c.x = g.x; c.z = g.z; this.aim();
+  }
   zoomAt(px: number, py: number, f: number) {
     const a = this.pick(px, py), d0 = this.goal.d; this.goal.d = Math.max(20, Math.min(184, d0 * f));
     if (a && f < 1) { const k = 1 - this.goal.d / d0; this.goal.x += (a.x - this.goal.x) * k; this.goal.z += (a.z - this.goal.z) * k; }
+  }
+
+  /** Places the camera and returns the point it looks at. */
+  private aim() {
+    const c = this.cam;
+    const far = Math.min(1, (c.d - 20) / 110);
+    let pitch = 0.6 + 0.3 * far, yaw = 0, x = c.x, z = c.z;
+    if (this.orbit !== null) { yaw = Math.sin(this.orbit) * 0.45; pitch = 0.42; }
+    // Seen from far away the whole map should fit.
+    x *= 1 - Math.max(0, (c.d - 120) / 56) * 0.92; z = z * (1 - Math.max(0, (c.d - 120) / 56) * 0.92) + Math.max(0, (c.d - 120) / 56) * 6;
+    this.camera.position.set(x + Math.sin(yaw) * Math.cos(pitch) * c.d, 1 + Math.sin(pitch) * c.d, z + Math.cos(yaw) * Math.cos(pitch) * c.d); this.camera.lookAt(x, 1, z); this.camera.updateMatrixWorld();
+    return { x, z };
   }
 
   update(dt: number) {
@@ -100,12 +118,8 @@ export class Stage {
     const g = this.goal, c = this.cam, k = 1 - Math.exp(-dt * 9);
     g.x = Math.max(-74, Math.min(74, g.x)); g.z = Math.max(-54, Math.min(56, g.z));
     c.x += (g.x - c.x) * k; c.z += (g.z - c.z) * k; c.d += (g.d - c.d) * k;
-    const far = Math.min(1, (c.d - 20) / 110);
-    let pitch = 0.6 + 0.3 * far, yaw = 0, x = c.x, z = c.z;
-    if (this.orbit !== null) { this.orbit += dt * 0.025; yaw = Math.sin(this.orbit) * 0.45; pitch = 0.42; }
-    // Seen from far away the whole map should fit.
-    x *= 1 - Math.max(0, (c.d - 120) / 56) * 0.92; z = z * (1 - Math.max(0, (c.d - 120) / 56) * 0.92) + Math.max(0, (c.d - 120) / 56) * 6;
-    this.camera.position.set(x + Math.sin(yaw) * Math.cos(pitch) * c.d, 1 + Math.sin(pitch) * c.d, z + Math.cos(yaw) * Math.cos(pitch) * c.d); this.camera.lookAt(x, 1, z); this.camera.updateMatrixWorld();
+    if (this.orbit !== null) this.orbit += dt * 0.025;
+    const { x, z } = this.aim();
     const f = this.scene.fog as THREE.Fog; f.near = c.d + 55; f.far = c.d + 270;
     // The shadow box follows the camera and snaps to texels to avoid shimmer.
     const r = Math.min(120, 18 + c.d * 0.62), s = this.sun.shadow.camera; if (Math.abs(s.right - r) > 1) { s.left = s.bottom = -r; s.right = s.top = r; s.near = 10; s.far = 340; s.updateProjectionMatrix(); }
