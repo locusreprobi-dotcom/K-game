@@ -2,7 +2,7 @@ import { SITES } from './map.ts';
 import type { ClientMsg, Order } from './types.ts';
 
 const num = (v: unknown, m = 200): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
-const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 30 && v.every((n) => Number.isInteger(n) && n > 0);
+const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 80 && v.every((n) => Number.isInteger(n) && n > 0);
 const name = (v: unknown) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').trim().slice(0, 16) : '');
 
 function order(o: any): Order | null {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Side } from '../../../shared/types.ts';
 
-const CAP = 140;
+const CAP = 180;
 /**
  * Draws everybody at once. A figure is a skeleton of plain objects; each frame the visible parts are sorted into
  * instanced meshes by shape, so forty people cost about as many draw calls as three did before.
@@ -20,10 +20,13 @@ class Crowd {
     const m = new THREE.InstancedMesh(geo, this.mats[side], CAP), ghost = plain ? null : new THREE.InstancedMesh(geo, this.ghosts[side], CAP); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = plain; m.renderOrder = plain ? 0 : 3; if (ghost) { ghost.frustumCulled = false; ghost.renderOrder = 1; ghost.instanceMatrix = m.instanceMatrix; }
     m.setColorAt(0, this.c.set('#ffffff')); this.group.add(m); if (ghost) this.group.add(ghost); this.sets.set(key, (q = { m, ghost, n: 0 })); return q;
   }
-  draw() {
+  private frustum = new THREE.Frustum(); private ball = new THREE.Sphere();
+  /** People far outside the picture cost nothing; the margin leaves room for their shadows. */
+  draw(cam: THREE.Camera) {
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const q of this.sets.values()) q.n = 0; let rings = 0;
     for (const p of this.people) {
-      if (!p.root.visible) continue;
+      if (!p.root.visible) continue; this.ball.center.copy(p.root.position); this.ball.radius = 11; if (!this.frustum.intersectsSphere(this.ball)) continue;
       p.root.updateMatrixWorld(true); const t = p.tint; this.c.setRGB(1 + t * 0.5, 1 - t * 0.35, 1 - t * 0.4);
       const visit = (o: THREE.Object3D) => { if (!o.visible) return; const g = o.userData.geo as THREE.BufferGeometry | undefined; if (g) { const q = this.set(g, p.side, p.plain); if (q.n < CAP) { q.m.setMatrixAt(q.n, o.matrixWorld); q.m.setColorAt(q.n, this.c); q.n++; } } for (const k of o.children) visit(k); }; visit(p.root);
       if (p.ring && rings < CAP) { const e = p.root.position; this.m.makeScale(p.ring.size, 1, p.ring.size).setPosition(e.x, e.y + 0.14, e.z); this.rings.setMatrixAt(rings, this.m); this.rings.setColorAt(rings, p.ring.color); rings++; }

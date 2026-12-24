@@ -40,7 +40,7 @@ const rooms = new Map<string, Room>();
 const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
 const newCode = () => Array.from(randomBytes(8), (b) => alphabet[b % alphabet.length]).join('');
 
-const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 2048 });
+const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 2048, perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 3 } } });
 wss.on('connection', (ws: WebSocket) => {
   let room: Room | null = null, seat = -1, budget = 40, alive = true;
   const send = (m: ServerMsg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };

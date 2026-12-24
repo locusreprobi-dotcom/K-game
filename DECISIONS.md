@@ -25,10 +25,15 @@
 - **One depth buffer feeds the post-processing**: contact shadows, haze, soft focus (high quality only). Low quality skips all of it.
 
 - **Icons are renders of the models** (`world/portraits.ts`), redrawn in the chosen skins, so an icon looks like the thing on the map. Pictures come first in the interface; words appear only where a picture cannot do.
-- **The bottom panel shows only who is selected**, one chip per kind, and the chips filter. An order lets people go; Shift keeps them.
+- **The bottom panel shows only who is selected**, one chip per kind, and the chips filter. The selection stays after every order; only a click elsewhere or Escape clears it.
 - **Mouse as in Stronghold:** right drag always moves the map, a right click without movement is an order, and the screen edges scroll.
 - **Nothing falls from the sky.** Rain and snow particles looked wrong when zoomed out and hid the fight. Weather is light, haze and sound.
 - **People are drawn as instances** (`world/crowd.ts`) and effects are pooled, because creating and dropping materials in a fight stalled the picture. `Stage.pace` lowers the resolution when frames take longer than 23 ms.
 
-## Balance, bot against bot, 100 matches
-Blue 45%, red 55%, within the noise of this sample. Median between 14 and 15 minutes. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.
+- **Walls stop only the rival.** The owner's people walk through and the piece sinks like a gate. The path search treats rival walls as costly, not solid, so an army goes around or breaks the piece in its way and then carries on.
+- **Pits are the second secret.** The snapshot leaves them out unless a spy stands within 9 m.
+- **Surprises are fair.** Dens, shrines and landmarks mirror each other, chests appear in mirrored pairs, and only their content is random. Beasts are a third side that never gets a view.
+- **Built for 70 a side.** Sight is a list of circles rebuilt twice a step, at most two people a step search for a way around while chasing, a group shares the leader's path, people off screen are not drawn, and snapshots are compressed.
+
+## Balance, bot against bot, 92 matches
+Blue 47%, red 53%, within the noise of this sample. Median about 14:30. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.

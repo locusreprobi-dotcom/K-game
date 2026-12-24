@@ -1,6 +1,6 @@
 import { CFG } from './config.ts';
 import { DENS, FORESTS, PACKS, SHRINES, VILLAGE_R, WONDERS, HAMLETS, HOMES, FIELDS, SITES, bank, dist, inSite, roadDist, solid, forestAt, fromCastle, inCastle, isHome, onBridge, type Site } from './map.ts';
-import { blocked, cell, findPath, nearestFree, newFence } from './path.ts';
+import { blocked, cell, clear, findPath, nearestFree, newFence } from './path.ts';
 import type { Blow, Boon, Buyable, EndReason, Foe, GameEvent, Goods, Mode, MyUnit, Order, P, Print, Role, Side, Snapshot, Stock, Summary, TowerView, Weather } from './types.ts';
 
 export interface Unit extends P {
@@ -38,7 +38,8 @@ export const isFighter = (r: Role) => r === 'knight' || r === 'thief' || r === '
 /** Authoritative game state. Knows everything; `view()` is the only way out to a player. */
 export class Sim {
   time = 0;
-  units: Unit[] = [];
+  /** Everyone and everything that stands. The fallen move to `fallen`, so that loops stay short. */
+  units: Unit[] = []; fallen: Unit[] = [];
   stock: [Stock, Stock] = [{ ...CFG.startStock }, { ...CFG.startStock }];
   earned: [number, number] = [0, 0];
   owners: (Side | null)[] = HAMLETS.map(() => null);
@@ -64,7 +65,7 @@ export class Sim {
   private alarmAt: [number, number] = [-99, -99];
   private hits: Hit[] = []; private swings: Swing[] = [];
   private nextId = 1;
-  private n = 0;
+  n = 0;
   private rnd: () => number;
 
   constructor(seed = 1, start: readonly Role[] = CFG.start) {
@@ -82,7 +83,7 @@ export class Sim {
       target: null, auto: false, post: null, swing: 0.2, repath: 0, hurt: -99, guard: false, site: null, work: 0, load: null, amount: 0, crown: 0, stride: 0, outside: 0, blows: 0, push: { x: 0, z: 0 }, level: 0, built: 1, up: 0, build: null, goal: null, after: null, rot: 0, kills: 0, den: -1,
     };
     if (!isPerson(role)) u.masked = false;
-    this.units.push(u);
+    this.units.push(u); this.eyes = [null, null];
     return u;
   }
 
@@ -122,18 +123,21 @@ export class Sim {
     if (o.t === 'move') {
       const c = nearestFree(o), cx = us.reduce((s, u) => s + u.x, 0) / us.length, cz = us.reduce((s, u) => s + u.z, 0) / us.length;
       const a = Math.atan2(c.x - cx, c.z - cz);
+      let lead: P[] = [];
       us.forEach((u, i) => {
-        const [f, r] = SLOTS[i % SLOTS.length], sa = Math.sin(a), ca = Math.cos(a);
-        u.goal = us.length === 1 ? c : { x: c.x + sa * f + ca * r, z: c.z + ca * f - sa * r }; this.go(u, u.goal);
+        const [f, r] = slot(i), sa = Math.sin(a), ca = Math.cos(a);
+        u.goal = us.length === 1 ? c : { x: c.x + sa * f + ca * r, z: c.z + ca * f - sa * r };
+        // The first one finds the way; whoever can see the next turn simply follows.
+        const g = nearestFree(u.goal), bit = this.bit(u); if (i && lead.length > 1 && clear(u, lead[0], this.fence, bit) && clear(lead[lead.length - 2], g, this.fence, bit)) { u.path = [...lead.slice(0, -1), g]; u.mode = 'walk'; } else this.go(u, u.goal); if (!i || lead.length < 2) lead = u.path.slice();
       });
     } else if (o.t === 'gather') {
       us.forEach((u, i) => { u.site = o.site; if (u.load) this.carry(u); else this.go(u, spot(SITES[o.site], u.id + i)); });
     } else if (o.t === 'guard') for (const u of us) if (u.role !== 'king') u.guard = true;
   }
   /** Why a tower cannot stand here, or null when it can. */
-  static badSpot(p: P): boolean { return solid(p) || bank(p) < 3 || roadDist(p) < 2.6 || FIELDS.some((q) => inSite(q, p, 1)) || HAMLETS.some((h) => dist(h, p) < CFG.captureRadius + 1); }
+  static badSpot(p: P): boolean { return solid(p) || blocked(p) || bank(p) < 3 || roadDist(p) < 2.6 || FIELDS.some((q) => inSite(q, p, 1)) || HAMLETS.some((h) => dist(h, p) < CFG.captureRadius + 1); }
   /** Where walls may stand: anywhere people can walk, roads included, but not on bridges or squares. */
-  static badWall(p: P): boolean { return solid(p) || bank(p) < 0.4 || !!onBridge(p, 1.5) || HAMLETS.some((h) => dist(h, p) < 4) || HOMES.some((h) => dist(h, p) < 3); }
+  static badWall(p: P): boolean { return solid(p) || blocked(p) || bank(p) < 0.4 || !!onBridge(p, 1.5) || HAMLETS.some((h) => dist(h, p) < 4) || HOMES.some((h) => dist(h, p) < 3); }
   private pay1(side: Side, c: Partial<Stock>): boolean {
     const s = this.stock[side]; for (const k of ['food', 'wood'] as Goods[]) if (s[k] < (c[k] ?? 0)) { this.emit(side, { e: 'denied', why: k }); return false; }
     s.food -= c.food ?? 0; s.wood -= c.wood ?? 0; return true;
@@ -202,10 +206,16 @@ export class Sim {
   // ---------- perception ----------
   /** Is this place in the side's sight? */
   sees(side: Side, p: P): boolean {
-    if (dist(HOMES[side], p) < CFG.visionHome) return true;
-    if (HAMLETS.some((h, i) => this.owners[i] === side && dist(h, p) < CFG.visionHamlet)) return true;
-    const r = this.sight();
-    return this.units.some((u) => u.alive && u.side === side && dist(u, p) < (u.role === 'tower' ? T.vision : BUILT.has(u.role) ? 7 : r));
+    const e = this.eyes[side] ?? (this.eyes[side] = this.look(side));
+    for (let i = 0; i < e.length; i += 3) { const x = e[i] - p.x, z = e[i + 1] - p.z; if (x * x + z * z < e[i + 2]) return true; }
+    return false;
+  }
+  /** Circles of sight: x, z and squared radius of every one. Refreshed twice a step. */
+  private eyes: [number[] | null, number[] | null] = [null, null];
+  private look(side: Side) {
+    const out = [HOMES[side].x, HOMES[side].z, CFG.visionHome ** 2], r = this.sight(); HAMLETS.forEach((h, i) => { if (this.owners[i] === side) out.push(h.x, h.z, CFG.visionHamlet ** 2); });
+    for (const u of this.units) if (u.alive && u.side === side) out.push(u.x, u.z, (u.role === 'tower' ? T.vision : BUILT.has(u.role) ? 7 : r) ** 2);
+    return out;
   }
   /** How far people see in this weather. */
   sight() { return CFG.visionUnit * (this.weather === 'fog' ? CFG.fogSight : 1); }
@@ -232,10 +242,13 @@ export class Sim {
   step() {
     if (this.over) return;
     const dt = 1 / CFG.tick;
-    this.n++; this.time = this.n / CFG.tick;
+    this.n++; this.time = this.n / CFG.tick; this.eyes = [null, null]; this.spare = 2;
+    if (this.n % CFG.tick === 0 && this.units.some((u) => !u.alive)) { for (const u of this.units) if (!u.alive) this.fallen.push(u); this.units = this.units.filter((u) => u.alive); }
     this.economy(dt); this.sky(); this.wonders(dt);
     if (this.n % 3 === 0) this.watch();
-    for (const u of this.units) if (u.alive) { if (BUILT.has(u.role)) this.stand(u, dt); else if (u.side === WILD) this.prowl(u, dt); else { this.advance(u, dt); this.deliver(u); } }
+    // Whoever moves second reaches the other first, so the order turns around every step.
+    const turn = this.units.slice(); if (this.n % 2) turn.reverse();
+    for (const u of turn) if (u.alive) { if (BUILT.has(u.role)) this.stand(u, dt); else if (u.side === WILD) this.prowl(u, dt); else { this.advance(u, dt); this.deliver(u); } }
     this.spread();
     this.land(); this.walls();
     this.resolve();
@@ -243,7 +256,7 @@ export class Sim {
     this.flags(dt);
     this.closing(dt);
     if (this.over) return;
-    this.updateNames(dt);
+    this.eyes = [null, null]; this.updateNames(dt);
     if (this.n % (2 * CFG.tick) === 0) for (const s of [0, 1] as Side[]) { const k = this.king(s); this.log.paths[s].push({ x: round(k.x), z: round(k.z) }); }
     if (this.n % CFG.tick === 0) this.traces = this.traces.filter((t) => this.time - t.born < CFG.printLife);
   }
@@ -272,7 +285,7 @@ export class Sim {
       const next = this.works(u.side).filter((w) => w.built < 1 && dist(w, u) < 45).sort((a, b) => dist(a, u) - dist(b, u))[0]; u.build = next ?? null;
       if (next) this.go(u, beside(next, u.id)); else if (u.site !== null) this.go(u, spot(SITES[u.site], u.id)); else u.mode = 'idle'; return;
     }
-    if (u.path.length) return; if (dist(u, t) > 4.5) { this.go(u, beside(t, u.id)); return; }
+    if (u.path.length) return; const at = nearestFree(beside(t, u.id)); if (dist(u, t) > 4.5 && dist(u, at) > 0.8) { this.go(u, at); if (!u.path.length) u.build = null; return; }
     u.mode = 'work'; u.still = 0; const k = u.role === 'peasant' ? 1 : 0.5, sec = t.role === 'tower' ? T.buildTime : t.role === 'wall' ? CFG.wall.buildTime : CFG.trap.buildTime;
     if (t.built < 1) { const d = Math.min(1 - t.built, (dt * k) / sec); t.built += d; t.hp += maxHp(t) * 0.85 * d; if (t.built > 0.9999) { t.built = 1; this.emit(t.side, { e: 'built', x: round(t.x), z: round(t.z), level: 0, kind: t.role as Work }); } }
     else t.hp = Math.min(maxHp(t), t.hp + T.repair * k * dt);
@@ -309,7 +322,7 @@ export class Sim {
     const post = u.post!, t = u.target;
     if (t && (!t.alive || dist(u, post) > CFG.wild.leash || dist(t, u) > 24)) { u.target = null; this.go(u, post); }
     else if (t && dist(u, t) <= CFG.reach[u.role] + (BUILT.has(t.role) ? 1.6 : 0) + (u.mode === 'fight' ? 1 : 0)) { u.path = []; u.mode = 'fight'; if (u.swing <= 0) this.begin(u, t); return; }
-    else if (t && (u.repath -= dt) <= 0) { this.go(u, t); u.repath = 0.4; }
+    else if (t && (u.repath -= dt) <= 0) { u.mode = 'walk'; this.chase(u, t); }
     if (!u.target && dist(u, post) < 6) { u.hp = Math.min(maxHp(u), u.hp + 12 * dt); let bd: number = CFG.wild.aggro; for (const q of this.units) if (q.alive && q.side !== WILD && isPerson(q.role) && !this.hidden(q) && dist(q, u) < bd) { bd = dist(q, u); u.target = q; u.repath = 0; } }
     this.walk(u, (u.role === 'troll' ? 0.7 : 1.05) * CFG.speed * dt); if (!u.path.length && u.mode === 'walk' && !u.target) u.mode = 'idle';
   }
@@ -348,12 +361,14 @@ export class Sim {
 
   /** Fighters without orders look after themselves and their king. */
   private watch() {
+    const on = new Map<Unit, number>(); for (const q of this.units) if (q.alive && q.target) on.set(q.target, (on.get(q.target) ?? 0) + 1);
     for (const u of this.units) {
       if (!u.alive || u.target || !isFighter(u.role) || u.site !== null || u.build || (u.mode !== 'idle' && !u.guard)) continue;
       const king = this.king(u.side); let best: Unit | null = null, bd: number = CFG.aggro;
       for (const f of this.units) {
         if (!f.alive || f.side === u.side || f.role === 'wall' || f.role === 'trap' || f.role === 'troll') continue;
-        const d = Math.min(dist(u, f), u.guard ? dist(king, f) : Infinity) + (f.role === 'tower' ? 6 : 0) + (u.role === 'thief' && f.role === 'witch' && this.knows(u.side, f) ? -5 : 0) + 1.6 * this.units.filter((q) => q.alive && q.target === f).length; if (d < bd && this.visibleTo(u.side, f)) { bd = d; best = f; }
+        if (!u.guard && Math.abs(f.x - u.x) > CFG.aggro + 6) continue;
+        const d = Math.min(dist(u, f), u.guard ? dist(king, f) : Infinity) + (f.role === 'tower' ? 6 : 0) + (u.role === 'thief' && f.role === 'witch' && this.knows(u.side, f) ? -5 : 0) + 1.6 * (on.get(f) ?? 0); if (d < bd && this.visibleTo(u.side, f)) { bd = d; best = f; }
       }
       if (best) { u.target = best; u.auto = true; u.post = { x: u.x, z: u.z }; u.repath = 0; }
     }
@@ -371,7 +386,7 @@ export class Sim {
         u.path = []; u.mode = 'fight'; u.still = 0;
         if (u.swing <= 0) this.begin(u, t);
         return;
-      } else { u.mode = 'walk'; if ((u.repath -= dt) <= 0) { u.path = findPath(u, t, this.fence, this.bit(u)); u.repath = dist(u, t) < 8 ? 0.2 : 0.6; } }
+      } else { u.mode = 'walk'; if ((u.repath -= dt) <= 0) this.chase(u, t); }
     } else if (u.guard && (u.repath -= dt) <= 0) {
       const k = this.king(u.side), [f, r] = SLOTS[1 + (u.id % 6)], p = { x: k.x + r * 1.3, z: k.z + f * 1.3 }; u.repath = 0.5;
       if (dist(u, p) > 2.2) this.go(u, p);
@@ -383,6 +398,12 @@ export class Sim {
     if (!u.path.length && u.mode === 'walk' && !u.target) u.mode = 'idle';
   }
 
+  /** Follows a moving target. Only a few people a step may look for a way around; the rest keep walking and ask again. */
+  private spare = 0;
+  private chase(u: Unit, t: Unit) {
+    const bit = this.bit(u); u.repath = dist(u, t) < 8 ? 0.2 : 0.6;
+    if (dist(u, t) < 45 && clear(u, t, this.fence, bit)) u.path = [{ x: t.x, z: t.z }]; else if (this.spare-- > 0) u.path = findPath(u, t, this.fence, bit); else u.repath = 0.1;
+  }
   private begin(u: Unit, t: Unit) {
     u.swing = CFG.strike[u.role]; u.blows++; const kind: Blow = u.role === 'witch' ? 'magic' : u.role === 'knight' && u.blows % CFG.sweepEvery === 0 ? 'sweep' : u.role === 'thief' && (t.mode !== 'fight' || t.target !== u) && !BUILT.has(t.role) ? 'stab' : u.role === 'troll' ? 'sweep' : 'blade', wind = CFG.wind[u.role];
     this.swings.push({ by: u, to: t, spot: { x: t.x, z: t.z }, kind, at: this.time + wind - 0.001 });
@@ -435,7 +456,7 @@ export class Sim {
       const n = FORESTS.map((_, i) => i).filter((i) => this.felled[i] < CFG.trees).sort((a, b) => dist(FORESTS[a], u) - dist(FORESTS[b], u))[0];
       if (n === undefined) { u.mode = 'idle'; return; } u.site = FIELDS.length + n; q = SITES[u.site];
     }
-    if (!inSite(q, u, 1.5)) { this.go(u, spot(q, u.id)); return; }
+    if (!inSite(q, u, 1.5)) { this.go(u, spot(q, u.id)); if (!u.path.length) u.site = null; return; }
     u.mode = 'work'; u.still = 0; u.work += dt;
     if (u.work < CFG.gatherTime) return;
     u.work = 0; u.load = f >= 0 ? 'wood' : 'food'; u.amount = CFG.load * (u.role === 'peasant' ? CFG.peasantLoad : 1) * (q.rich ? 2 : 1);
@@ -547,7 +568,7 @@ export class Sim {
     if (this.over) return;
     this.over = {
       winner, reason, time: this.time, ...this.log,
-      units: this.units.filter((u) => isPerson(u.role)).map((u) => ({ side: u.side, role: u.role, lostAt: u.lostAt })),
+      units: [...this.fallen, ...this.units].filter((u) => isPerson(u.role)).sort((a, b) => a.id - b.id).map((u) => ({ side: u.side, role: u.role, lostAt: u.lostAt })),
       earned: [Math.round(this.earned[0]), Math.round(this.earned[1])],
     };
   }
@@ -599,3 +620,5 @@ const beside = (t: P, n: number): P => ({ x: t.x + Math.cos(n * 2.4) * 3, z: t.z
 const round = (v: number) => Math.round(v * 100) / 100;
 /** Formation offsets: forward, right. The first unit walks in the middle. */
 const SLOTS: [number, number][] = [[0, 0], [2.2, 0], [-1.3, -1.9], [-1.3, 1.9], [1.2, 2.8], [1.2, -2.8], [-3.2, 0], [3.6, 1.6], [3.6, -1.6], [-3, 3], [-3, -3], [4.8, 0], [-5, 1.5], [-5, -1.5], [5, 3.2], [5, -3.2], [-6.6, 0], [-5, 4.4]];
+/** Beyond the hand-made formation people stand on a widening spiral. */
+const slot = (i: number): [number, number] => (i < SLOTS.length ? SLOTS[i] : [Math.cos(i * 2.4) * 1.75 * Math.sqrt(i), Math.sin(i * 2.4) * 1.75 * Math.sqrt(i)]);

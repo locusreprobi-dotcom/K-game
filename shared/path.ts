@@ -1,4 +1,4 @@
-import { H, W, solid } from './map.ts';
+import { H, HOMES, W, solid } from './map.ts';
 import type { P } from './types.ts';
 
 /** A* on a one metre grid, then straightened by line of walk. */
@@ -8,6 +8,12 @@ for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) grid[j * W + i] = solid(
 const ci = (x: number) => Math.max(0, Math.min(W - 1, Math.floor(x + W / 2)));
 const cj = (z: number) => Math.max(0, Math.min(H - 1, Math.floor(z + H / 2)));
 const at = (i: number, j: number): P => ({ x: i - W / 2 + 0.5, z: j - H / 2 + 0.5 });
+// Pockets that nobody can walk into count as solid, so that no work is ever ordered there.
+{
+  const open = new Uint8Array(N), todo = [cj(HOMES[0].z) * W + ci(HOMES[0].x)]; open[todo[0]] = 1;
+  while (todo.length) { const c = todo.pop()!; for (const d of [-1, 1, -W, W]) { const n = c + d; if (n >= 0 && n < N && !grid[n] && !open[n]) { open[n] = 1; todo.push(n); } } }
+  for (let c = 0; c < N; c++) if (!open[c]) grid[c] = 1;
+}
 export const blocked = (p: P) => grid[cj(p.z) * W + ci(p.x)] === 1;
 
 /** Closest walkable point, searched in growing rings. */
@@ -58,7 +64,7 @@ export function findPath(a: P, goal: P, fence?: Uint8Array, bit = 0): P[] {
     return top;
   };
   const h = (c: number) => { const dx = Math.abs((c % W) - ti), dy = Math.abs(((c / W) | 0) - tj); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
-  g[S] = 0; mark[S] = stamp; from[S] = -1; push(h(S), S);
+  g[S] = 0; mark[S] = stamp; from[S] = -1; push(h(S) * 1.25, S);
   while (hk.length) {
     const c = pop();
     if (c === T) break;
@@ -72,7 +78,7 @@ export function findPath(a: P, goal: P, fence?: Uint8Array, bit = 0): P[] {
       const n = y * W + x;
       if (grid[n] || shut[n] === stamp || (di && dj && (grid[j * W + x] || grid[y * W + i]))) continue;
       const ng = g[c] + (di && dj ? 1.414 : 1) + (fence && fence[n] & bit ? 16 : 0);
-      if (mark[n] !== stamp || ng < g[n]) { mark[n] = stamp; g[n] = ng; from[n] = c; push(ng + h(n), n); }
+      if (mark[n] !== stamp || ng < g[n]) { mark[n] = stamp; g[n] = ng; from[n] = c; push(ng + h(n) * 1.25, n); }
     }
   }
   if (mark[T] !== stamp) return [];

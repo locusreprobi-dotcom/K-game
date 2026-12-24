@@ -80,7 +80,7 @@ test('standing still in a forest hides a unit until someone comes close', () => 
 
 test('prices and limits are enforced', () => {
   const s = world(); s.stock[0] = { food: 100, wood: 0 }; s.order(0, { t: 'buy', role: 'knight' }); assert.equal(s.queue[0].length, 0);
-  s.stock[0] = { food: 1000, wood: 1000 }; for (let i = 0; i < 30; i++) s.order(0, { t: 'buy', role: 'peasant' }); assert.equal(s.queue[0].length, CFG.maxUnits - 1);
+  s.stock[0] = { food: 1000, wood: 1000 }; for (let i = 0; i < 60; i++) s.order(0, { t: 'buy', role: 'peasant' }); assert.equal(s.queue[0].length, CFG.maxUnits - 1);
   s.order(0, { t: 'buy', role: 'king' as never }); run(s, 7); assert.equal(s.units.filter((u) => u.side === 0 && u.role === 'king').length, 1);
 });
 
@@ -131,4 +131,7 @@ test('beasts guard their den, give goods and never win', () => {
 test('a chest opens for whoever comes first, a shrine blesses whoever stands there alone', () => {
   const s = world(); s.chests = [{ x: g0.x, z: g0.z }]; s.add(0, 'peasant', g0); s.step(); assert.equal(s.chests.length, 0); assert.ok(s.view(0).events.some((e) => e.e === 'chest')); assert.ok(!s.view(1).events.some((e) => e.e === 'chest'));
   const q = SHRINES[0]; s.boons = [null, null]; s.add(0, 'peasant', { x: q.x, z: q.z + 5 }); run(s, CFG.shrine.time + 0.5); assert.ok(s.view(0).boon); assert.ok(s.view(0).shrines[0].rest > 100); assert.ok(s.view(1).events.some((e) => e.e === 'boon' && !e.mine));
+});
+test('every place where one may build can be reached', () => {
+  for (let x = -138; x < 139; x += 3) for (let z = -102; z < 103; z += 3) if (!Sim.badSpot({ x, z }) || !Sim.badWall({ x, z })) assert.ok(findPath(HOMES[0], { x, z }).length, `${x} ${z}`);
 });

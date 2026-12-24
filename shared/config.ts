@@ -32,7 +32,7 @@ export const CFG = {
   /** A pit nobody sees, unless a spy is near. */
   trap: { cost: 8, dmg: 70, max: 8, buildTime: 4, radius: 1.7 },
   /** Castle: every level adds archers, sight, income and room for more people. */
-  fort: { cost: [{ food: 35, wood: 45 }, { food: 60, wood: 80 }, { food: 100, wood: 120 }], dmg: [13, 19, 26, 34], range: [24, 26, 28, 31], units: 3, income: 0.5 },
+  fort: { cost: [{ food: 35, wood: 45 }, { food: 60, wood: 80 }, { food: 100, wood: 120 }], dmg: [13, 19, 26, 34], range: [24, 26, 28, 31], units: 10, income: 0.5 },
   /** Surprises. */
   wild: { aggro: 10, leash: 19, packBack: 130, trollBack: 260, packGift: 10, trollGift: 25 },
   chest: { first: 35, every: 50, max: 6, goods: 14 },
@@ -58,7 +58,7 @@ export const CFG = {
   startStock: { food: 15, wood: 10 },
   castleEvery: 10,
   hamletEvery: 8,
-  maxUnits: 18,
+  maxUnits: 40,
   gatherTime: 5,
   load: 2,
   /** A peasant carries this many times more. */

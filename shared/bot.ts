@@ -27,7 +27,7 @@ export class Bot {
     this.work(s, hands, out); this.fortify(s, hands, out); this.buy(s, men.length, hands.length, out); this.moveKing(s, king, men, out);
 
     // A few stay with the king, everyone else marches as one army.
-    const keep = easy ? 1 : men.length > 5 ? 2 : 1, guards = men.filter((u) => u.guard).slice(0, keep);
+    const keep = easy ? 1 : men.length > 16 ? 4 : men.length > 5 ? 2 : 1, guards = men.filter((u) => u.guard).slice(0, keep);
     for (const u of men.filter((q) => !q.guard && q.role !== 'thief').sort((a, b) => dist(a, king) - dist(b, king))) { if (guards.length >= keep) break; guards.push(u); out.push({ t: 'guard', ids: [u.id] }); }
     const army = men.filter((u) => !guards.includes(u)); if (!army.length) return out;
     const prey = s.foes.find((f) => f.role === 'king');
@@ -53,7 +53,7 @@ export class Bot {
     if (size < 4 || (easy && s.time < 330)) return this.rnd() < 0.5 ? HAMLETS[1] : HAMLETS[order[0]];
     for (const i of [4, 2]) if (s.hamlets[order[i]].owner !== this.side) return HAMLETS[order[i]];
     const field = FIELDS[this.side ? 0 : 2], wood = this.side ? FORESTS[1] : mirror(FORESTS[1]);
-    return [field, wood, foeHome][Math.floor(this.rnd() * (size >= 6 ? 3 : 2))];
+    if (size >= 14 && !easy) return this.rnd() < 0.7 ? foeHome : field; return [field, wood, foeHome][Math.floor(this.rnd() * (size >= 8 ? 3 : 2))];
   }
   /** Watchtowers beside own villages, then stronger ones. */
   private fortify(s: Snapshot, hands: MyUnit[], out: Order[]) {
@@ -99,9 +99,9 @@ export class Bot {
   }
 
   private buy(s: Snapshot, men: number, hands: number, out: Order[]) {
-    if (s.units.length + s.queue.length >= s.limit) return;
+    if (s.units.length + s.queue.length >= (this.level === 'easy' ? 18 : s.limit)) return;
     const more = s.queue.filter((q) => q.role === 'peasant').length, ok = (r: Buyable) => s.stock.food >= CFG.cost[r].food && s.stock.wood >= CFG.cost[r].wood, count = (r: Role) => s.units.filter((u) => u.role === r).length + s.queue.filter((q) => q.role === r).length;
-    if (hands + more < (this.level === 'easy' ? 4 : 7) && s.time < 480) { if (ok('peasant') && (men > hands - 2 || s.time < 60 || hands < 3)) { out.push({ t: 'buy', role: 'peasant' }); return; } }
+    if (hands + more < (this.level === 'easy' ? 5 : 12) && s.time < 480) { if (ok('peasant') && (men > hands - 2 || s.time < 60 || hands < 3)) { out.push({ t: 'buy', role: 'peasant' }); return; } }
     const wish: Buyable = count('knight') <= count('witch') + 1 ? 'knight' : count('thief') < 1 ? 'thief' : 'witch';
     if (ok(wish)) out.push({ t: 'buy', role: wish });
     else if (this.level === 'normal' && s.time > this.crownAt && s.stock.wood > CFG.crownCost + 14) { const u = s.units.find((q) => q.role === 'peasant' && !q.crown); this.crownAt = s.time + 100 + this.rnd() * 60; if (u) out.push({ t: 'crown', id: u.id }); }
