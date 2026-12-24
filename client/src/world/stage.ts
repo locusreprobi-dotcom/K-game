@@ -54,7 +54,7 @@ export class Stage {
     this.fx = new Effects(b, b.glows, gameTime); s.add(this.fx.group);
     s.add(crowd.group); this.buildFlags(); this.post = new Post(this.renderer, s, this.camera, this.sun); this.setQuality('medium'); this.setTime(0); this.fx.warm();
   }
-  private lush!: THREE.Group; wonders!: Wonders; private fauna!: Fauna; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
+  private lush!: THREE.Group; wonders!: Wonders; fauna!: Fauna; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
   /** Shows the additions of a castle up to its level. */
   setFort(side: Side, level: number) { this.forts[side].forEach((t, i) => { t.visible = i < level; }); }
   private sky() {

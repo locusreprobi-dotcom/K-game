@@ -1,4 +1,5 @@
 import { level } from './levels.ts';
+import { Voices } from './voices.ts';
 /** One-shot sounds. A name with several takes never plays the same one twice in a row. */
 const TAKES = {
   click: ['menu-select'], coin: ['gold-pickup'], buy: ['shop-open'], spawn: ['chest-open'], cloth: ['forage'], swing: ['sword-swing'], puff: ['sand-dash'],
@@ -11,11 +12,11 @@ type Name = keyof typeof TAKES;
 export type Surface = 'grass' | 'dirt' | 'mud' | 'wood' | 'stone';
 
 export class Sfx {
-  private ctx = new AudioContext(); private out = this.ctx.createGain(); private bank = new Map<string, AudioBuffer>(); private last = new Map<Name, number>(); private base: string; private loading = false;
-  constructor(base = '/audio/') { this.base = base; const limit = this.ctx.createDynamicsCompressor(); limit.threshold.value = -8; limit.ratio.value = 8; this.out.connect(limit).connect(this.ctx.destination); }
+  private ctx = new AudioContext(); private out = this.ctx.createGain(); private bank = new Map<string, AudioBuffer>(); private last = new Map<Name, number>(); private base: string; private loading = false; readonly voices: Voices;
+  constructor(base = '/audio/') { this.base = base; const limit = this.ctx.createDynamicsCompressor(); limit.threshold.value = -8; limit.ratio.value = 8; this.out.connect(limit).connect(this.ctx.destination); this.voices = new Voices(this.ctx, this.out, base); }
   async unlock() {
     if (this.ctx.state !== 'running') void this.ctx.resume(); if (this.loading) return; this.loading = true;
-    await Promise.all([...new Set(Object.values(TAKES).flat())].map(async (f) => { try { const r = await fetch(`${this.base}sfx/${f}.ogg`); if (r.ok) this.bank.set(f, await this.ctx.decodeAudioData(await r.arrayBuffer())); } catch { /* one missing sound is no reason to stop */ } }));
+    await Promise.all([...new Set(Object.values(TAKES).flat())].map(async (f) => { try { const r = await fetch(`${this.base}sfx/${f}.ogg`); if (r.ok) this.bank.set(f, await this.ctx.decodeAudioData(await r.arrayBuffer())); } catch { /* one missing sound is no reason to stop */ } })); await this.voices.load();
   }
   volume(v: number) { this.out.gain.value = v; }
   private play(name: Name, vol: number, rate = 1, jitter = 0.05, delay = 0) {

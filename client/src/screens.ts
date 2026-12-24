@@ -10,8 +10,8 @@ import { uiOf } from './world/geo.ts';
 /** The preview without a server offers solo play only. */
 const SOLO = import.meta.env.VITE_SOLO === '1';
 
-export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high' | 'ultra'; edge: boolean; skin: number; level: Level }
-export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true, skin: 0, level: 'even' }; try { return { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; } catch { return d; } };
+export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high' | 'ultra'; edge: boolean; voices: boolean; skin: number; level: Level }
+export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true, voices: true, skin: 0, level: 'even' }; try { return { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; } catch { return d; } };
 export const savePrefs = (p: Prefs) => { try { localStorage.setItem('kaptury', JSON.stringify(p)); } catch { /* private mode */ } };
 
 export interface Actions { solo(k: 'easy' | 'normal' | 'tutorial'): void; host(): void; join(code: string): void; quit(): void; ready(on: boolean): void; surrender(): void; resume(): void; prefs(p: Prefs): void; skin(n: number): void; level(seat: Side, l: Level): void; show(on: boolean): void }
@@ -64,9 +64,9 @@ export class Screens {
 
   settings(back: () => void) {
     const slide = (label: string, key: 'music' | 'sfx') => { const i = el('input', { type: 'range', min: 0, max: 1, step: 0.05 }); i.value = String(this.p[key]); i.addEventListener('input', () => { this.p[key] = Number(i.value); this.a.prefs(this.p); }); return el('label', { class: 'line' }, el('span', {}, label), i); };
-    const check = (label: string, key: 'mute' | 'edge') => { const i = el('input', { type: 'checkbox' }); i.checked = this.p[key]; i.addEventListener('change', () => { this.p[key] = i.checked; this.a.prefs(this.p); }); return el('label', { class: 'line' }, el('span', {}, label), i); };
+    const check = (label: string, key: 'mute' | 'edge' | 'voices') => { const i = el('input', { type: 'checkbox' }); i.checked = this.p[key]; i.addEventListener('change', () => { this.p[key] = i.checked; this.a.prefs(this.p); }); return el('label', { class: 'line' }, el('span', {}, label), i); };
     const q = el('select'); for (const [v, t] of [['low', 'Niska'], ['medium', 'Średnia'], ['high', 'Wysoka'], ['ultra', 'Ultra']]) q.append(el('option', { value: v }, t)); q.value = this.p.quality; q.addEventListener('change', () => { this.p.quality = q.value as Prefs['quality']; this.a.prefs(this.p); });
-    this.show('settings', 'mid', el('div', { class: 'panel sheet' }, el('h2', {}, 'Ustawienia'), slide('Muzyka', 'music'), slide('Efekty dźwiękowe', 'sfx'), check('Wycisz wszystko', 'mute'), el('label', { class: 'line' }, el('span', {}, 'Jakość obrazu'), q), check('Przesuwanie widoku krawędzią ekranu', 'edge'), el('div', { class: 'row' }, btn('Gotowe', back, 'main'))));
+    this.show('settings', 'mid', el('div', { class: 'panel sheet' }, el('h2', {}, 'Ustawienia'), slide('Muzyka', 'music'), slide('Efekty dźwiękowe', 'sfx'), check('Głosy postaci i zwierząt', 'voices'), check('Wycisz wszystko', 'mute'), el('label', { class: 'line' }, el('span', {}, 'Jakość obrazu'), q), check('Przesuwanie widoku krawędzią ekranu', 'edge'), el('div', { class: 'row' }, btn('Gotowe', back, 'main'))));
   }
   pause(solo: boolean) { this.show('pause', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, solo ? 'Pauza' : 'Menu'), solo ? null : el('p', {}, 'Rywal gra dalej, więc nie zwlekaj.'), el('nav', {}, btn('Wróć do gry', () => this.a.resume(), 'main'), btn('Jak grać', () => this.rules(() => this.pause(solo))), btn('Ustawienia', () => this.settings(() => this.pause(solo))), btn(solo ? 'Zakończ i wróć do menu' : 'Poddaj partię', () => (solo ? this.a.quit() : this.a.surrender()))))); }
 

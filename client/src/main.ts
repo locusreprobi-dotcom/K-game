@@ -26,7 +26,7 @@ const veil = el('div', { class: 'veil' }); ui.append(veil);
 const invite = () => { const c = new URLSearchParams(location.search).get('r'); return c && /^[a-z0-9]{4,16}$/.test(c) ? c : null; };
 const setUrl = (c: string | null) => { try { history.replaceState(null, '', c ? `?r=${c}` : location.pathname); } catch { /* embedded page */ } };
 
-function apply(p: Prefs) { savePrefs(p); sound.setVolume(p.mute ? 0 : p.music, p.mute ? 0 : p.sfx); sfx.volume(p.mute ? 0 : p.sfx); if (p.quality !== quality) { quality = p.quality; stage.setQuality(quality); } if (game) game.edgePan = p.edge; }
+function apply(p: Prefs) { savePrefs(p); sound.setVolume(p.mute ? 0 : p.music, p.mute ? 0 : p.sfx); sfx.volume(p.mute ? 0 : p.sfx); sfx.voices.on = p.voices; if (p.quality !== quality) { quality = p.quality; stage.setQuality(quality); } if (game) game.edgePan = p.edge; }
 let quality: Prefs['quality'] = 'medium';
 const play = (what: 'menu' | 'match') => { if (music === what) return; music = what; if (what === 'menu') sound.menu(); else sound.match(); };
 
@@ -70,7 +70,7 @@ function receive(m: ServerMsg) {
     case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
     case 'pause': veil.textContent = m.left === null ? '' : `Rywal stracił połączenie. Czekamy jeszcze ${m.left} s.`; veil.classList.toggle('on', m.left !== null); break;
     case 'end': {
-      const g = game, s = m.summary; screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; sound.hush(); sfx.end(s.winner === m.side, s.reason === 'king' || s.reason === 'zone');
+      const g = game, s = m.summary; screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; sound.hush(); sfx.end(s.winner === m.side, s.reason === 'king' || s.reason === 'zone'); setTimeout(() => sfx.voices.news(s.winner === m.side ? 'news-won' : 'news-lost'), 1500);
       hud.big(s.winner === null ? 'Remis' : s.winner === m.side ? 'Król rywala pokonany' : 'Twój król poległ', ''); if (s.reason !== 'king' && s.winner !== null) hud.big(s.winner === m.side ? 'Zwycięstwo' : 'Koniec partii', '');
       setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? 'Ty', room?.names[1 - i] ?? 'Rywal'], !!room?.bot); if (room) screens.rematch(room); } play('menu'); }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
       break;

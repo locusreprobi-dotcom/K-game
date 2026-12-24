@@ -42,5 +42,7 @@
 - **Animals move by distance.** A gait advances with the ground covered, so a slow frame never makes a deer leap.
 - **A gallery for models:** `gallery.html` under `npm run dev` shows every model on its own.
 
+- **Voices keep the secret.** Only own people speak words. Cries of pain are the same for everybody, so a hood hides the voice too. One person talks at a time, and answers have a pause between them.
+
 ## Balance, bot against bot
 Even against even, 40 matches: blue 55%, red 45%, within the noise of this sample. Median about 15 minutes. One step of handicap wins about 70% of matches for the favoured side (light against even 67% of 40, even against heavy 72% of 32), two steps about 88% of 16. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.

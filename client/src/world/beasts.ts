@@ -141,7 +141,7 @@ export const KIND: Record<string, Kind> = {
 export function animal(kind: string) {
   const k = KIND[kind], root = new THREE.Group(), hull = new THREE.Object3D(), body = part(geo(`a${kind}b`, k.body), hull), head = kind === 'frog' ? new THREE.Object3D() : part(geo(`a${kind}h`, k.head), body, ...k.neck), legs = k.hips.map((h) => part(geo(`a${kind}l`, k.leg), hull, ...h)); root.add(hull); if (kind === 'frog') legs[0].scale.x = -1; return { k, root, hull, body, head, legs };
 }
-type Creature = ReturnType<typeof animal> & { home: P; to: P; wait: number; v: number; scare: number; /** Steps taken, as an angle: it follows the distance covered, so legs never race ahead of the body. */ phase: number; air: number; calm: number; down: number; seed: number };
+type Creature = ReturnType<typeof animal> & { kind: string; home: P; to: P; wait: number; v: number; scare: number; /** Steps taken, as an angle: it follows the distance covered, so legs never race ahead of the body. */ phase: number; air: number; calm: number; down: number; seed: number };
 const LIVES: Record<Biome, string[]> = { meadow: ['sheep', 'deer', 'rabbit'], autumn: ['boar', 'fox', 'deer'], blossom: ['rabbit', 'deer', 'sheep'], snow: ['penguin', 'penguin', 'fox'], desert: ['camel', 'camel'], swamp: ['frog', 'frog', 'boar'], heath: ['deer', 'sheep', 'rabbit', 'fox'] };
 /** Small herds that graze, wander and run from people who come close. They have no part in the rules. */
 export class Fauna {
@@ -150,9 +150,11 @@ export class Fauna {
     const r = rng(404), homes: P[] = [];
     for (let i = 0; i < 1600 && homes.length < 34; i++) {
       const p = { x: (r() - 0.5) * (W - 24), z: (r() - 0.5) * (H - 24) }; if (!open(p) || homes.some((q) => dist(q, p) < 36)) continue; homes.push(p); const list = LIVES[biomeAt(p)], kind = list[Math.floor(r() * list.length)];
-      for (let n = 0; n < (kind === 'fox' || kind === 'boar' ? 1 : 2 + Math.floor(r() * 2)); n++) { const a = animal(kind), at = { x: p.x + (r() - 0.5) * 7, z: p.z + (r() - 0.5) * 7 }, q = open(at) ? at : p; a.root.position.set(q.x, height(q.x, q.z), q.z); a.root.rotation.y = r() * 6.28; a.root.scale.setScalar(a.k.s * (0.86 + r() * 0.26)); crowd.people.add({ root: a.root, side: WILD, tint: 0, ring: null, plain: true }); this.all.push({ ...a, home: p, to: { ...q }, wait: r() * 6, v: 0, scare: 0, phase: r() * 6, air: -1, calm: r(), down: 0, seed: r() * 40 }); }
+      for (let n = 0; n < (kind === 'fox' || kind === 'boar' ? 1 : 2 + Math.floor(r() * 2)); n++) { const a = animal(kind), at = { x: p.x + (r() - 0.5) * 7, z: p.z + (r() - 0.5) * 7 }, q = open(at) ? at : p; a.root.position.set(q.x, height(q.x, q.z), q.z); a.root.rotation.y = r() * 6.28; a.root.scale.setScalar(a.k.s * (0.86 + r() * 0.26)); crowd.people.add({ root: a.root, side: WILD, tint: 0, ring: null, plain: true }); this.all.push({ ...a, kind, home: p, to: { ...q }, wait: r() * 6, v: 0, scare: 0, phase: r() * 6, air: -1, calm: r(), down: 0, seed: r() * 40 }); }
     }
   }
+  /** The animal closest to a place, for its voice. */
+  nearest(p: P, r: number) { let best: string | null = null, bd = r; for (const a of this.all) { const d = Math.hypot(a.root.position.x - p.x, a.root.position.z - p.z); if (d < bd) { bd = d; best = a.kind; } } return best; }
   update(dt: number, folk: Iterable<P>, view: { x: number; z: number; d: number }, time = 0) {
     const near = [...folk];
     for (const a of this.all) {
