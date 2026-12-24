@@ -1,7 +1,7 @@
-import { SITES } from './map.ts';
+import { H, SITES, W } from './map.ts';
 import type { ClientMsg, Order } from './types.ts';
 
-const num = (v: unknown, m = 200): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
+const num = (v: unknown, m = Math.max(W, H)): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
 const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 80 && v.every((n) => Number.isInteger(n) && n > 0);
 const name = (v: unknown) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').trim().slice(0, 16) : '');
 
@@ -34,6 +34,7 @@ export function parse(text: string): ClientMsg | null {
     case 'join': return typeof v.code === 'string' && /^[a-z0-9]{4,16}$/.test(v.code)
       ? { m: 'join', code: v.code, name: name(v.name), ...(typeof v.token === 'string' && v.token.length < 64 ? { token: v.token } : {}) } : null;
     case 'skin': return Number.isInteger(v.n) && v.n >= 0 && v.n < 8 ? { m: 'skin', n: v.n } : null;
+    case 'level': return (v.seat === 0 || v.seat === 1) && ['light', 'even', 'heavy'].includes(v.level) ? { m: 'level', seat: v.seat, level: v.level } : null;
     case 'ready': return { m: 'ready', on: v.on === true };
     case 'order': { const o = order(v.o); return o && { m: 'order', o }; }
     case 'surrender': return { m: 'surrender' };

@@ -35,7 +35,7 @@ export const CFG = {
   fort: { cost: [{ food: 35, wood: 45 }, { food: 60, wood: 80 }, { food: 100, wood: 120 }], dmg: [13, 19, 26, 34], range: [24, 26, 28, 31], units: 10, income: 0.5 },
   /** Surprises. */
   wild: { aggro: 10, leash: 19, packBack: 130, trollBack: 260, packGift: 10, trollGift: 25 },
-  chest: { first: 35, every: 50, max: 6, goods: 14 },
+  chest: { first: 35, every: 50, max: 8, goods: 14 },
   shrine: { radius: 7.5, time: 5, rest: 150 },
   boon: { might: 70, swift: 70, sight: 14, dmg: 1.4, speed: 1.3 },
   /** Three wins make a veteran, who strikes harder. */
@@ -56,6 +56,16 @@ export const CFG = {
   ambushReveal: 5,
 
   startStock: { food: 15, wood: 10 },
+  /**
+   * How hard each side has it, chosen by the players and known to both. `gain` scales income and the speed of work,
+   * `deal` and `take` the blows given and received, `stock` is added to the goods at the start.
+   * Never touch speed, sight or anything that differs by role: hoods must stay alike.
+   */
+  handicap: {
+    light: { gain: 1.25, deal: 1.12, take: 0.88, stock: 15 },
+    even: { gain: 1, deal: 1, take: 1, stock: 0 },
+    heavy: { gain: 0.82, deal: 0.92, take: 1.1, stock: 0 },
+  },
   castleEvery: 10,
   hamletEvery: 8,
   maxUnits: 40,
@@ -87,7 +97,7 @@ export const CFG = {
   zoneWarn: 570,
   zoneStart: 600,
   zoneEnd: 900,
-  zoneFrom: 172,
+  zoneFrom: 226,
   zoneTo: 34,
   zoneGrace: 10,
   allUnmasked: 960,

@@ -3,26 +3,32 @@ import { CASTLES, CASTLE_SCALE } from '../../../shared/map.ts';
 import type { Side } from '../../../shared/types.ts';
 import { WILD, wildGeo, wildPart } from './beasts.ts';
 import { crowd } from './crowd.ts';
+import { brazier, cloth, flag, masonry, slit, spire } from './parts.ts';
 import { C, Geo, ROOF, WORN, glowMat, rng, solidMat } from './geo.ts';
 
 /** One piece of wall lies along local z, `CFG.wall.len` long. Posts overlap, so that corners close. */
 export function wallGeo(side: Side, level: number) {
   const g = new Geo(31 + level), r = rng(8 + level), s = WORN[side];
   if (level === 0) {
-    for (let i = 0; i < 9; i++) { const z = -2 + i * 0.5, h = 2.5 + (i % 2) * 0.22 + r() * 0.12, c = ['#8a6343', '#7a553c', '#96704c'][i % 3]; g.cyl(0.25, 0.28, h, 6, c, 0, h / 2, z, [0, 0, (r() - 0.5) * 0.05]); g.cone(0.25, 0.5, 6, '#c79c68', 0, h + 0.23, z); }
-    for (const y of [0.8, 1.9]) for (const k of [-1, 1]) g.box(0.14, 0.2, 4.2, C.timberDark, k * 0.27, y, 0); for (const z of [-1.3, 1.3]) g.box(0.1, 1.5, 0.12, '#d9c08c', 0.36, 1.35, z, [0, 0, 0], 0.02);
-    g.at(0.42, 1.55, 0, Math.PI / 2, () => { g.cyl(0.42, 0.42, 0.1, 6, s.trim, 0, 0, 0, [Math.PI / 2, 0, 0]); g.cyl(0.33, 0.33, 0.13, 6, s.main, 0, 0, 0, [Math.PI / 2, 0, 0]); });
+    // Sharpened logs lashed together over an earth bank.
+    for (let i = 0; i < 10; i++) { const z = -1.98 + i * 0.44, h = 2.55 + (i % 2) * 0.24 + r() * 0.14, c = ['#8a6343', '#7a553c', '#96704c'][i % 3], e = (r() - 0.5) * 0.07; g.loft([[0, -0.1, z, 0.25], [e * 0.5, h * 0.5, z, 0.235], [e, h, z, 0.22]], 7, c, undefined, 0.1); g.cone(0.22, 0.5, 7, '#cda470', e, h + 0.24, z); if (i % 3 === 1) g.box(0.06, 0.3, 0.1, '#5f4433', 0.22, 1 + r(), z); }
+    for (const y of [0.8, 1.95]) for (const k of [-1, 1]) { g.cyl(0.08, 0.08, 4.3, 6, C.timberDark, k * 0.29, y, 0, [Math.PI / 2, 0, 0]); for (let i = 0; i < 5; i++) g.box(0.2, 0.3, 0.09, '#c9b07c', k * 0.28, y, -1.76 + i * 0.88, undefined, 0.08); } for (const z of [-1.4, 1.4]) g.box(0.13, 2.3, 0.15, C.timber, -0.85, 0.95, z, [0, 0, -0.6]);
+    for (let i = 0; i < 7; i++) for (const k of [-1, 1]) g.lump(0.42, i % 2 ? '#7d6a4c' : '#8a7755', k * 0.32, 0.02, -1.9 + i * 0.63, 0.2, 1, 0.55);
+    g.at(0.32, 1.4, 0, Math.PI / 2, () => { g.cyl(0.46, 0.46, 0.09, 12, s.trim, 0, 0, 0.02, [Math.PI / 2, 0, 0]); g.cyl(0.38, 0.38, 0.12, 12, s.main, 0, 0, 0.03, [Math.PI / 2, 0, 0]); g.box(0.7, 0.1, 0.03, s.trim, 0, 0, 0.09, [0, 0, 0.785]); g.ball(0.1, C.gold, 0, 0, 0.1, 1); });
   } else {
-    g.box(1.5, 0.8, 4.3, C.stoneDark, 0, 0.35, 0); g.box(1.15, 3, 4.15, C.stone, 0, 1.6, 0); g.box(1.5, 0.28, 4.3, C.stoneLight, 0, 3.1, 0);
-    for (let i = 0; i < 12; i++) g.box(0.1, 0.34, 0.75, r() > 0.5 ? C.stoneLight : '#8a8ea0', (i % 2 ? 1 : -1) * 0.56, 0.95 + r() * 1.8, (r() - 0.5) * 3.4);
-    for (const x of [-0.58, 0.58]) for (let i = 0; i < 4; i++) g.box(0.3, 0.7, 0.62, C.stoneLight, x, 3.55, -1.6 + i * 1.07);
-    for (const k of [-1, 1]) g.at(k * 0.63, 2.1, 0, (k * Math.PI) / 2, () => { g.box(0.86, 1.4, 0.05, s.trim); g.box(0.7, 1.32, 0.08, s.main, 0, 0.02, 0); g.box(0.26, 0.26, 0.1, s.trim, 0, 0.1, 0.01, [0, 0, 0.785]); });
+    g.box(1.1, 3, 4.15, C.stone, 0, 1.6, 0); for (const k of [-1, 1]) g.at(0, 0, 0, (k * Math.PI) / 2, () => { g.quad([-2.15, 0, 0.92], [2.15, 0, 0.92], [2.1, 0.85, 0.6], [-2.1, 0.85, 0.6], C.stoneDark); g.box(4.2, 0.14, 0.2, C.stoneLight, 0, 0.88, 0.55); for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) if (r() > 0.22) g.box(0.76 - r() * 0.08, 0.36, 0.1, [C.stone, C.stoneLight, '#8a8ea0', C.stoneDark][Math.floor(r() * 3.4)], -1.66 + x * 0.82 + (y % 2 ? 0.14 : -0.14), 1.16 + y * 0.41, 0.55, undefined, 0.09); for (let i = 0; i < 6; i++) g.box(0.24, 0.3, 0.26, C.stoneDark, -1.8 + i * 0.72, 2.95, 0.66); });
+    for (const z of [-1.95, 1.95]) g.box(1.36, 3.1, 0.34, '#767a8a', 0, 1.55, z); g.box(1.66, 0.22, 4.3, C.stoneLight, 0, 3.18, 0);
+    for (const x of [-0.66, 0.66]) { g.box(0.26, 0.3, 4.3, C.stone, x, 3.42, 0); for (let i = 0; i < 4; i++) { g.box(0.32, 0.6, 0.66, C.stoneLight, x, 3.72, -1.6 + i * 1.07, undefined, 0.07); g.box(0.42, 0.1, 0.76, '#b3b5c0', x, 4.05, -1.6 + i * 1.07); } }
+    for (const k of [-1, 1]) g.at(k * 0.62, 2.88, 0, (k * Math.PI) / 2, () => cloth(g, s, 0.95, 1.75));
   }
   return g.ground(0.62, 2);
 }
 export function trapGeo(side: Side) {
-  const g = new Geo(41), s = WORN[side]; g.cyl(1.75, 1.6, 0.1, 9, '#3b2b24', 0, 0.06, 0); for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 0.35 + (i % 3) * 0.42; g.cone(0.13, 0.85, 5, '#d9b27a', Math.cos(a) * d, 0.4, Math.sin(a) * d); } for (let i = 0; i < 11; i++) { const a = i * 0.571; g.lump(0.3, i % 2 ? '#8a7352' : '#a08a62', Math.cos(a) * 1.75, 0.06, Math.sin(a) * 1.75, 0.2, 0, 0.6); }
-  for (let i = 0; i < 4; i++) g.box(0.09, 0.07, 3.3, '#7a5a3c', -1 + i * 0.66, 0.34, 0, [0, 0.12 * (i - 1.5), 0]); g.box(0.06, 1.2, 0.06, C.timber, 1.5, 0.6, 1.1); g.tri([1.5, 1.2, 1.1], [1.5, 0.8, 1.1], [2.1, 1, 1.1], s.main); g.tri([1.5, 0.8, 1.1], [1.5, 1.2, 1.1], [2.1, 1, 1.1], s.main); return g;
+  const g = new Geo(41), s = WORN[side], r = rng(6);
+  // A dark hole with sharp stakes, loose earth around it and branches that were meant to hide it.
+  g.cyl(1.7, 1.55, 0.08, 12, '#2b1f1b', 0, 0.05, 0); g.cyl(1.05, 1.05, 0.05, 11, '#191214', 0, 0.09, 0); for (let i = 0; i < 11; i++) { const a = i * 2.4, d = 0.25 + Math.sqrt(i / 11) * 1.15, h = 0.75 + r() * 0.35, x = Math.cos(a) * d, z = Math.sin(a) * d; g.cyl(0.06, 0.1, h, 6, '#8a6343', x, h / 2, z, [(r() - 0.5) * 0.3, 0, (r() - 0.5) * 0.3]); g.cone(0.075, 0.3, 5, '#e0bd88', x, h + 0.1, z, [(r() - 0.5) * 0.3, 0, (r() - 0.5) * 0.3]); }
+  for (let i = 0; i < 18; i++) { const a = i * 0.349, d = 1.68 + r() * 0.2; g.lump(0.2 + r() * 0.17, ['#8a7352', '#a08a62', '#75603f'][i % 3], Math.cos(a) * d, 0.05, Math.sin(a) * d, 0.2, 1, 0.6); } for (let i = 0; i < 7; i++) { const a = r() * 6.28; g.at(Math.cos(a) * 1.35, 0.34, Math.sin(a) * 1.35, r() * 6, () => { g.cyl(0.035, 0.05, 1.7, 5, '#7a5a3c', 0, 0, 0, [Math.PI / 2, 0, 0]); for (let k = 0; k < 4; k++) g.tri([0, 0.02, -0.5 + k * 0.3], [k % 2 ? 0.32 : -0.32, 0.1, -0.3 + k * 0.3], [0, 0.02, -0.32 + k * 0.3], '#7f9a56', 0.8 + r() * 0.4); }); }
+  g.at(1.55, 0, 1.15, 0, () => flag(g, 1.5, s.main, s.trim, 0.8)); return g;
 }
 
 /** A wall or a pit in the valley. Walls sink like a gate when their own people pass. */
@@ -49,16 +55,21 @@ export function buildForts(): { group: THREE.Group; tiers: THREE.Group[][] } {
     return [0, 1, 2].map((lv) => {
       const g = new Geo(70 + lv), l = new Geo(1);
       if (lv === 0) {
-        for (const [x, z, h] of corners) { for (const a of [-1, 1]) for (const b of [-1, 1]) g.box(0.24, 1.9, 0.24, C.timber, x + a * 2, h + 2.4, z + b * 2); g.cone(4.1, 3.3, 4, team, x, h + 4.9, z, [0, 0.785, 0], 0.08); g.box(5.6, 0.24, 5.6, C.timberDark, x, h + 3.3, z); g.ball(0.32, C.gold, x, h + 6.6, z, 1); }
-        for (const s of [-1, 1]) { g.box(1.9, 0.9, 14.6, C.timber, s * (T + 0.4), 5.9, 0); for (let i = -3; i <= 3; i++) g.box(0.2, 1.4, 0.2, C.timberDark, s * (T + 1.3), 4.9, i * 2.1, [0, 0, s * 0.6]); }
+        for (const [x, z, h] of corners) { for (const a of [-1, 1]) for (const b of [-1, 1]) { g.box(0.24, 2.1, 0.24, C.timber, x + a * 1.95, h + 2.3, z + b * 1.95); g.box(0.12, 1, 0.12, C.timberDark, x + a * 1.6, h + 2.95, z + b * 1.95, [0, 0, a * -0.75]); } g.box(4.9, 0.2, 4.9, C.timberDark, x, h + 3.3, z); spire(g, x, h + 3.35, z, 3.7, 3.4, 4, team, 0.785); }
+        for (const s of [-1, 1]) { const x = s * (T + 0.55); g.box(1.9, 0.16, 14.6, '#7d5a45', x, 5.5, 0); g.box(0.12, 1.1, 14.6, C.timber, s * (T + 1.45), 6.05, 0); for (let i = -9; i <= 9; i++) g.box(0.16, 1.16, 0.62, i % 2 ? '#7a553c' : '#8a6343', s * (T + 1.5), 6.05, i * 0.78, undefined, 0.1); for (const e of [-1, 1]) g.box(1.5, 0.12, 14.9, e > 0 ? '#74564a' : '#6a4d42', x + e * 0.62, 7.75 - Math.abs(e) * 0.1, 0, [0, 0, e * -0.45]); for (let i = -3; i <= 3; i++) { g.box(0.16, 1.7, 0.16, C.timberDark, s * (T + 1.4), 6.7, i * 2.35); g.box(0.16, 1.7, 0.16, C.timberDark, s * (T + 1.15), 4.8, i * 2.35, [0, 0, s * 0.62]); } }
       } else if (lv === 1) {
-        // Round towers beside the gate and between the corners.
-        for (const [x, z] of [[-6, T + 2.6], [6, T + 2.6], [-T - 2.4, 0], [T + 2.4, 0], [0, -T - 2.2]]) { g.cyl(2.1, 2.5, 7.8, 9, C.stone, x, 3.9, z); g.cyl(2.7, 2.6, 1.1, 9, C.stoneDark, x, 0.5, z); g.cyl(2.65, 2.2, 0.9, 9, C.stoneLight, x, 8, z); for (let i = 0; i < 8; i++) { const a = i * 0.785; g.box(0.62, 0.75, 0.5, C.stoneLight, x + Math.sin(a) * 2.35, 8.8, z + Math.cos(a) * 2.35, [0, a, 0]); } for (let i = 0; i < 3; i++) { const a = i * 2.1; g.box(0.26, 1.1, 0.16, '#23202e', x + Math.sin(a) * 2.22, 5.2, z + Math.cos(a) * 2.22, [0, a, 0]); } g.cyl(0.12, 0.12, 2, 6, C.timber, x, 9.3, z); g.cone(0.55, 0.5, 6, '#2a2733', x, 10.2, z, [Math.PI, 0, 0]); l.cone(0.42, 1.1, 5, '#ffa23a', x, 10.9, z); }
-        for (let i = 0; i < 12; i++) { const k = i % 4, o = (Math.floor(i / 4) - 1) * 4.4; if (k === 0 && Math.abs(o) < 1) continue; const [x, z] = [[o, T + 1], [T + 1, o], [o, -T - 1], [-T - 1, o]][k]; g.box(1.1, 3.4, 1.1, C.stoneDark, x, 1.6, z, [k % 2 ? 0 : (k ? 0.18 : -0.18), 0, k % 2 ? (k === 1 ? 0.18 : -0.18) : 0]); }
+        // Round towers beside the gate and between the corners, with fire on top.
+        for (const [x, z] of [[-6, T + 2.6], [6, T + 2.6], [-T - 2.4, 0], [T + 2.4, 0], [0, -T - 2.2]]) g.at(x, 0, z, 0, () => l.at(x, 0, z, 0, () => {
+          const r = rng(4); g.loft([[0, 0, 0, 2.85], [0, 1.5, 0, 2.35], [0, 6.9, 0, 2.15], [0, 7.6, 0, 2.6], [0, 8.4, 0, 2.6]], 12, C.stone, undefined, 0.05); g.cyl(2.42, 2.46, 0.2, 12, C.stoneLight, 0, 1.55, 0); g.cyl(2.34, 2.36, 0.18, 12, C.stoneLight, 0, 4.6, 0); g.cyl(2.7, 2.7, 0.16, 12, C.stoneLight, 0, 7.7, 0); for (let i = 0; i < 44; i++) { const y = 1.9 + Math.floor(r() * 11) * 0.45; g.at(0, 0, 0, r() * 6.283, () => g.box(0.66, 0.34, 0.12, r() > 0.5 ? C.stoneLight : C.stoneDark, 0, y, 2.36 - y * 0.035, undefined, 0.08)); }
+          for (let i = 0; i < 9; i++) g.at(0, 0, 0, i * 0.698, () => { g.box(0.86, 0.78, 0.4, C.stoneLight, 0, 8.8, 2.4, undefined, 0.07); g.box(0.96, 0.12, 0.5, '#b3b5c0', 0, 9.24, 2.4); }); for (let i = 0; i < 4; i++) g.at(0, 0, 0, i * 1.571, () => l.at(0, 0, 0, i * 1.571, () => { slit(g, null, 0, 3.2, 2.26, 0.22, 0.9); slit(g, l, 0, 6, 2.14, 0.26, 0.9); })); g.cyl(0.2, 0.3, 1.3, 7, C.stoneDark, 0, 8.9, 0); brazier(g, l, 0, 9.5, 0, 1.5); g.at(0, 7.55, 2.68, 0, () => cloth(g, { main: team, trim: C.gold }, 1.2, 2.2));
+        }));
+        for (let i = 0; i < 12; i++) { const k = i % 4, o = (Math.floor(i / 4) - 1) * 4.4; if (Math.abs(o) < 1) continue; g.at(0, 0, 0, k * 1.5708, () => g.loft([[o, 0, T + 2.1, 0.75, 0.7], [o, 2.4, T + 1.35, 0.6, 0.4], [o, 4.3, T + 0.8, 0.5, 0.1]], 4, C.stoneDark)); }
       } else {
         // The spire over the keep, seen from everywhere.
-        g.box(5.2, 7.5, 5.2, C.stone, 1.3, 11.4, -5.2); g.box(5.9, 0.5, 5.9, C.stoneLight, 1.3, 15.1, -5.2); g.box(5.6, 0.4, 5.6, C.stoneDark, 1.3, 11, -5.2); for (let k = 0; k < 4; k++) g.at(1.3, 0, -5.2, k * 1.5708, () => { for (const o of [-1, 0, 1]) g.box(0.8, 0.95, 0.45, C.stoneLight, o * 2.2, 15.8, 2.75); l.box(0.8, 1.7, 0.1, C.glow, 0, 12.9, 2.62, undefined, 0); g.box(1.15, 0.22, 0.25, C.gold, 0, 11.9, 2.65); g.quad([-0.8, 14.7, 2.72], [-0.8, 14.7, 2.72], [0.8, 14.7, 2.72], [0.8, 14.7, 2.72], team); });
-        g.cone(3.6, 6.2, 8, team, 1.3, 19.1, -5.2, [0, 0.39, 0], 0.08); g.cyl(3.7, 3.7, 0.28, 8, C.gold, 1.3, 16.15, -5.2, [0, 0.39, 0]); g.ball(0.6, '#ffd766', 1.3, 22.5, -5.2, 1); g.cone(0.22, 1.8, 6, '#ffe48c', 1.3, 23.7, -5.2); for (let i = 0; i < 8; i++) { const a = i * 0.785; g.cone(0.2, 0.75, 4, '#ffdf7a', 1.3 + Math.sin(a) * 0.72, 22.95, -5.2 + Math.cos(a) * 0.72); }
+        const r = rng(9); g.at(1.3, 0, -5.2, 0, () => l.at(1.3, 0, -5.2, 0, () => {
+          g.box(5.2, 7.5, 5.2, C.stone, 0, 11.4, 0); masonry(g, r, 5.26, 5.26, 8.4, 14.9, 26); g.box(5.7, 0.2, 5.7, C.stoneLight, 0, 11.3, 0); g.box(5.5, 0.16, 5.5, '#8d90a0', 0, 11.12, 0); for (let k = 0; k < 4; k++) g.at(0, 0, 0, k * 1.5708, () => l.at(0, 0, 0, k * 1.5708, () => { slit(g, l, 0, 13, 2.62, 0.8, 1.7); slit(g, l, -1.5, 9.7, 2.62, 0.4, 1); slit(g, l, 1.5, 9.7, 2.62, 0.4, 1); for (const o of [-1.9, -0.95, 0, 0.95, 1.9]) g.loft([[o, 14.3, 2.55, 0.14, 0.1], [o, 14.85, 2.9, 0.18, 0.26]], 4, C.stoneDark); g.box(6, 0.8, 0.34, C.stone, 0, 15.3, 2.84); for (const o of [-1, 0, 1]) { g.box(0.95, 0.75, 0.42, C.stoneLight, o * 2.35, 16, 2.84, undefined, 0.07); g.box(1.05, 0.12, 0.52, '#b3b5c0', o * 2.35, 16.42, 2.84); } g.at(0, 12, 2.74, 0, () => cloth(g, { main: team, trim: C.gold }, 1.3, 2.7)); }));
+          for (let k = 0; k < 4; k++) g.at(0, 0, 0, k * 1.5708 + 0.785, () => { g.loft([[0, 13.4, 3.3, 0.1], [0, 14.6, 3.9, 0.7], [0, 17.2, 3.9, 0.62]], 9, C.stone); spire(g, 0, 17.2, 3.9, 0.95, 2.2, 9, team); }); g.cyl(2.1, 2.1, 1.7, 8, C.stone, 0, 16, 0, [0, 0.39, 0]); g.cyl(2.75, 2.75, 0.24, 8, C.gold, 0, 16.85, 0, [0, 0.39, 0]); spire(g, 0, 16.95, 0, 2.9, 5.8, 8, team, 0.39, false); g.ball(0.55, '#ffd766', 0, 22.95, 0, 1); g.cone(0.2, 1.8, 6, '#ffe48c', 0, 24.1, 0); for (let i = 0; i < 8; i++) { const a = i * 0.785; g.cone(0.16, 0.75, 4, '#ffdf7a', Math.sin(a) * 0.72, 23.3, Math.cos(a) * 0.72, [Math.cos(a) * 0.5, 0, Math.sin(a) * -0.5]); }
+        }));
       }
       const t = new THREE.Group(), m = new THREE.Mesh(g.build(), mat); m.castShadow = m.receiveShadow = true; t.add(m, new THREE.Mesh(l.build(), glow)); t.visible = false; root.add(t); return t;
     });

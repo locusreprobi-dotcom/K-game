@@ -1,7 +1,8 @@
 import { Bot } from './bot.ts';
+import { CFG } from './config.ts';
 import { HOMES } from './map.ts';
 import { Sim } from './sim.ts';
-import type { ClientMsg, ServerMsg, Side } from './types.ts';
+import type { ClientMsg, Level, ServerMsg, Side } from './types.ts';
 
 export type RoomKind = 'duel' | 'easy' | 'normal' | 'tutorial';
 interface Seat { name: string; skin: number; token: string; ready: boolean; send: ((m: ServerMsg) => void) | null; goneAt: number }
@@ -15,6 +16,8 @@ export class Room {
   private sideOf: [Side, Side] = [0, 1];
   private bot: Bot | null = null;
   private pausedLeft: number | null = null;
+  /** How hard each seat has it. Stays with the seat when sides swap. */
+  levels: [Level, Level] = ['even', 'even'];
   emptySince = 0;
   readonly code: string;
   readonly kind: RoomKind;
@@ -35,7 +38,7 @@ export class Room {
       this.seats[i] = { name: name || (i ? 'Gość' : 'Gospodarz'), skin: i, token, ready: this.kind !== 'duel', send, goneAt: 0 };
     } else { const s = this.seats[i]!; s.send = send; s.goneAt = 0; if (name) s.name = name; }
     this.tellRoom();
-    if (this.phase === 'play') { send({ m: 'start', side: this.sideOf[i], skins: this.skins() }); if (this.pausedLeft !== null && !this.missing()) this.unpause(); }
+    if (this.phase === 'play') { send({ m: 'start', side: this.sideOf[i], skins: this.skins(), levels: this.bySide() }); if (this.pausedLeft !== null && !this.missing()) this.unpause(); }
     if (this.phase === 'end' && this.sim?.over) send({ m: 'end', summary: this.sim.over, side: this.sideOf[i] });
     this.maybeStart();
     return i;
@@ -61,6 +64,8 @@ export class Room {
     const s = this.seats[i];
     if (!s) return;
     if (msg.m === 'skin') { if (this.phase !== 'play') { s.skin = msg.n; this.tellRoom(); } }
+    // A new level is a new deal: nobody is dragged into a match they did not agree to.
+    else if (msg.m === 'level') { if (this.phase !== 'play' && (i === 0 || msg.seat === i) && this.levels[msg.seat] !== msg.level) { this.levels[msg.seat] = msg.level; if (this.kind === 'duel') for (const q of this.seats) if (q) q.ready = false; this.tellRoom(); } }
     else if (msg.m === 'ready' && this.phase !== 'play') { s.ready = msg.on; this.tellRoom(); this.maybeStart(); }
     else if (msg.m === 'order' && this.phase === 'play' && this.pausedLeft === null) this.sim!.order(this.sideOf[i], msg.o);
     else if (msg.m === 'surrender' && this.phase === 'play') this.end(1 - i, 'surrender');
@@ -90,6 +95,7 @@ export class Room {
     const a = this.seats[0]?.skin ?? 0; let b = this.seats[1]?.skin ?? 1; if (a === b) b = (b + 1) % 8;
     return this.sideOf[0] === 0 ? [a, b] : [b, a];
   }
+  private bySide(): [Level, Level] { return this.sideOf[0] === 0 ? [this.levels[0], this.levels[1]] : [this.levels[1], this.levels[0]]; }
   private missing() { return this.seats.some((s) => s && s.token && !s.send); }
   private unpause() { this.pausedLeft = null; this.all({ m: 'pause', left: null }); }
   private all(m: ServerMsg) { for (const s of this.seats) s?.send?.(m); }
@@ -105,12 +111,12 @@ export class Room {
       this.sim.stock[0] = { food: 16, wood: 38 }; this.sideOf = [0, 1]; this.sim.skyAt = Infinity; // rain would wash the lesson away
       // The rival king passed the first village on his way to the island.
       for (let k = 0; k < 16; k++) { const t = k / 15; this.sim.traces.push({ x: -41.5 + 13 * t, z: -56 + 18.5 * t, a: 0.6, king: true, born: 260, side: 1, known: false }); }
-    } else this.sim = new Sim(seed);
+    } else this.sim = new Sim(seed, CFG.start, this.bySide());
     this.bot = this.kind === 'easy' || this.kind === 'normal' ? new Bot(this.sideOf[1], this.kind) : null;
     this.phase = 'play'; this.pausedLeft = null;
     this.seats.forEach((s) => { if (s?.token) s.ready = this.kind !== 'duel'; });
     this.tellRoom();
-    this.seats.forEach((s, i) => s?.send?.({ m: 'start', side: this.sideOf[i], skins: this.skins() }));
+    this.seats.forEach((s, i) => s?.send?.({ m: 'start', side: this.sideOf[i], skins: this.skins(), levels: this.bySide() }));
   }
   private end(winnerSeat: number, reason: 'left' | 'surrender') { this.sim!.finish(this.sideOf[winnerSeat], reason); this.finished(); }
   private finished() {
@@ -122,7 +128,7 @@ export class Room {
     const get = <T>(f: (s: Seat | null) => T): [T, T] => [f(this.seats[0]), f(this.seats[1])];
     this.seats.forEach((s, i) => s?.send?.({
       m: 'room', code: this.code, side: i as Side, token: s.token, phase: this.phase, bot: this.kind !== 'duel',
-      names: get((q) => q?.name ?? ''), skins: get((q) => q?.skin ?? 0), ready: get((q) => q?.ready ?? false), online: get((q) => !!q && (!q.token || !!q.send)),
+      names: get((q) => q?.name ?? ''), skins: get((q) => q?.skin ?? 0), ready: get((q) => q?.ready ?? false), online: get((q) => !!q && (!q.token || !!q.send)), levels: [...this.levels],
     }));
   }
 }

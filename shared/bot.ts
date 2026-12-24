@@ -43,7 +43,7 @@ export class Bot {
 
   /** What the army should do next. */
   private goal(s: Snapshot, size: number): P {
-    const order = this.side ? [2, 1, 0, 4, 3] : [0, 1, 2, 3, 4], easy = this.level === 'easy', foeHome = HOMES[1 - this.side];
+    const order = this.side ? [2, 1, 0, 4, 3, 6, 5] : [0, 1, 2, 3, 4, 5, 6], easy = this.level === 'easy', foeHome = HOMES[1 - this.side];
     if (s.zone && s.zone < 140) return this.trail && s.time - this.trail.time < 25 ? clampZone(this.trail.at, s.zone) : { x: (this.rnd() - 0.5) * 24, z: (this.rnd() - 0.5) * 24 };
     if (s.hamlets[order[0]].owner !== this.side) return HAMLETS[order[0]];
     if (this.trail && s.time - this.trail.time < 30 && size >= 3) return this.trail.at;
@@ -51,7 +51,7 @@ export class Bot {
     const mine = SHRINES[this.side]; if (!easy && !s.zone && s.time > 70 && s.shrines[this.side].rest === 0 && this.rnd() < 0.5) return { x: mine.x, z: mine.z + 5.8 };
     if (s.hamlets[1].owner !== this.side) return s.time > (easy ? 150 : 60) ? HAMLETS[1] : HOMES[this.side];
     if (size < 4 || (easy && s.time < 330)) return this.rnd() < 0.5 ? HAMLETS[1] : HAMLETS[order[0]];
-    for (const i of [4, 2]) if (s.hamlets[order[i]].owner !== this.side) return HAMLETS[order[i]];
+    for (const i of [5, 4, 6, 2]) if (s.hamlets[order[i]].owner !== this.side) return HAMLETS[order[i]];
     const field = FIELDS[this.side ? 0 : 2], wood = this.side ? FORESTS[1] : mirror(FORESTS[1]);
     if (size >= 14 && !easy) return this.rnd() < 0.7 ? foeHome : field; return [field, wood, foeHome][Math.floor(this.rnd() * (size >= 8 ? 3 : 2))];
   }

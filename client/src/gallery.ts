@@ -1,0 +1,49 @@
+/** Every model on one stand, for whoever changes them: `npm run dev`, then /gallery.html. Not part of the build. */
+import * as THREE from 'three';
+import type { Blow, Role, Side } from '../../shared/types.ts';
+import { Figure } from './world/figure.ts';
+import { Beast, KIND, WILD, animal } from './world/beasts.ts';
+import { crowd } from './world/crowd.ts';
+import { U, Geo, solidMat, wear } from './world/geo.ts';
+import { CASTLES, HAMLETS, HOUSES } from '../../shared/map.ts';
+import { buildBuildings, buildVillages } from './world/buildings.ts';
+import { buildForts, trapGeo, wallGeo } from './world/fort.ts';
+import { height } from './world/terrain.ts';
+import { TREES } from './world/nature.ts';
+import { shape } from './world/tower.ts';
+import { DRAW, chestGeo } from './world/wonders.ts';
+
+const canvas = document.getElementById('view') as HTMLCanvasElement, renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; U.uFull.value = 1;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.5, 400), sun = new THREE.DirectionalLight('#ffe0b4', 3.2), mat = solidMat(), stand = new THREE.Group(); mat.side = THREE.DoubleSide;
+scene.background = new THREE.Color('#767d8c'); sun.position.set(-14, 22, 16); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 90 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05;
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#7b8464' })); floor.receiveShadow = true; scene.add(sun, new THREE.HemisphereLight('#cfe2ff', '#8a8468', 1.7), floor, stand, crowd.group); U.uTime.value = 5;
+
+type Live = { root: THREE.Object3D; update?(dt: number): void; hide?(): void }; let live: Live[] = [];
+const PEOPLE: (Role | null)[] = [null, 'king', 'knight', 'thief', 'witch', 'peasant'];
+const row = <T>(list: T[], gap: number, put: (q: T, x: number) => void) => list.forEach((q, i) => put(q, (i - (list.length - 1) / 2) * gap));
+const mesh = (g: THREE.BufferGeometry, x = 0, y = 0, z = 0, s = 1) => { const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; stand.add(m); return m; };
+const people = (turn = 0.3, side: Side = 0) => row(PEOPLE, 2.6, (role, x) => { const f = new Figure(side); f.role = role; f.own = !!role; f.root.position.set(x, 0, 0); f.heading = f.root.rotation.y = turn; f.show(); live.push(f); });
+/** Part of the real valley, moved to the middle. */
+const site = (p: { x: number; z: number }, v: [number, number, number]) => { const b = buildBuildings().group, f = buildForts(), w = buildVillages().group; for (const q of [b, f.group, w]) { q.position.set(-p.x, -height(p.x, p.z), -p.z); stand.add(q); } return v; };
+const VIEWS: Record<string, () => [number, number, number]> = {
+  people: () => { people(); return [1.7, 14, 0.12]; }, red: () => { people(0.3, 1); return [1.7, 14, 0.12]; }, backs: () => { people(Math.PI + 0.4); return [1.7, 14, 0.12]; },
+  beasts: () => { for (const [i, b] of ([[-96, -66], [40, -84], [100, 62]] as const).entries()) { const at = { x: b[0], z: b[1] }; for (const k of ['wolf', 'troll'] as const) { const f = new Beast(k, at); f.root.position.set((i - 1) * 7 + (k === 'wolf' ? 3 : 0), 0, k === 'wolf' ? 1.5 : 0); f.heading = f.root.rotation.y = 0.5; f.show(); live.push(f); } } return [2.8, 24, 0.12]; },
+  fauna: () => { row(Object.keys(KIND), 2.05, (k, x) => { const { root } = animal(k), i = Math.round(x / 2.05 + 20) % 2; root.position.set(x, 0, i ? 1.4 : -1.6); root.rotation.y = 0.8; const p = { root, side: WILD, tint: 0, ring: null, plain: true }; crowd.people.add(p); live.push({ root, hide: () => { crowd.people.delete(p); } }); }); return [1.3, 17, 0.16]; },
+  trees: () => { row(TREES, 5, (g, x) => { const i = Math.round(x / 5 + 40) % 2; mesh(g, x * 0.55, 0, i ? 0 : -7); }); return [3.5, 46, 0.22]; },
+  towers: () => { row([0, 1, 2, 3], 7.5, (lv, x) => { const q = shape(0, lv); mesh(q.body, x); mesh(q.light, x); }); return [5.5, 36, 0.2]; },
+  forts: () => { row([0, 1], 9, (lv, x) => { for (const k of [-1, 0, 1]) mesh(wallGeo(0, lv).build(), x + k * 0, 0, k * 4).rotation.y = 0; }); mesh(trapGeo(0).build(), 0, 0, 3); mesh(chestGeo(false).build(), 0, 0, -1); mesh(chestGeo(true).build(), 0, 0.95, -1.55).rotation.x = -0.9; stand.rotation.y = 0.9; return [1.6, 21, 0.3]; },
+  castle: () => site(CASTLES[0], [8, 74, 0.45]), village: () => site(HAMLETS[0], [2, 62, 0.5]), snow: () => site(HAMLETS[3], [2, 56, 0.5]), sand: () => site(HAMLETS[2], [2, 62, 0.5]), swamp: () => site(HAMLETS[4], [2, 56, 0.5]), house: () => site(HOUSES[0], [2.5, 26, 0.3]), windmill: () => site(HOUSES[13], [4, 34, 0.25]),
+  wonders: () => { row(Object.values(DRAW), 15, (f, x) => { const g = new Geo(17), l = new Geo(1); f(g, l); mesh(g.build(), x); mesh(l.build(), x); }); return [6, 88, 0.22]; },
+};
+let look: [number, number, number] = [2, 14, 0.12], yaw = 0;
+function show(name: string) { for (const q of live) q.hide?.(); live = []; stand.clear(); stand.rotation.y = 0; look = VIEWS[name](); resize(); }
+function resize() { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+/** Moves everything on by `dt` and draws one frame. */
+function frame(dt: number) { for (const q of live) q.update?.(dt); const [y, d, p] = look; cam.position.set(Math.sin(yaw) * Math.cos(p) * d, y + Math.sin(p) * d, Math.cos(yaw) * Math.cos(p) * d); cam.lookAt(0, y, 0); cam.updateMatrixWorld(); crowd.draw(cam); renderer.render(scene, cam); }
+const strike = (kind?: Blow, wind = 0.4) => { for (const q of live) if (q instanceof Figure || q instanceof Beast) q.strike(kind ?? (q.role === 'witch' ? 'magic' : q.role === 'thief' ? 'stab' : 'blade'), wind); };
+const ui = document.getElementById('ui')!, add = (t: string, f: () => void) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; ui.append(b); };
+for (const k of Object.keys(VIEWS)) add(k, () => show(k));
+add('cios', () => strike()); add('zamach', () => strike('sweep')); add('bieg', () => { for (const q of live) if (q instanceof Figure || q instanceof Beast) q.moving = q.moving ? 0 : 6; }); add('strój', () => { wear(Math.floor(Math.random() * 8), 1); }); add('obrót', () => { yaw += 0.6; });
+addEventListener('resize', resize); show('people'); let last = performance.now(); renderer.setAnimationLoop(() => { const now = performance.now(); frame(Math.min(0.05, (now - last) / 1000)); last = now; });
+Object.assign(window, { dbg: { show, frame, strike, renderer, cam, get live() { return live; }, set look(v: [number, number, number]) { look = v; }, set yaw(v: number) { yaw = v; } } });

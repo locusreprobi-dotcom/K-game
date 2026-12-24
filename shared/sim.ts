@@ -1,7 +1,7 @@
 import { CFG } from './config.ts';
-import { DENS, FORESTS, PACKS, SHRINES, VILLAGE_R, WONDERS, HAMLETS, HOMES, FIELDS, SITES, bank, dist, inSite, roadDist, solid, forestAt, fromCastle, inCastle, isHome, onBridge, type Site } from './map.ts';
+import { DENS, FORESTS, H, PACKS, SHRINES, VILLAGE_R, W, WONDERS, HAMLETS, HOMES, FIELDS, SITES, bank, dist, inSite, roadDist, solid, forestAt, fromCastle, inCastle, isHome, onBridge, type Site } from './map.ts';
 import { blocked, cell, clear, findPath, nearestFree, newFence } from './path.ts';
-import type { Blow, Boon, Buyable, EndReason, Foe, GameEvent, Goods, Mode, MyUnit, Order, P, Print, Role, Side, Snapshot, Stock, Summary, TowerView, Weather } from './types.ts';
+import type { Blow, Boon, Buyable, EndReason, Foe, GameEvent, Goods, Level, Mode, MyUnit, Order, P, Print, Role, Side, Snapshot, Stock, Summary, TowerView, Weather } from './types.ts';
 
 export interface Unit extends P {
   id: number; side: Side; role: Role; alive: boolean; lostAt: number | null; hp: number;
@@ -67,8 +67,11 @@ export class Sim {
   private nextId = 1;
   n = 0;
   private rnd: () => number;
+  /** How hard each side has it. Both players know. */
+  readonly levels: [Level, Level];
 
-  constructor(seed = 1, start: readonly Role[] = CFG.start) {
+  constructor(seed = 1, start: readonly Role[] = CFG.start, levels: [Level, Level] = ['even', 'even']) {
+    this.levels = levels; levels.forEach((l, s) => { const n = CFG.handicap[l].stock; this.stock[s].food += n; this.stock[s].wood += n; });
     let a = seed >>> 0;
     this.rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     if (start === CFG.start) { this.chestAt = CFG.chest.first; this.dens = [...PACKS.map((at) => ({ at, role: 'wolf' as const, back: 0 })), ...DENS.map((at) => ({ at, role: 'troll' as const, back: 0 }))]; }
@@ -301,7 +304,7 @@ export class Sim {
     if (this.time >= this.chestAt) {
       this.chestAt = this.time + CFG.chest.every;
       // Always in pairs, one on each side of the valley.
-      for (let k = 0; k < 40 && this.chests.length < CFG.chest.max && this.zone() === null; k++) { const p = { x: round((this.rnd() - 0.5) * 250), z: round((this.rnd() - 0.5) * 180) }, q = { x: -p.x, z: -p.z }; if (solid(p) || bank(p) < 3 || HOMES.some((h) => dist(h, p) < 38) || HAMLETS.some((h, i) => dist(h, p) < VILLAGE_R[i] + 3) || WONDERS.some((h) => dist(h, p) < 12) || this.chests.some((c) => dist(c, p) < 25)) continue; this.chests.push(p, q); break; }
+      for (let k = 0; k < 40 && this.chests.length < CFG.chest.max && this.zone() === null; k++) { const p = { x: round((this.rnd() - 0.5) * (W - 38)), z: round((this.rnd() - 0.5) * (H - 36)) }, q = { x: -p.x, z: -p.z }; if (solid(p) || bank(p) < 3 || HOMES.some((h) => dist(h, p) < 38) || HAMLETS.some((h, i) => dist(h, p) < VILLAGE_R[i] + 3) || WONDERS.some((h) => dist(h, p) < 12) || this.chests.some((c) => dist(c, p) < 25)) continue; this.chests.push(p, q); break; }
     }
     for (const c of [...this.chests]) { const u = this.units.find((q) => q.alive && q.side !== WILD && isPerson(q.role) && dist(q, c) < 2); if (u) { this.chests = this.chests.filter((q) => q !== c); this.open(u.side, c); } }
     this.shrines.forEach((q, i) => {
@@ -346,7 +349,7 @@ export class Sim {
   private economy(dt: number) {
     if (this.n % (CFG.regrow * CFG.tick) === 0) this.felled = this.felled.map((f) => Math.max(0, f - 1));
     for (const s of [0, 1] as Side[]) {
-      const g = ((1 + this.forts[s] * F.income) / CFG.castleEvery + this.owners.filter((o) => o === s).length / CFG.hamletEvery) * dt;
+      const g = ((1 + this.forts[s] * F.income) / CFG.castleEvery + this.owners.filter((o) => o === s).length / CFG.hamletEvery) * CFG.handicap[this.levels[s]].gain * dt;
       this.stock[s].food += g; this.stock[s].wood += g; this.earned[s] += 2 * g;
       for (const q of this.queue[s]) q.left -= dt;
       while (this.queue[s][0]?.left <= 0) {
@@ -457,7 +460,7 @@ export class Sim {
       if (n === undefined) { u.mode = 'idle'; return; } u.site = FIELDS.length + n; q = SITES[u.site];
     }
     if (!inSite(q, u, 1.5)) { this.go(u, spot(q, u.id)); if (!u.path.length) u.site = null; return; }
-    u.mode = 'work'; u.still = 0; u.work += dt;
+    u.mode = 'work'; u.still = 0; u.work += dt * CFG.handicap[this.levels[u.side]].gain;
     if (u.work < CFG.gatherTime) return;
     u.work = 0; u.load = f >= 0 ? 'wood' : 'food'; u.amount = CFG.load * (u.role === 'peasant' ? CFG.peasantLoad : 1) * (q.rich ? 2 : 1);
     if (f >= 0) { const i = u.site! - FIELDS.length; this.felled[i]++; this.show(u, { e: 'tree', x: round(u.x), z: round(u.z), forest: i }); }
@@ -486,7 +489,7 @@ export class Sim {
     const dead = new Map<Unit, Unit | null>();
     for (const h of this.hits) {
       const t = h.to; if (!t.alive) continue;
-      const n = h.dmg * (this.shielded(t) ? CFG.shield : 1); t.hp -= n; t.hurt = this.time;
+      const n = h.dmg * (this.shielded(t) ? CFG.shield : 1) * (h.by && isPerson(h.by.role) ? CFG.handicap[this.levels[h.by.side]].deal : 1) * (isPerson(t.role) ? CFG.handicap[this.levels[t.side]].take : 1); t.hp -= n; t.hurt = this.time;
       for (const u of [h.by, t]) if (u && isPerson(u.role)) { u.masked = false; u.unseen = 0; u.hurt = this.time; }
       const e: GameEvent = { e: 'hit', x: round(t.x), z: round(t.z), fx: round(h.from.x), fz: round(h.from.z), kind: h.kind, n: Math.round(n), side: t.side, king: t.role === 'king' };
       this.show(t, e);
@@ -550,18 +553,18 @@ export class Sim {
 
   /** Rival units get a fresh random name every time they come back into sight. */
   private updateNames(dt: number) {
-    for (const s of [0, 1] as Side[]) for (const u of this.units) {
+    for (const s of [0, 1] as Side[]) { const spies = this.units.filter((q) => q.alive && q.side === s && q.role === 'thief'); for (const u of this.units) {
       if (u.side === s) continue;
       const vis = u.alive && this.visibleTo(s, u);
       if (!vis) { this.names[s].delete(u); this.spied[s].delete(u); }
       else {
         if (!this.names[s].has(u)) this.names[s].set(u, Math.floor(this.rnd() * 2 ** 40).toString(36));
-        if (this.units.some((q) => q.alive && q.side === s && q.role === 'thief' && dist(q, u) < CFG.spy)) this.spied[s].add(u);
+        for (const q of spies) if (dist(q, u) < CFG.spy) { this.spied[s].add(u); break; }
       }
       if (this.time - u.hurt < 4 || vis) u.unseen = 0;
       else if (!u.masked && isPerson(u.role) && (u.unseen += dt) >= CFG.rehood) u.masked = true;
       if (u.role === 'king') { const k = vis && this.knows(s, u); if (k && !this.foundKing[s]) this.emit(s, { e: 'found', x: round(u.x), z: round(u.z) }); this.foundKing[s] = k; }
-    }
+    } }
   }
 
   finish(winner: Side | null, reason: EndReason) {
@@ -591,8 +594,11 @@ export class Sim {
     const towers: TowerView[] = [], tv = (t: Unit, key: string, id: number | null): TowerView => ({ kind: t.role as Work, rot: round(t.rot), key, id, side: t.side, x: round(t.x), z: round(t.z), level: t.level, hp: share(t), built: round(t.built), up: t.up > 0 ? round(1 - t.up / (t.role === 'wall' ? 4 : T.upgradeTime)) : null });
     for (const t of this.works(side)) towers.push(tv(t, `t${t.id}`, t.id));
     for (const [u, id] of this.names[side]) if (u.alive && BUILT.has(u.role)) towers.push(tv(u, id, null));
-    const prints: Print[] = [], eyes = this.alive(side), I2 = CFG.inspect ** 2;
-    for (const t of this.traces) if (!t.known && t.side !== side && eyes.some((u) => (u.x - t.x) ** 2 + (u.z - t.z) ** 2 < I2)) { t.known = true; prints.push({ x: t.x, z: t.z, a: t.a, king: t.king, age: Math.round(this.time - t.born) }); }
+    const prints: Print[] = [], eyes: number[] = [], I2 = CFG.inspect ** 2; for (const u of this.units) if (u.alive && u.side === side && isPerson(u.role)) eyes.push(u.x, u.z);
+    // Most footprints are far from everybody: coarse squares near own people sort those out at once.
+    const C = CFG.inspect + 1, wide = Math.ceil(W / C) + 3, near = new Uint8Array(wide * (Math.ceil(H / C) + 3)), square = (x: number, z: number) => (Math.floor((z + H / 2) / C) + 1) * wide + Math.floor((x + W / 2) / C) + 1; for (let i = 0; i < eyes.length; i += 2) for (const d of [-wide, 0, wide]) { const c = square(eyes[i], eyes[i + 1]) + d; near[c - 1] = near[c] = near[c + 1] = 1; }
+    const close = (t: P) => { if (!near[square(t.x, t.z)]) return false; for (let i = 0; i < eyes.length; i += 2) { const x = eyes[i] - t.x, z = eyes[i + 1] - t.z; if (x * x + z * z < I2) return true; } return false; };
+    for (const t of this.traces) if (!t.known && t.side !== side && close(t)) { t.known = true; prints.push({ x: t.x, z: t.z, a: t.a, king: t.king, age: Math.round(this.time - t.born) }); }
     const forests: [number, number][] = [];
     FORESTS.forEach((f, i) => { if (this.sees(side, f)) forests.push([i, this.felled[i]]); });
     const events = this.events[side]; this.events[side] = [];

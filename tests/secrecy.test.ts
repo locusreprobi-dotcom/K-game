@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot } from '../shared/bot.ts';
-import { HOMES, SITES, dist } from '../shared/map.ts';
+import { FIELDS, HOMES, SITES, dist } from '../shared/map.ts';
 import { Sim } from '../shared/sim.ts';
 import type { Side, Snapshot } from '../shared/types.ts';
 
@@ -36,7 +36,7 @@ test('no message of a full match leaks a secret', () => {
   for (const seed of [1, 2, 3]) {
     let a = seed; const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
     const sim = new Sim(seed), bots = [new Bot(0, 'normal', rnd), new Bot(1, 'normal', rnd)];
-    let checked = 0;
+    assert.deepEqual(sim.levels, ['even', 'even']); let checked = 0;
     while (!sim.over) {
       sim.step(); if (sim.over) break;
       const views = ([0, 1] as Side[]).map((s) => { const v = sim.view(s); check(sim, s, v); checked++; return v; });
@@ -55,13 +55,18 @@ test('a rival gets a new name after leaving sight', () => {
 });
 
 test('a king at work looks exactly like a peasant at work', () => {
-  for (const site of [1, 6]) {
+  for (const site of [1, FIELDS.length + 2]) {
     const see = (role: 'king' | 'peasant') => {
       const q = SITES[site], s = new Sim(4, ['king']), u = role === 'king' ? s.king(0) : s.add(0, role, q); u.x = q.x + 2; u.z = q.z; u.id = 50; s.add(1, 'peasant', { x: q.x + 12, z: q.z + 6 });
       s.order(0, { t: 'gather', ids: [50], site }); const out = []; for (let i = 0; i < 90; i++) { s.step(); const v = s.view(1); out.push(v.foes.map(({ id: _, ...f }) => f), v.events, v.prints); } return out;
     };
     assert.ok(/"load":"(food|wood)"/.test(JSON.stringify(see('king')))); assert.deepEqual(see('king'), see('peasant'));
   }
+});
+
+test('a handicap is the same for a king and a peasant under the hood', () => {
+  const q = SITES[1], see = (role: 'king' | 'peasant') => { const s = new Sim(4, ['king'], ['light', 'heavy']), u = role === 'king' ? s.king(0) : s.add(0, role, q); u.x = q.x + 2; u.z = q.z; u.id = 50; s.add(1, 'peasant', { x: q.x + 12, z: q.z + 6 }); s.order(0, { t: 'gather', ids: [50], site: 1 }); const out = []; for (let i = 0; i < 90; i++) { s.step(); const v = s.view(1); out.push(v.foes.map(({ id: _, ...f }) => f), v.events, v.prints); } return out; };
+  assert.deepEqual(see('king'), see('peasant'));
 });
 
 test('golden tracks never show who is walking in plain sight', () => {

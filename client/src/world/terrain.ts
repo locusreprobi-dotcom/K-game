@@ -81,18 +81,18 @@ export function buildTerrain(): THREE.Object3D {
 }
 
 function water() {
-  const g0 = new THREE.PlaneGeometry(372, 300, 186, 150).rotateX(-Math.PI / 2).toNonIndexed(), p = g0.attributes.position;
+  const g0 = new THREE.PlaneGeometry(2 * GROUND.x, GROUND.n + GROUND.s, GROUND.x, (GROUND.n + GROUND.s) / 2).rotateX(-Math.PI / 2).toNonIndexed(), p = g0.attributes.position;
   // Keep only triangles near the river.
   const pos: number[] = [], bk: number[] = [];
   for (let i = 0; i < p.count; i += 3) {
-    const t = [0, 1, 2].map((k) => ({ x: p.getX(i + k), z: p.getZ(i + k) - 10 })), d = t.map(bank);
+    const t = [0, 1, 2].map((k) => ({ x: p.getX(i + k), z: p.getZ(i + k) + (GROUND.s - GROUND.n) / 2 })), d = t.map(bank);
     if (Math.min(...d) > 2.6) continue;
     t.forEach((q, k) => { pos.push(q.x, 0, q.z); bk.push(d[k]); });
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aBank', new THREE.Float32BufferAttribute(bk, 1));
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: U,
+    uniforms: U, blending: THREE.NoBlending,
     vertexShader: /* glsl */ `attribute float aBank; varying float vB; varying vec3 vW; uniform float uTime;
       void main() { vec3 q = position; float u = 0.8 * q.x - 0.6 * q.z, v = 0.6 * q.x + 0.8 * q.z;
         q.y = -1.25 + sin(u * 0.35 + uTime * 0.9) * 0.05; vB = aBank; vW = q; gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0); }`,
@@ -101,16 +101,17 @@ function water() {
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       void main() { float u = 0.8 * vW.x - 0.6 * vW.z, v = 0.6 * vW.x + 0.8 * vW.z, t = uTime * 0.55;
         // Teal near the shallows, violet where the sky is reflected.
-        vec3 teal = mix(vec3(0.06, 0.34, 0.36), vec3(0.035, 0.15, 0.20), uDusk), blue = mix(vec3(0.06, 0.24, 0.40), vec3(0.045, 0.095, 0.20), uDusk), viol = mix(vec3(0.20, 0.28, 0.42), vec3(0.145, 0.095, 0.24), uDusk);
+        vec3 teal = mix(vec3(0.075, 0.235, 0.245), vec3(0.035, 0.125, 0.16), uDusk), blue = mix(vec3(0.075, 0.175, 0.265), vec3(0.045, 0.085, 0.165), uDusk), viol = mix(vec3(0.165, 0.215, 0.30), vec3(0.12, 0.085, 0.195), uDusk);
         float w = noise(vec2(u * 0.07 - t * 0.1, v * 0.16));
         vec3 c = mix(blue, viol, smoothstep(-30.0, 75.0, u + (w - 0.5) * 60.0)); c = mix(c, teal, smoothstep(0.45, 0.8, noise(vec2(u * 0.11 - t * 0.15, v * 0.2 + 7.0))) * 0.7);
         float n = noise(vec2(u * 0.16 - t * 0.5, v * 0.75 + noise(vec2(u * 0.12 - t * 0.3, v * 0.3)) * 2.6));
-        c *= 0.86 + 0.32 * n; c = mix(c, mix(vec3(0.42, 0.62, 0.62), vec3(0.17, 0.30, 0.40), uDusk), smoothstep(0.70, 0.78, n) * 0.3);
+        c *= 0.86 + 0.32 * n; c = mix(c, mix(vec3(0.40, 0.54, 0.55), vec3(0.17, 0.27, 0.35), uDusk), smoothstep(0.70, 0.78, n) * 0.24);
         // Long flowing lines.
         float l = abs(fract(v * 0.42 + noise(vec2(u * 0.1 - t * 0.35, v * 0.25)) * 1.5) - 0.5); c += vec3(0.16, 0.24, 0.31) * smoothstep(0.035, 0.0, l) * smoothstep(0.45, 0.8, noise(vec2(u * 0.2 - t * 0.9, v * 0.6 + 3.0)));
         float shore = -0.22 + sin(u * 0.9 + uTime * 0.8) * 0.1 + noise(vec2(u, v) * 0.8) * 0.25;
         c = mix(c, c * 0.72, smoothstep(-1.6, -0.5, vB)); c += vec3(0.15, 0.23, 0.28) * smoothstep(shore - 0.12, shore, vB) * 0.6;
-        gl_FragColor = vec4(dusk(c, vW), 1.0);
+        // Zero alpha tells the last pass where to draw reflections.
+        gl_FragColor = vec4(dusk(c, vW), uPlain);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

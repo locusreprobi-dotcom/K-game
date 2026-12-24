@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CFG } from '../shared/config.ts';
-import { FIELDS, FORESTS, GATES, HAMLETS, HOMES, SITES, dist, solid, SHRINES } from '../shared/map.ts';
+import { FIELDS, FORESTS, GATES, HAMLETS, HOMES, SITES, dist, solid, SHRINES, H, W, WONDERS, PACKS, DENS, bank, mirror } from '../shared/map.ts';
 import { findPath } from '../shared/path.ts';
 import { Sim, type Unit } from '../shared/sim.ts';
-import type { Role } from '../shared/types.ts';
+import { Room } from '../shared/room.ts';
+import { parse } from '../shared/validate.ts';
+import type { Level, Role, ServerMsg } from '../shared/types.ts';
 
 const OPEN = { x: 0, z: -44 };
 /** A world with two kings at home and nothing else. */
@@ -52,7 +54,7 @@ test('a spy looks under hoods without being told by anyone', () => {
 test('peasants bring wheat and timber, carrying twice as much as others', () => {
   const trip = (r: Role, site: number) => { const s = world(), u = s.add(0, r, HOMES[0]), kind = site < FIELDS.length ? 'food' : 'wood'; s.order(0, { t: 'gather', ids: [u.id], site }); let load = 0; for (let i = 0; i < 900; i++) { s.step(); load = Math.max(load, u.amount); if (load && !u.load) return { load, kind, s, u }; } throw new Error('no delivery'); };
   assert.equal(trip('peasant', 0).load, CFG.load * CFG.peasantLoad); assert.equal(trip('king', 0).load, CFG.load);
-  const w = trip('peasant', 5); assert.ok(w.s.stock[0].wood > CFG.startStock.wood + 3); assert.equal(w.s.felled[1], 1); assert.equal(w.u.site, 5, 'and goes back to work');
+  const w = trip('peasant', FIELDS.length + 1); assert.ok(w.s.stock[0].wood > CFG.startStock.wood + 3); assert.equal(w.s.felled[1], 1); assert.equal(w.u.site, FIELDS.length + 1, 'and goes back to work');
 });
 
 test('a village belongs to whoever stands in it unopposed', () => {
@@ -61,7 +63,7 @@ test('a village belongs to whoever stands in it unopposed', () => {
 });
 
 test('every road leads into the villages, and the wall has no other holes', () => {
-  assert.equal(GATES.length, 12); for (const g of GATES) assert.equal(solid(g), false);
+  assert.equal(GATES.length, 18); for (const g of GATES) assert.equal(solid(g), false);
   for (const h of HAMLETS) assert.ok(findPath(HOMES[0], h).length > 0); for (const q of SITES) assert.equal(solid(q), false);
 });
 
@@ -133,5 +135,43 @@ test('a chest opens for whoever comes first, a shrine blesses whoever stands the
   const q = SHRINES[0]; s.boons = [null, null]; s.add(0, 'peasant', { x: q.x, z: q.z + 5 }); run(s, CFG.shrine.time + 0.5); assert.ok(s.view(0).boon); assert.ok(s.view(0).shrines[0].rest > 100); assert.ok(s.view(1).events.some((e) => e.e === 'boon' && !e.mine));
 });
 test('every place where one may build can be reached', () => {
-  for (let x = -138; x < 139; x += 3) for (let z = -102; z < 103; z += 3) if (!Sim.badSpot({ x, z }) || !Sim.badWall({ x, z })) assert.ok(findPath(HOMES[0], { x, z }).length, `${x} ${z}`);
+  for (let x = 6 - W / 2; x < W / 2 - 5; x += 3) for (let z = 6 - H / 2; z < H / 2 - 5; z += 3) if (!Sim.badSpot({ x, z }) || !Sim.badWall({ x, z })) assert.ok(findPath(HOMES[0], { x, z }).length, `${x} ${z}`);
+});
+
+test('the valley is the same seen from either castle', () => {
+  const twin = (list: readonly { x: number; z: number }[]) => list.every((p) => list.some((q) => dist(q, mirror(p)) < 0.01)); for (const list of [HAMLETS, SITES, WONDERS, PACKS, DENS, HOMES, GATES]) assert.ok(twin(list));
+  for (let x = 1.5 - W / 2; x < 0; x += 5) for (let z = 1.5 - H / 2; z < H / 2; z += 5) { const p = { x, z }; assert.equal(solid(p), solid(mirror(p)), `${x} ${z}`); assert.ok(Math.abs(bank(p) - bank(mirror(p))) < 0.01); }
+  for (const q of SHRINES) assert.ok(findPath(HOMES[0], { x: q.x, z: q.z + 6 }).length);
+});
+const deal = (levels: [Level, Level]) => new Sim(5, ['king'], levels);
+test('a handicap changes goods and blows, and nothing for an even match', () => {
+  const rate = (l: Level) => { const s = deal([l, 'even']), k = s.earned[0]; run(s, 60); return s.earned[0] - k; }; assert.ok(rate('light') > rate('even') * 1.1 && rate('heavy') < rate('even') * 0.95);
+  assert.ok(deal(['light', 'even']).stock[0].food > deal(['light', 'even']).stock[1].food);
+  const left = (levels: [Level, Level]) => { const s = deal(levels), k = s.add(0, 'knight', OPEN), t = s.add(1, 'knight', { x: 1.8, z: -44 }); run(s, 14); return [k.alive, t.alive]; };
+  assert.deepEqual(left(['light', 'even']), [true, false]); assert.deepEqual(left(['even', 'heavy']), [true, false]); assert.deepEqual(left(['even', 'even']), [false, false]); assert.deepEqual(left(['heavy', 'heavy']), [false, false]);
+});
+test('a handicap never changes how anybody walks', () => {
+  const at = (levels: [Level, Level]) => { const s = deal(levels), u = s.add(0, 'knight', HOMES[0]); s.order(0, { t: 'move', ids: [u.id], x: -46, z: -58 }); run(s, 5); return [u.x, u.z]; }; assert.deepEqual(at(['light', 'heavy']), at(['heavy', 'light']));
+});
+test('the room keeps levels with the player, asks for consent again, and lets only the host set both', () => {
+  const r = new Room('abcd'), log: ServerMsg[][] = [[], []], last = (i: number) => r.sim && log[i].findLast((m) => m.m === 'start') as Extract<ServerMsg, { m: 'start' }>;
+  r.join('A', (m) => log[0].push(m), 'a'); r.join('B', (m) => log[1].push(m), 'b');
+  r.handle(1, { m: 'level', seat: 0, level: 'heavy' }); assert.deepEqual(r.levels, ['even', 'even'], 'a guest cannot touch the host');
+  r.handle(1, { m: 'ready', on: true }); r.handle(0, { m: 'level', seat: 1, level: 'light' }); assert.deepEqual(r.levels, ['even', 'light']); assert.equal(r.seats[1]!.ready, false, 'a change needs a new yes');
+  for (const i of [0, 1]) r.handle(i, { m: 'ready', on: true }); assert.deepEqual(last(0)!.levels, ['even', 'light']); assert.deepEqual(r.sim!.levels, ['even', 'light']);
+  r.handle(0, { m: 'level', seat: 0, level: 'light' }); assert.deepEqual(r.levels, ['even', 'light'], 'not during a match');
+  r.handle(1, { m: 'surrender' }); for (const i of [0, 1]) r.handle(i, { m: 'ready', on: true }); assert.deepEqual(last(1)!.levels, ['light', 'even'], 'the level follows its player to the other side'); assert.deepEqual(r.sim!.levels, ['light', 'even']);
+  assert.equal(parse('{"m":"level","seat":2,"level":"light"}'), null); assert.equal(parse('{"m":"level","seat":0,"level":"god"}'), null); assert.deepEqual(parse('{"m":"level","seat":1,"level":"heavy"}'), { m: 'level', seat: 1, level: 'heavy' });
+});
+test('random orders never break the simulation', () => {
+  for (const seed of [11, 12]) {
+    let a = seed; const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; }, s = new Sim(seed), at = () => ({ x: (rnd() - 0.5) * W * 1.1, z: (rnd() - 0.5) * H * 1.1 });
+    for (let i = 0; i < 4200 && !s.over; i++) {
+      for (const side of [0, 1] as const) if (i % 4 === side) {
+        s.stock[side].food += 3; s.stock[side].wood += 3; const v = s.view(side), some = v.units.filter(() => rnd() < 0.25).map((u) => u.id), p = at(), q = at(), keys = [...v.foes.map((f) => f.id), ...v.towers.map((t) => t.key)], t = v.towers[Math.floor(rnd() * v.towers.length)]?.id ?? 1, near = v.units[Math.floor(rnd() * v.units.length)], n = { x: near.x + (rnd() - 0.5) * 20, z: near.z + (rnd() - 0.5) * 20 }, k = Math.floor(rnd() * 12);
+        s.order(side, ([{ t: 'move', ids: some, ...p }, { t: 'attack', ids: some, target: keys[Math.floor(rnd() * keys.length)] ?? 'x' }, { t: 'gather', ids: some, site: Math.floor(rnd() * SITES.length) }, { t: 'guard', ids: some }, { t: 'stop', ids: some }, { t: 'buy', role: (['peasant', 'knight', 'thief', 'witch'] as const)[Math.floor(rnd() * 4)] }, { t: 'build', what: rnd() < 0.5 ? 'tower' : 'trap', ids: some, ...n }, { t: 'wall', ids: some, ax: n.x, az: n.z, bx: q.x, bz: q.z }, { t: 'fort' }, { t: 'help', ids: some, id: t }, { t: 'upgrade', id: t }, { t: 'crown', id: some[0] ?? 1 }] as const)[k]);
+      }
+      s.step(); for (const u of s.units) assert.ok(Number.isFinite(u.x + u.z + u.hp) && Math.abs(u.x) <= W / 2 && Math.abs(u.z) <= H / 2, `${u.role} ${u.x} ${u.z} ${u.hp}`);
+    }
+  }
 });

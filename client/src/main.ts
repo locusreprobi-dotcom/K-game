@@ -41,7 +41,7 @@ const screens = new Screens(ui, prefs, {
 function paint(a: number, b: number, mine: 0 | 1 = 0) { stage.wear(a, b, mine); const st = document.documentElement.style; [a, b].forEach((n, i) => { const k = i ? 'red' : 'blue'; st.setProperty(`--${k}`, SKINS[n].ui); st.setProperty(`--${k}-bg`, `color-mix(in srgb, ${SKINS[n].cloak} 58%, #14102a)`); }); }
 let line: Figure[] = [];
 /** Shows the whole team in front of the castle. */
-function parade(on: boolean) { for (const f of line) f.hide(); line = []; if (on) { stage.orbit = null; stage.look(HOMES[0].x - 4.6, HOMES[0].z + 0.5, 25); dress(prefs.skin); } else { stage.orbit = 0; stage.look(0, 2, 190); } }
+function parade(on: boolean) { for (const f of line) f.hide(); line = []; if (on) { stage.orbit = null; stage.look(HOMES[0].x - 4.6, HOMES[0].z + 0.5, 25); dress(prefs.skin); } else { stage.orbit = 0; stage.look(0, 2, 215); } }
 function dress(n: number) {
   if (game) return; paint(n, (n + 1) % SKINS.length); if (screens.open !== 'skins' && !line.length && stage.orbit !== null) return; for (const f of line) f.hide();
   line = ([null, 'king', 'knight', 'witch', 'thief', 'peasant'] as const).map((role, i) => { const f = new Figure(0), x = HOMES[0].x - 1.9 + (i % 3) * 3.4 + Math.floor(i / 3) * 1.7, z = HOMES[0].z - 2.2 + Math.floor(i / 3) * 4; f.role = role; f.own = !!role; f.root.position.set(x, standY(x, z), z); f.heading = -0.15 + (1 - (i % 3)) * 0.16; f.root.rotation.y = f.heading; f.show(); return f; });
@@ -56,7 +56,7 @@ function connect(code: string | null) {
   });
 }
 function leave() { link?.close(); link = null; room = null; step = -1; veil.classList.remove('on'); game?.dispose(); game = null; hud.bind(null); hud.show(false); }
-function home(note = '') { leave(); setUrl(null); stage.orbit = 0; stage.look(0, 2, 190); stage.setTime(0.3); stage.setVision(null); play('menu'); screens.menu(null, note); }
+function home(note = '') { leave(); setUrl(null); stage.orbit = 0; stage.look(0, 2, 215); stage.setTime(0.3); stage.setVision(null); play('menu'); screens.menu(null, note); }
 function menu() { if (!game || !link) return; if (screens.open) { screens.close(); link.paused = false; } else { if (link.solo) link.paused = true; screens.pause(link.solo); } }
 
 function receive(m: ServerMsg) {
@@ -103,7 +103,7 @@ addEventListener('pointerdown', wake); addEventListener('keydown', wake); addEve
 addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !game) return; if (!screens.open && game.cancel()) return; if (['', 'pause', 'settings', 'rules'].includes(screens.open)) menu(); });
 ui.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.btn')) sfx.click(); });
 paint(prefs.skin, (prefs.skin + 1) % SKINS.length); apply(prefs); stage.setQuality(prefs.quality); quality = prefs.quality;
-stage.look(0, 2, 190, true); stage.setTime(0.3); stage.orbit = 0; stage.setVision(null); play('menu'); screens.menu(invite());
+stage.look(0, 2, 215, true); stage.setTime(0.3); stage.orbit = 0; stage.setVision(null); play('menu'); screens.menu(invite());
 // A refresh during a match goes straight back to the same seat.
 { const c = invite(); let seat: string | null = null; try { seat = c && sessionStorage.getItem(`seat:${c}`); } catch { /* private mode */ } if (c && seat) connect(c); }
 let last = performance.now(), heard = 0;

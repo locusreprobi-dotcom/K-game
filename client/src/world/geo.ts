@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { H, W } from '../../../shared/map.ts';
 import { SKINS, type Skin } from '../skins.ts';
 
 export const C = {
@@ -68,6 +69,21 @@ export class Geo {
     if (shade) for (let i = 0; i < p.count; i++) { const t = p.getY(i) / (r * squash) * 0.5 + 0.5, k = 0.6 + 0.55 * t, n = from + i * 3; this.col[n] *= k; this.col[n + 1] *= k; this.col[n + 2] *= k + (1 - t) * 0.12; }
     return this;
   }
+  /**
+   * A smooth limb: rings [x, y, z, half width, half height] joined along a path, closed at both ends.
+   * `belly` colours the side that faces down (or forward, on an upright limb).
+   */
+  loft(path: number[][], n: number, color: string, belly?: string, vary = 0.08) {
+    const rings = path.map(([x, y, z, a, b = a], i) => {
+      const p = path[Math.max(0, i - 1)], q = path[Math.min(path.length - 1, i + 1)], t = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize();
+      const s = new THREE.Vector3(1, 0, 0); if (Math.abs(t.x) > 0.8) s.set(0, 0, 1); s.addScaledVector(t, -s.dot(t)).normalize(); const u = new THREE.Vector3().crossVectors(t, s);
+      return Array.from({ length: n }, (_, k) => { const g = ((k + 0.5) / n) * Math.PI * 2, c = Math.cos(g) * a, d = Math.sin(g) * b; return [x + s.x * c + u.x * d, y + s.y * c + u.y * d, z + s.z * c + u.z * d]; });
+    });
+    const tone = () => 1 + (this.r() - 0.5) * 2 * vary, under = (k: number) => belly && Math.sin(((k + 1) / n) * Math.PI * 2) < -0.45 ? belly : color;
+    for (let i = 1; i < rings.length; i++) for (let k = 0; k < n; k++) { const j = (k + 1) % n; this.quad(rings[i - 1][k], rings[i - 1][j], rings[i][j], rings[i][k], under(k), tone()); }
+    for (const [i, flip] of [[0, true], [rings.length - 1, false]] as const) { const c = path[i].slice(0, 3); for (let k = 0; k < n; k++) { const j = (k + 1) % n, a = rings[i][k], b = rings[i][j]; if (flip) this.tri(c, b, a, under(k), tone()); else this.tri(c, a, b, under(k), tone()); } }
+    return this;
+  }
   tri(a: number[], b: number[], c: number[], color: string, k = 1) {
     const col = this.paint(color, 9), m = this.stack[this.stack.length - 1];
     for (const p of [a, b, c]) { v.set(p[0], p[1], p[2]).applyMatrix4(m); this.pos.push(v.x, v.y, v.z); this.col.push(col.r * k, col.g * k, col.b * k); }
@@ -86,18 +102,18 @@ export class Geo {
 }
 
 /** Area covered by the ground painting, metres from the centre. */
-export const GROUND = { x: 186, n: 160, s: 140 };
+export const GROUND = { x: 232, n: 194, s: 172 };
 /** Shared uniforms: fog of war, closing fog, time. */
 export const U = {
-  uVis: { value: null as THREE.Texture | null }, uZone: { value: 999 }, uTime: { value: 0 }, uFull: { value: 0 }, uDusk: { value: 0 }, uWet: { value: 0 }, uGloom: { value: 0 },
+  uVis: { value: null as THREE.Texture | null }, uZone: { value: 999 }, uTime: { value: 0 }, uFull: { value: 0 }, uDusk: { value: 0 }, uWet: { value: 0 }, uGloom: { value: 0 }, uPlain: { value: 0 },
 };
 export const VIS_GLSL = /* glsl */ `
-uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull; uniform float uDusk; uniform float uGloom;
+uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull; uniform float uDusk; uniform float uGloom; uniform float uPlain;
 vec3 dusk(vec3 c, vec3 w) {
   // Slow cloud shadows make some places brighter than others.
   float cl = sin(w.x * 0.031 + uTime * 0.035 + sin(w.z * 0.043) * 1.7) + sin(w.z * 0.037 - uTime * 0.022 + sin(w.x * 0.027 + 2.0) * 1.9) + 0.5 * sin((w.x + w.z) * 0.071 + uTime * 0.05);
   float sunny = smoothstep(-0.9, 0.7, cl) * (1.0 - uGloom * 0.8); c *= mix(vec3(0.78, 0.84, 0.95), vec3(1.07, 1.04, 0.98), sunny);
-  vec2 uv = (w.xz + vec2(144.0, 108.0)) / vec2(288.0, 216.0);
+  vec2 uv = (w.xz + vec2(${W / 2}.0, ${H / 2}.0)) / vec2(${W}.0, ${H}.0);
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
   float vis = max(uFull, mix(0.35, texture2D(uVis, clamp(uv, 0.0, 1.0)).r, inside));
   float l = dot(c, vec3(0.3, 0.55, 0.15));
@@ -107,7 +123,8 @@ vec3 dusk(vec3 c, vec3 w) {
   float z = smoothstep(uZone - 0.5, uZone + 7.0, d);
   float edge = smoothstep(uZone - 3.0, uZone, d) * (1.0 - smoothstep(uZone, uZone + 3.0, d));
   c = mix(c, vec3(0.20, 0.07, 0.34) * (0.45 + l * 1.4), z * 0.88) + vec3(0.42, 0.16, 0.7) * edge * 0.5;
-  return c;
+  // Without the final colour pass, colours are toned down here.
+  return mix(c, mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.76) * 0.92, uPlain);
 }`;
 
 /** Adds dusk fog of war (and optional sway or rim light) to a built-in material. */

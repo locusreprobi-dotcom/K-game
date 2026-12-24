@@ -6,45 +6,92 @@ import { paintGround } from './ground.ts';
 import { GROVE, LAND } from './theme.ts';
 import { height } from './terrain.ts';
 
+/**
+ * A crown of overlapping lumps [radius, x, y, z]. Faces buried inside a neighbour are left out, the light falls off towards
+ * the bottom of the whole crown, and loose leaves break the outline.
+ */
+export function crown(g: Geo, r: () => number, balls: number[][], tone: string, o: { squash?: number; rough?: number; leaves?: number; low?: number } = {}) {
+  const sq = o.squash ?? 0.88, y0 = Math.min(...balls.map((b) => b[2] - b[0] * sq)), y1 = Math.max(...balls.map((b) => b[2] + b[0] * sq)), light = (y: number, k = 1) => { const t = (y - y0) / (y1 - y0); return ((o.low ?? 0.56) + 0.56 * t) * k; };
+  balls.forEach(([R, x, y, z], n) => {
+    const t = new Geo(Math.floor(r() * 1e6)); t.lump(R, '#ffffff', x, y, z, o.rough ?? 0.1, R > 0.95 ? 2 : 1, sq, 0); const p = t.pos;
+    for (let i = 0; i < p.length; i += 9) {
+      const c = [0, 1, 2].map((k) => (p[i + k] + p[i + 3 + k] + p[i + 6 + k]) / 3); if (balls.some((b, m) => m !== n && Math.hypot(c[0] - b[1], (c[1] - b[2]) / sq, c[2] - b[3]) < b[0] * 0.86)) continue;
+      const v = [p.slice(i, i + 3), p.slice(i + 3, i + 6), p.slice(i + 6, i + 9)], k = light(c[1], 0.92 + r() * 0.16); g.tri(v[0], v[1], v[2], tone, k);
+      if (R > 0.6 && r() < (o.leaves ?? 0.16)) { const d = [c[0] - x, (c[1] - y) * 0.6, c[2] - z], L = Math.hypot(d[0], d[1], d[2]) || 1, e = 0.26 + r() * 0.2; g.tri(v[0].map((q, a) => c[a] + (q - c[a]) * 0.62), v[1].map((q, a) => c[a] + (q - c[a]) * 0.62), c.map((q, a) => q + (d[a] / L) * e), tone, k * 1.1); }
+    }
+  });
+}
+/** Trunk with spreading roots. */
+function trunk(g: Geo, r: () => number, path: number[][], bark: string, roots = 5) { g.loft(path, 7, bark, undefined, 0.1); const w = path[0][3]; for (let i = 0; i < roots; i++) { const a = (i / roots) * 6.283 + r() * 0.6, c = Math.cos(a), s = Math.sin(a); g.loft([[c * w * 0.4, 0.55, s * w * 0.4, w * 0.4], [c * w * 1.15, 0.16, s * w * 1.15, w * 0.3], [c * w * 1.9, -0.06, s * w * 1.9, w * 0.12]], 5, bark, undefined, 0.1); } }
+
 function pine(seed: number, tall: number) {
-  const g = new Geo(seed), r = rng(seed), tiers = 5, n = 9;
-  g.cyl(0.22, 0.36, 1.7, 6, C.timberDark, 0, 0.7, 0);
+  const g = new Geo(seed), r = rng(seed), tiers = 6, n = 8; trunk(g, r, [[0, -0.1, 0, 0.36], [0.03, 0.8, 0, 0.27], [0, 1.9, 0.02, 0.22]], C.timberDark, 4);
   for (let t = 0; t < tiers; t++) {
-    const f = t / (tiers - 1), y = 1.15 + f * tall * 0.66, h = tall * (0.36 - f * 0.03), R = 2.15 * (1 - f * 0.72), tip = [0, y + h, 0], off = r() * 6, col = ['#2d554f', '#335e55', '#3a695b', '#427462', '#4d806a'][t];
-    const p = Array.from({ length: 2 * n }, (_, k) => { const a = off + (k / (2 * n)) * Math.PI * 2, q = k % 2 ? 0.8 : 1 + r() * 0.12; return [Math.cos(a) * R * q, y + (k % 2 ? 0.16 : -0.16 - r() * 0.12), Math.sin(a) * R * q]; });
-    for (let i = 0; i < 2 * n; i++) { const a = p[i], b = p[(i + 1) % (2 * n)], m = [tip, a, b].map(([x, , z]) => [x * 0.55, 0, z * 0.55]), k = 0.86 + r() * 0.24, ya = y + h * 0.42; const ua = [m[1][0], ya, m[1][2]], ub = [m[2][0], ya, m[2][2]]; g.tri(tip, ub, ua, col, k * 1.16); g.quad(ua, ub, b, a, col, k * 0.94); g.tri(a, b, [0, y + 0.45, 0], '#1d3a3c'); }
+    // Every tier is a skirt of branches that droop at the tips.
+    const f = t / (tiers - 1), y = 1.15 + f * tall * 0.68, h = tall * (0.33 - f * 0.05), R = 2.2 * (1 - f * 0.74), tip = [(r() - 0.5) * 0.1, y + h, (r() - 0.5) * 0.1], off = r() * 6, col = ['#294d47', '#2f574f', '#366257', '#3e6d5f', '#477867', '#518570'][t];
+    const p = Array.from({ length: 2 * n }, (_, k) => { const a = off + (k / (2 * n)) * Math.PI * 2, q = k % 2 ? 0.7 : 0.94 + r() * 0.2; return [Math.cos(a) * R * q, y + (k % 2 ? 0.2 : -0.24 - r() * 0.2), Math.sin(a) * R * q]; });
+    for (let i = 0; i < 2 * n; i++) { const a = p[i], b = p[(i + 1) % (2 * n)], m = [a, b].map(([x, , z]) => [x * 0.5, 0, z * 0.5]), k = 0.86 + r() * 0.24, ya = y + h * 0.44, ua = [m[0][0], ya + (i % 2 ? -0.05 : 0.07), m[0][2]], ub = [m[1][0], ya + (i % 2 ? 0.07 : -0.05), m[1][2]]; g.tri(tip, ub, ua, col, k * 1.18); g.quad(ua, ub, b, a, col, k * (i % 2 ? 0.9 : 1)); g.tri(a, b, [0, y + 0.5, 0], '#1b3436'); }
   }
+  g.cone(0.1, 0.5, 4, '#5f9478', 0, 1.15 + tall * 0.68 + tall * 0.28 + 0.12, 0); for (let i = 0; i < 5; i++) { const a = r() * 6.28; g.cone(0.09, 0.3, 5, '#7a5a40', Math.cos(a) * 0.95, 2 + r() * tall * 0.3, Math.sin(a) * 0.95, [Math.PI, 0, 0]); }
   return g.build();
 }
 function oak(seed: number, tone: string, bark = C.timber) {
-  const g = new Geo(seed), r = rng(seed), L = (s: number, x: number, y: number, z: number) => g.lump(s, tone, x, y, z, 0.07, 2, 0.88, 0.09, true);
-  g.cyl(0.26, 0.46, 2.7, 7, bark, 0, 1.2, 0); g.cyl(0.13, 0.2, 1.7, 5, bark, 0.5, 2.6, 0.1, [0, 0, -0.7]); g.cyl(0.12, 0.18, 1.5, 5, bark, -0.45, 2.6, 0, [0, 0, 0.7]);
-  L(1.75, 0, 4.25, 0); L(1.25, 1.35, 3.6, 0.5 + r() * 0.3); L(1.2, -1.3, 3.65, 0.35); L(1.1, 0.2, 3.5, 1.15); L(1.15, 0.5, 5.1, -0.3); L(1.05, -0.65, 5, 0.1); L(1.1, 0.1, 3.7, -1.15);
+  const g = new Geo(seed), r = rng(seed), j = () => (r() - 0.5) * 0.5; trunk(g, r, [[0, -0.1, 0, 0.44], [0.04, 0.7, 0, 0.33], [-0.03, 1.7, 0.03, 0.28], [0.05, 3, 0, 0.24], [0, 3.9, 0, 0.12]], bark);
+  for (const [x, z] of [[1.05, 0.25], [-1.05, 0.15], [0.1, -0.95], [-0.05, 0.95]]) g.loft([[0, 1.95 + r() * 0.3, 0, 0.17], [x * 0.55, 2.65, z * 0.55, 0.13], [x * 1.1, 3.4, z * 1.1, 0.08]], 5, bark, undefined, 0.1);
+  crown(g, r, [[1.75, 0, 4.4, 0], [1.25, 1.4 + j() * 0.4, 3.65, 0.4 + j()], [1.2, -1.35, 3.7 + j() * 0.5, 0.3 + j()], [1.1, 0.15, 3.5, 1.25], [1.1, 0.75, 5.3 + j(), -0.35], [1.0, -0.75, 5.15 + j(), 0.2], [1.12, 0, 3.75, -1.3], [0.8, 1.35, 4.75, -0.55], [0.7, -1.5, 4.65, -0.6], [0.62, 0.05, 6.05 + j() * 0.4, 0.1]], tone);
   return g.build();
 }
-
 /** Slim, light and golden. */
 function birch(seed: number, tone: string) {
-  const g = new Geo(seed), r = rng(seed); g.cyl(0.13, 0.24, 5, 6, '#efe9df', 0, 2.4, 0); for (let i = 0; i < 6; i++) g.box(0.2, 0.09, 0.42, '#3a3436', 0.05, 0.7 + i * 0.62, (r() - 0.5) * 0.2, [0, r() * 6, 0]);
-  for (const [s, x, y, z] of [[1.15, 0, 4.1, 0], [1.05, 0.55, 5.1, 0.2], [0.95, -0.5, 5.4, -0.1], [0.85, 0.1, 6.3, 0], [0.7, -0.6, 4.2, 0.6]]) g.lump(s, tone, x, y, z, 0.08, 2, 1.12, 0.1, true);
+  const g = new Geo(seed), r = rng(seed); g.loft([[0, -0.1, 0, 0.27], [0.03, 0.5, 0, 0.2], [-0.04, 2.2, 0.03, 0.16], [0.05, 4.2, 0, 0.12], [0.08, 6, 0, 0.05]], 7, '#ece6dc', undefined, 0.05); g.cyl(0.24, 0.31, 0.3, 7, '#4a4244', 0, 0.05, 0);
+  for (let i = 0; i < 13; i++) { const a = r() * 6.283, y = 0.45 + i * 0.29; g.at(0, y, 0, a, () => g.box(0.16 + r() * 0.14, 0.06 + r() * 0.05, 0.05, '#38323a', 0, 0, 0.175 - y * 0.012)); } for (const [x, z, y] of [[0.75, 0.2, 2.9], [-0.7, 0.1, 3.3], [0.1, -0.7, 3.6]]) g.loft([[0, y, 0, 0.08], [x, y + 0.85, z, 0.04]], 5, '#d9d2c6');
+  crown(g, r, [[1.12, 0, 4.2, 0], [1.0, 0.6, 5.1, 0.25], [0.92, -0.5, 5.4, -0.1], [0.8, 0.1, 6.35, 0], [0.7, -0.75, 4.25, 0.5], [0.62, 0.75, 4, -0.45], [0.5, 0.05, 7.05, 0], [0.55, -0.1, 3.5, -0.6]], tone, { squash: 1.1, leaves: 0.3, low: 0.66 });
   return g.build();
 }
-
 /** Fir under heavy snow. */
 function firn(seed: number, tall: number) {
-  const g = new Geo(seed), r = rng(seed); g.cyl(0.24, 0.38, 1.6, 6, C.timberDark, 0, 0.7, 0);
-  for (let t = 0; t < 4; t++) { const y = 1.5 + t * tall * 0.2, R = 2.1 * (1 - t * 0.21); g.cone(R, tall * 0.32, 8, ['#3d6a66', '#47766f', '#528279', '#5d8e84'][t], 0, y, 0, [0, r() * 3, 0], 0.08); g.cone(R * 0.8, tall * 0.23, 8, t % 2 ? '#f4f8fd' : '#e4edf7', (r() - 0.5) * 0.12, y + tall * 0.075, (r() - 0.5) * 0.12, [0, r() * 3, 0], 0.03); } return g.build();
+  const g = new Geo(seed), r = rng(seed), n = 7; trunk(g, r, [[0, -0.1, 0, 0.36], [0, 0.8, 0, 0.27], [0, 1.8, 0, 0.2]], C.timberDark, 4); g.lump(0.95, '#e8eff7', 0.15, -0.12, 0.1, 0.12, 1, 0.3, 0.03);
+  for (let t = 0; t < 5; t++) {
+    const f = t / 4, y = 1.2 + f * tall * 0.62, h = tall * (0.34 - f * 0.04), R = 2.15 * (1 - f * 0.7), off = r() * 6, tip = [0, y + h, 0], col = ['#33605c', '#3b6b65', '#44766e', '#4d8177', '#578c80'][t], a = (k: number) => off + (k / (2 * n)) * Math.PI * 2;
+    const p = Array.from({ length: 2 * n }, (_, k) => { const q = k % 2 ? 0.74 : 0.96 + r() * 0.14; return [Math.cos(a(k)) * R * q, y + (k % 2 ? 0.14 : -0.26 - r() * 0.14), Math.sin(a(k)) * R * q]; }), s = p.map(([x, yy, z], k) => { const q = (k % 2 ? 0.6 : 0.86) + r() * 0.05; return [x * q, yy + (y + h - yy) * (1 - q) * 0.72 + 0.17, z * q]; });
+    for (let i = 0; i < 2 * n; i++) { const j = (i + 1) % (2 * n), k = 0.88 + r() * 0.2, w = (i % 2 ? '#e2ebf5' : '#f6f9fd'); g.quad([p[i][0] * 0.55, y + h * 0.42, p[i][2] * 0.55], [p[j][0] * 0.55, y + h * 0.42, p[j][2] * 0.55], p[j], p[i], col, k); g.tri(p[i], p[j], [0, y + 0.45, 0], '#1f3b40'); g.tri([tip[0], tip[1] + 0.12, tip[2]], s[j], s[i], w, 0.96 + r() * 0.06); g.quad(s[i], s[j], [s[j][0] * 0.96, s[j][1] - 0.16, s[j][2] * 0.96], [s[i][0] * 0.96, s[i][1] - 0.16, s[i][2] * 0.96], '#c3d3e6'); }
+  }
+  return g.build();
 }
 function palm(seed: number) {
-  const g = new Geo(seed), r = rng(seed); let x = 0, y = 0; for (let i = 0; i < 6; i++) { g.cyl(0.24 - i * 0.015, 0.3 - i * 0.015, 1, 6, i % 2 ? '#a07a50' : '#8d6a45', x, y + 0.45, 0, [0, 0, -0.09 * i * 0.5]); x += 0.05 * i; y += 0.88; }
-  for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283 + r() * 0.3, c = Math.cos(a), s = Math.sin(a), n = [-s, 0, c]; let p = [x, y, 0], w = 0.12; for (let k = 1; k < 5; k++) { const d = k * 0.72, q = [x + c * d, y + 0.55 * Math.sin(k * 0.95) - k * k * 0.075, s * d], v = [0.42, 0.46, 0.32, 0.02][k - 1], col = ['#7fa04a', '#6f9444', '#86a94e'][i % 3]; g.quad([p[0] + n[0] * w, p[1], p[2] + n[2] * w], [p[0] - n[0] * w, p[1], p[2] - n[2] * w], [q[0] - n[0] * v, q[1], q[2] - n[2] * v], [q[0] + n[0] * v, q[1], q[2] + n[2] * v], col, 1 - k * 0.05); p = q; w = v; } }
-  for (let i = 0; i < 3; i++) g.ball(0.2, '#8a5a34', x + Math.cos(i * 2.1) * 0.3, y - 0.2, Math.sin(i * 2.1) * 0.3); return g.build();
+  const g = new Geo(seed), r = rng(seed), P = [[0, -0.1], [0.08, 0.9], [0.24, 1.9], [0.48, 2.9], [0.8, 3.9], [1.18, 4.8], [1.45, 5.4]]; g.loft(P.map(([x, y], i) => [x, y, 0, 0.36 - i * 0.028]), 7, '#96714a', undefined, 0.12); for (let i = 0; i < 11; i++) { const t = (i + 0.5) / 11 * 5.4, k = P.findIndex((q) => q[1] > t), a = P[k - 1], b = P[k], u = (t - a[1]) / (b[1] - a[1]); g.cyl(0.33 - i * 0.012, 0.27 - i * 0.012, 0.13, 7, i % 2 ? '#7d5c3c' : '#ab8559', a[0] + (b[0] - a[0]) * u, t, 0, [0, i, -0.05 * i * 0.6]); }
+  const x = 1.45, y = 5.4; for (let i = 0; i < 11; i++) {
+    // Fronds are folded along the rib and cut into leaflets.
+    const a = (i / 11) * 6.283 + r() * 0.35, up = i % 3 ? 0.55 : 1.05, c = Math.cos(a), s = Math.sin(a), col = ['#7a9b48', '#6a8e42', '#87a850'][i % 3], len = 2.6 + r() * 0.6, at = (t: number) => [x + c * t * len, y + 0.12 + up * Math.sin(t * 2.2) - t * t * (1.7 - up * 0.4), s * t * len], m = 6;
+    for (let k = 0; k < m; k++) { const p = at(k / m), q = at((k + 1) / m), w = 0.5 * Math.sin(((k + 0.9) / (m + 0.6)) * Math.PI) + 0.06; for (const e of [-1, 1]) { const o = [p[0] + (q[0] - p[0]) * 1.15 - s * e * w, (p[1] + q[1]) / 2 - 0.24 * w - 0.05, p[2] + (q[2] - p[2]) * 1.15 + c * e * w]; if (e > 0) g.tri(p, o, q, col, 1.05 - k * 0.05); else g.tri(p, q, o, col, 0.86 - k * 0.04); } }
+  }
+  for (let i = 0; i < 4; i++) g.ball(0.2, i % 2 ? '#8a5a34' : '#a36c3e', x + Math.cos(i * 1.7) * 0.32, y - 0.18, Math.sin(i * 1.7) * 0.32, 1); return g.build();
 }
-function cactus(seed: number) { const g = new Geo(seed), c = '#6f9a55'; g.cyl(0.36, 0.42, 3, 8, c, 0, 1.5, 0); g.ball(0.36, '#7dab60', 0, 3, 0, 1); for (const [s, y, h] of [[1, 1.4, 1.1], [-1, 1.9, 0.8]]) { g.cyl(0.22, 0.22, 0.8, 7, c, s * 0.6, y, 0, [0, 0, 1.57]); g.cyl(0.23, 0.23, h, 7, c, s * 0.95, y + h / 2, 0); g.ball(0.23, '#7dab60', s * 0.95, y + h, 0, 1); } g.cone(0.16, 0.2, 5, '#f07aa8', 0, 3.42, 0); return g.build(); }
-function deadTree(seed: number) { const g = new Geo(seed), r = rng(seed), b = '#5c5148'; g.cyl(0.22, 0.5, 3.4, 6, b, 0, 1.6, 0, [0.05, 0, 0.06]); for (let i = 0; i < 7; i++) { const a = r() * 6.28, y = 2.1 + r() * 1.5, l = 1.1 + r() * 1.2; g.at(0, y, 0, a, () => g.cyl(0.04, 0.13, l, 5, b, 0, l * 0.36, l * 0.36, [0.8, 0, 0])); } for (let i = 0; i < 3; i++) g.lump(0.3, '#7d9a58', (r() - 0.5) * 1.4, 2.6 + r(), (r() - 0.5) * 1.4, 0.2, 1, 0.5); return g.build(); }
-function willow(seed: number) { const g = new Geo(seed), r = rng(seed); g.cyl(0.3, 0.6, 2.8, 7, '#5d4e42', 0, 1.3, 0); g.lump(1.7, '#6b8a52', 0, 3.9, 0, 0.1, 2, 0.75, 0.1, true); for (let i = 0; i < 15; i++) { const a = (i / 15) * 6.283, d = 1.35 + r() * 0.5, h = 1.6 + r() * 1.3; g.box(0.5, h, 0.12, i % 2 ? '#5f8049' : '#769658', Math.cos(a) * d, 3.7 - h / 2, Math.sin(a) * d, [0, Math.PI / 2 - a, 0], 0.12); } return g.build(); }
+function cactus(seed: number) {
+  const g = new Geo(seed), r = rng(seed), stem = (path: number[][], c: string) => { g.loft(path, 9, c, undefined, 0.09); }; stem([[0, -0.1, 0, 0.36], [0, 0.6, 0, 0.43], [0, 2.2, 0, 0.42], [0, 2.95, 0, 0.36], [0, 3.25, 0, 0.18]], '#6c9654'); stem([[0.3, 1.35, 0, 0.17], [0.78, 1.4, 0, 0.21], [0.98, 1.72, 0, 0.22], [0.99, 2.4, 0, 0.22], [0.99, 2.62, 0, 0.1]], '#74a05a'); stem([[-0.3, 1.8, 0.05, 0.16], [-0.74, 1.86, 0.05, 0.19], [-0.92, 2.14, 0.05, 0.2], [-0.92, 2.7, 0.05, 0.19], [-0.92, 2.9, 0.05, 0.09]], '#6c9654');
+  for (let i = 0; i < 34; i++) { const a = Math.floor(r() * 9) * 0.698, y = 0.4 + r() * 2.5; g.at(0, y, 0, a, () => g.cone(0.028, 0.16, 3, '#f0e6c8', 0, 0, 0.45, [1.4, 0, 0])); } for (const [x, y] of [[0, 3.32], [0.99, 2.7], [0.16, 3.22]]) { for (let k = 0; k < 5; k++) g.at(x, y, 0, k * 1.257, () => g.cone(0.07, 0.2, 4, '#e77fa8', 0, 0.05, 0.08, [0.7, 0, 0])); g.ball(0.055, '#ffe08a', x, y + 0.07, 0); } g.lump(0.42, '#d2a878', 0.6, 0.05, 0.42, 0.2, 1, 0.6); return g.build();
+}
+function deadTree(seed: number) {
+  const g = new Geo(seed), r = rng(seed), b = '#5a4f48'; trunk(g, r, [[0, -0.1, 0, 0.48], [0.08, 0.8, 0.02, 0.35], [-0.06, 1.9, 0.05, 0.27], [0.14, 3, -0.04, 0.17], [0.05, 4, 0.05, 0.04]], b, 6);
+  for (let i = 0; i < 7; i++) { const a = i * 0.95 + r() * 0.5, y = 1.6 + i * 0.27, l = 1.5 - i * 0.12 + r() * 0.4, c = Math.cos(a), s = Math.sin(a), w = 0.13 - i * 0.009, e = [c * l, y + l * 0.62, s * l]; g.loft([[0, y, 0, w], [c * l * 0.55, y + l * 0.2, s * l * 0.55, w * 0.7], [...e, 0.02]], 5, b, undefined, 0.12); g.loft([[c * l * 0.5, y + l * 0.2, s * l * 0.5, w * 0.5], [c * l * 0.75 - s * 0.35, y + l * 0.72, s * l * 0.75 + c * 0.35, 0.015]], 4, b); if (i % 2) for (let k = 0; k < 3; k++) { const t = 0.35 + k * 0.22, h = 0.45 + r() * 0.6; g.tri([c * l * t - 0.09, y + l * t * 0.45, s * l * t], [c * l * t, y + l * t * 0.45 - h, s * l * t], [c * l * t + 0.09, y + l * t * 0.45, s * l * t], '#8a9c66', 0.85 + r() * 0.3); } }
+  g.lump(0.42, '#74905a', 0.3, 0.3, 0.25, 0.2, 1, 0.5); for (let i = 0; i < 3; i++) g.cyl(0.17, 0.1, 0.07, 6, '#c98a5a', 0.33, 0.9 + i * 0.24, 0.08 - i * 0.05); g.ball(0.12, '#1b171a', 0.02, 1.75, 0.27, 1, 1.4); return g.build();
+}
+function willow(seed: number) {
+  const g = new Geo(seed), r = rng(seed); trunk(g, r, [[0, -0.1, 0, 0.58], [0.1, 0.8, 0, 0.42], [-0.05, 1.8, 0.04, 0.36], [0.05, 3, 0, 0.26], [0, 4, 0, 0.1]], '#5d4e42', 6); crown(g, r, [[1.55, 0, 4.1, 0], [1.05, 1.15, 3.85, 0.25], [1.05, -1.1, 3.9, -0.2], [0.95, 0.1, 3.8, 1.15], [0.95, -0.1, 3.85, -1.15]], '#718f56', { squash: 0.78 });
+  // Curtains of thin hanging boughs.
+  for (let i = 0; i < 38; i++) { const a = i * 0.62 + r() * 0.3, d = 1.35 + r() * 0.75, c = Math.cos(a), s = Math.sin(a), y = 3.95 - (d - 1.35) * 0.7, h = 1.7 + r() * 1.5, w = 0.13 + r() * 0.08, o = 0.1 + r() * 0.12, tone = ['#5f8049', '#6b8d50', '#7b9b5b'][i % 3], p = (t: number, k: number) => [c * (d + Math.sin(t * 2.4) * o * 2) - s * w * k, y - h * t, s * (d + Math.sin(t * 2.4) * o * 2) + c * w * k]; g.quad(p(0, -1), p(0, 1), p(0.5, 1.15), p(0.5, -1.15), tone, 1.06); g.tri(p(0.5, -1.15), p(0.5, 1.15), p(1, 0), tone, 0.8); }
+  return g.build();
+}
+/** Scots pine of the heath: a tall red trunk with flat cushions of needles. */
+function scots(seed: number) {
+  const g = new Geo(seed), r = rng(seed); trunk(g, r, [[0, -0.1, 0, 0.4], [0.08, 1, 0, 0.29], [-0.08, 2.6, 0.04, 0.23], [0.12, 4.4, 0, 0.17], [0.02, 6, 0, 0.07]], '#8a5f48', 5); for (let i = 0; i < 4; i++) g.loft([[0, 1.3 + i * 0.5, 0, 0.07], [Math.cos(i * 2) * 0.5, 1.4 + i * 0.5, Math.sin(i * 2) * 0.5, 0.02]], 4, '#6d5148');
+  const pads: number[][] = [[1.15, 1.1, 4.2, 0.3], [1.05, -1.15, 4.7, -0.1], [0.95, 0.2, 5, -1.05], [0.9, -0.2, 4.35, 1.1], [1.2, 0.1, 6, 0.05], [0.75, 0.8, 5.5, 0.4]]; for (const [, x, y, z] of pads) g.loft([[0, y - 0.75, 0, 0.1], [x * 0.6, y - 0.3, z * 0.6, 0.07], [x, y, z, 0.04]], 5, '#9a6a4e'); crown(g, r, pads, '#4f7a62', { squash: 0.46, leaves: 0.45, rough: 0.13 }); return g.build();
+}
 
-/** Trees of the ten forests. They fall one by one and slowly grow back. */
+/** Every kind of tree, by the number used in `theme.ts`. */
+export const TREES = [pine(1, 6.4), pine(2, 7.4), pine(3, 5.6), oak(4, '#66894c'), oak(5, '#547f4c'), oak(6, '#7b9250'), oak(12, '#bd8446'), oak(13, '#a9643e'), birch(14, '#cfae4c'), birch(15, '#c8c455'), oak(16, '#d498b0', '#6b4a46'), oak(17, '#dcb9c6', '#6b4a46'), firn(18, 6.6), firn(19, 5.2), palm(20), cactus(21), deadTree(22), willow(23), scots(24)];
+
+/** Trees of the forests. They fall one by one and slowly grow back. */
 export class Woods {
   private trees: { x: number; z: number; forest: number; m: THREE.InstancedMesh; i: number; full: THREE.Matrix4; down: boolean; t: number; dir: number }[] = [];
   private known: number[] = FORESTS.map(() => 0); private moving = new Set<number>();
@@ -65,9 +112,9 @@ export class Woods {
   }
 }
 
-export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods } {
+export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods; lush: THREE.Group } {
   const woods = new Woods(), stumps: { x: number; z: number; s: number }[] = [];
-  const group = new THREE.Group(), r = rng(77), dummy = new THREE.Object3D();
+  const group = new THREE.Group(), lush = new THREE.Group(), r = rng(77), dummy = new THREE.Object3D();
   const free = (x: number, z: number, pad = 0) => {
     const p = { x, z };
     return bank(p) > 1.4 + pad && roadDist(p) > 3.4 + pad && !onBridge(p, 2) && CASTLES.every((c) => dist(c, p) > 19 + pad) && HOMES.every((h) => dist(h, p) > 16 + pad) && HOUSES.every((h) => dist(h, p) > 7 + pad) && HAMLETS.every((h, i) => dist(h, p) > VILLAGE_R[i] + 2.5 + pad) && LAMPS.every((l) => dist(l, p) > 1.8) && FIELDS.every((q) => !inSite(q, p, 4 + pad)) && RUINS.every((q) => dist(q, p) > 10 + pad) && WONDERS.every((q) => dist(q, p) > 10 + pad) && DENS.every((q) => dist(q, p) > 8 + pad) && PACKS.every((q) => dist(q, p) > 6.5 + pad);
@@ -76,25 +123,25 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods }
   const far = (x: number, z: number, d: number) => spots.every((s) => (s.x - x) ** 2 + (s.z - z) ** 2 > d * d);
   for (const f of FORESTS) for (let i = 0; i < f.r * f.r * 0.8; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * f.r, x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (Math.abs(x) < W / 2 - 2 && Math.abs(z) < H / 2 - 2 && free(x, z) && far(x, z, 3.3)) spots.push({ x, z, kind: any(GROVE[f.grove].trees) }); }
   // Elsewhere: small clumps with open grass between them.
-  for (let i = 0; i < 230; i++) {
+  for (let i = 0; i < 380; i++) {
     const cx = (r() - 0.5) * (W - 10), cz = (r() - 0.5) * (H - 10), l = LAND[biomeAt({ x: cx, z: cz })]; if (r() > l.clumps || !free(cx, cz, 2) || !far(cx, cz, 11)) continue;
     for (let k = 0; k < 1 + Math.floor(r() * 4); k++) { const x = cx + (r() - 0.5) * 8, z = cz + (r() - 0.5) * 8; if (free(x, z, 1) && far(x, z, 3.2)) spots.push({ x, z, kind: any(l.trees) }); }
   }
-  for (let i = 0; i < 900; i++) { const x = (r() - 0.5) * (W + 80), z = -H / 2 - 40 + r() * (H + 66); if ((Math.abs(x) > W / 2 - 2 || Math.abs(z) > H / 2 - 2) && bank({ x, z }) > 2 && far(x, z, 5) && Math.sin(x * 0.12) + Math.cos(z * 0.15 + x * 0.05) > -0.4) spots.push({ x, z, kind: any(LAND[biomeAt({ x, z })].trees) }); }
+  for (let i = 0; i < 1150; i++) { const x = (r() - 0.5) * (W + 80), z = -H / 2 - 40 + r() * (H + 66); if ((Math.abs(x) > W / 2 - 2 || Math.abs(z) > H / 2 - 2) && bank({ x, z }) > 2 && far(x, z, 5) && Math.sin(x * 0.12) + Math.cos(z * 0.15 + x * 0.05) > -0.4) spots.push({ x, z, kind: any(LAND[biomeAt({ x, z })].trees) }); }
 
   paintGround(spots.map((p) => ({ x: p.x, z: p.z, s: 1 })));
   const leafMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.014 });
-  const place = (geo: THREE.BufferGeometry, mat: THREE.Material, list: { x: number; z: number; s: number; y?: number; c?: string; rot?: number }[], shadow = true, trees = false) => {
+  const place = (geo: THREE.BufferGeometry, mat: THREE.Material, list: { x: number; z: number; s: number; y?: number; c?: string; rot?: number }[], shadow = true, trees = false, to = group) => {
     // Split by area for culling.
     const cells = new Map<string, typeof list>();
-    for (const p of list) { const k = `${Math.floor((p.x + 200) / 70)},${Math.floor((p.z + 200) / 70)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k)!.push(p); }
+    for (const p of list) { const k = `${Math.floor((p.x + 280) / 70)},${Math.floor((p.z + 280) / 70)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k)!.push(p); }
     for (const c of cells.values()) {
       const m = new THREE.InstancedMesh(geo, mat, c.length), tint = new THREE.Color();
       c.forEach((p, i) => { dummy.position.set(p.x, (p.y ?? height(p.x, p.z)) - 0.12, p.z); dummy.rotation.set(0, p.rot ?? r() * 6.283, 0); dummy.scale.set(p.s, p.s * (0.92 + r() * 0.2), p.s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, tint.set(p.c ?? '#ffffff').multiplyScalar(0.86 + r() * 0.28)); });
-      m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); if (trees) c.forEach((p, i) => woods.add(p.x, p.z, m, i));
+      m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); to.add(m); if (trees) c.forEach((p, i) => woods.add(p.x, p.z, m, i));
     }
   };
-  const kinds = [pine(1, 6.4), pine(2, 7.4), pine(3, 5.6), oak(4, '#75994f'), oak(5, '#5f9152'), oak(6, '#8da557'), oak(12, '#cf9048'), oak(13, '#bd6f42'), birch(14, '#e0bf4a'), birch(15, '#c8c455'), oak(16, '#eaa3c0', '#6b4a46'), oak(17, '#f3c3d4', '#6b4a46'), firn(18, 6.6), firn(19, 5.2), palm(20), cactus(21), deadTree(22), willow(23)], lists: { x: number; z: number; s: number }[][] = kinds.map(() => []);
+  const kinds = TREES, lists: { x: number; z: number; s: number }[][] = kinds.map(() => []);
   for (const p of spots) lists[p.kind].push({ x: p.x, z: p.z, s: 0.95 + r() * 0.42 });
   kinds.forEach((g, i) => { if (lists[i].length) place(g, leafMat, lists[i], true, true); });
   for (const p of spots) if (FORESTS.some((f) => dist(f, p) < f.r)) stumps.push({ x: p.x, z: p.z, s: 1 });
@@ -102,26 +149,34 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods }
   const scatter = (n: number, ok: (x: number, z: number) => boolean, s: () => number, c?: (x: number, z: number) => string) => { const o: { x: number; z: number; s: number; c?: string }[] = []; for (let i = 0; i < n * 6 && o.length < n; i++) { const x = (r() - 0.5) * (W + 8), z = (r() - 0.5) * (H + 6); if (ok(x, z)) o.push({ x, z, s: s(), ...(c ? { c: c(x, z) } : {}) }); } return o; };
   const mat = solidMat();
   place(new Geo(81).cyl(0.4, 0.52, 0.55, 7, C.timberDark, 0, 0.25, 0).cyl(0.36, 0.36, 0.05, 7, '#d8b283', 0, 0.54, 0).build(), mat, stumps, false);
-  for (let k = 0; k < 4; k++) { const g = new Geo(30 + k); g.lump(0.85, k % 2 ? '#c2b8ae' : '#cfc7bb', 0, 0.25, 0, 0.2, 1, 0.72, 0.08, true); if (k > 1) g.lump(0.45, '#b4b0b4', 0.9, 0.1, 0.3, 0.25, 0, 0.8); place(g.build(), mat, scatter(62, (x, z) => bank({ x, z }) > -0.4 && roadDist({ x, z }) > 2 && free(x, z, -1.2), () => 0.5 + r() * r() * 1.8, (x, z) => LAND[biomeAt({ x, z })].rock)); }
-  const bush = new Geo(50).lump(0.85, '#e4e8dc', 0, 0.45, 0, 0.1, 2, 0.8, 0.08, true).lump(0.6, '#ffffff', 0.8, 0.3, 0.2, 0.1, 2, 0.8, 0.08, true).build(); place(bush, leafMat, scatter(210, (x, z) => LAND[biomeAt({ x, z })].bush !== null && free(x, z, -0.6), () => 0.6 + r() * 0.7, (x, z) => LAND[biomeAt({ x, z })].bush!));
+  for (let k = 0; k < 4; k++) { const g = new Geo(30 + k); g.lump(0.85, k % 2 ? '#c2b8ae' : '#cfc7bb', 0, 0.25, 0, 0.2, 1, 0.72, 0.08, true); if (k > 1) g.lump(0.45, '#b4b0b4', 0.9, 0.1, 0.3, 0.25, 0, 0.8); place(g.build(), mat, scatter(98, (x, z) => bank({ x, z }) > -0.4 && roadDist({ x, z }) > 2 && free(x, z, -1.2), () => 0.5 + r() * r() * 1.8, (x, z) => LAND[biomeAt({ x, z })].rock)); }
+  const bush = new Geo(50).lump(0.85, '#e4e8dc', 0, 0.45, 0, 0.1, 2, 0.8, 0.08, true).lump(0.6, '#ffffff', 0.8, 0.3, 0.2, 0.1, 2, 0.8, 0.08, true).build(); place(bush, leafMat, scatter(330, (x, z) => LAND[biomeAt({ x, z })].bush !== null && free(x, z, -0.6), () => 0.6 + r() * 0.7, (x, z) => LAND[biomeAt({ x, z })].bush!));
   const tuft = new Geo(51); for (let i = 0; i < 7; i++) { const a = i * 0.9, x = Math.cos(a) * 0.17, z = Math.sin(a) * 0.17, h = 0.55 + (i % 3) * 0.2; tuft.tri([x - 0.075, 0, z], [x + 0.075, 0, z], [x * 2.9, h, z * 2.9], i % 2 ? '#ffffff' : '#cfd6c4'); }
   // Thick in some places, sparse in others.
-  place(tuft.build(), leafMat, scatter(9500, (x, z) => { const l = LAND[biomeAt({ x, z })], p = { x, z }, wave = Math.sin(x * 0.13 + 1) + Math.sin(z * 0.17) + Math.sin((x + z) * 0.07); return r() < l.tufts * (wave > 0 ? 1 : 0.35) && bank(p) > 1.1 && roadDist(p) > 2.6 && HAMLETS.every((h, i) => dist(h, p) > VILLAGE_R[i] - 6) && CASTLES.every((c) => dist(c, p) > 14) && FIELDS.every((q) => !inSite(q, p, 1)); }, () => 0.7 + r() * 0.9, (x, z) => LAND[biomeAt({ x, z })].tuft), false);
+  const grassy = (x: number, z: number) => { const l = LAND[biomeAt({ x, z })], p = { x, z }, wave = Math.sin(x * 0.13 + 1) + Math.sin(z * 0.17) + Math.sin((x + z) * 0.07); return r() < l.tufts * (wave > 0 ? 1 : 0.35) && bank(p) > 1.1 && roadDist(p) > 2.6 && HAMLETS.every((h, i) => dist(h, p) > VILLAGE_R[i] - 6) && CASTLES.every((c) => dist(c, p) > 14) && FIELDS.every((q) => !inSite(q, p, 1)); }, tall = tuft.build(), tone = (x: number, z: number) => LAND[biomeAt({ x, z })].tuft;
+  place(tall, leafMat, scatter(15000, grassy, () => 0.7 + r() * 0.9, tone), false);
   const reed = new Geo(52); for (let i = 0; i < 6; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.7, h = 1.2 + r() * 0.8; reed.box(0.05, h, 0.05, '#6f8560', x, h / 2, z, [(r() - 0.5) * 0.25, 0, (r() - 0.5) * 0.25]); if (i % 2) reed.cyl(0.08, 0.08, 0.4, 5, C.timber, x, h, z); }
-  place(reed.build(), leafMat, scatter(150, (x, z) => { const d = bank({ x, z }); return d > -0.6 && d < 0.7 && !onBridge({ x, z }, 2.5); }, () => 0.8 + r() * 0.5));
+  place(reed.build(), leafMat, scatter(210, (x, z) => { const d = bank({ x, z }); return d > -0.6 && d < 0.7 && !onBridge({ x, z }, 2.5); }, () => 0.8 + r() * 0.5));
 
   // Flowers in the meadows and ripe wheat in the fields.
   const petal = (col: string, seed: number) => { const g = new Geo(seed); for (let i = 0; i < 4; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9, h = 0.35 + r() * 0.3; g.box(0.03, h, 0.03, '#7f9d4c', x, h / 2, z); g.cone(0.13, 0.14, 5, col, x, h + 0.03, z, [Math.PI, r(), 0], 0.15); g.ball(0.045, '#ffe9a8', x, h + 0.1, z); } return g.build(); };
   const beds = new Map<string, { x: number; z: number; s: number }[]>();
-  for (let i = 0; i < 3600; i++) { const x = (r() - 0.5) * (W - 8), z = (r() - 0.5) * (H - 8), p = { x, z }, l = LAND[biomeAt(p)]; if (!l.flowers.length || Math.sin(x * 0.11 + 2) * Math.cos(z * 0.13) + Math.sin((x - z) * 0.05) < 0.35 || roadDist(p) < 2.7 || bank(p) < 1.2 || HOUSES.some((h) => dist(h, p) < 5) || HAMLETS.some((h, k) => dist(h, p) < VILLAGE_R[k] + 1) || FIELDS.some((q) => inSite(q, p, 1))) continue; const c = l.flowers[Math.sin(x * 0.7 + z * 0.4) > 0.1 ? 0 : 1]; if (!beds.has(c)) beds.set(c, []); beds.get(c)!.push({ x, z, s: 0.95 + r() * 0.6 }); }
+  for (let i = 0; i < 5800; i++) { const x = (r() - 0.5) * (W - 8), z = (r() - 0.5) * (H - 8), p = { x, z }, l = LAND[biomeAt(p)]; if (!l.flowers.length || Math.sin(x * 0.11 + 2) * Math.cos(z * 0.13) + Math.sin((x - z) * 0.05) < 0.35 || roadDist(p) < 2.7 || bank(p) < 1.2 || HOUSES.some((h) => dist(h, p) < 5) || HAMLETS.some((h, k) => dist(h, p) < VILLAGE_R[k] + 1) || FIELDS.some((q) => inSite(q, p, 1))) continue; const c = l.flowers[Math.sin(x * 0.7 + z * 0.4) > 0.1 ? 0 : 1]; if (!beds.has(c)) beds.set(c, []); beds.get(c)!.push({ x, z, s: 0.95 + r() * 0.6 }); }
   let n = 70; for (const [c, list] of beds) place(petal(c, n++), leafMat, list, false);
   const wheat = new Geo(80); for (let i = 0; i < 9; i++) { const x = (r() - 0.5) * 1.05, z = (r() - 0.5) * 0.5, h = 1.0 + r() * 0.35; wheat.box(0.04, h, 0.04, '#c9a04a', x, h / 2, z, [(r() - 0.5) * 0.16, 0, (r() - 0.5) * 0.16]); wheat.box(0.11, 0.34, 0.11, i % 2 ? '#f0cf72' : '#e2b954', x, h + 0.1, z); }
   const rows: { x: number; z: number; s: number; rot: number }[] = []; for (const q of FIELDS) { const s = Math.sin(q.rot), k = Math.cos(q.rot); for (let i = 0; i * 1.0 < q.w - 0.6; i++) for (let j = 0; j * 1.25 < q.d - 0.4; j++) { if (r() < 0.06) continue; const a = -q.w / 2 + 0.6 + i, b = -q.d / 2 + 0.36 + j * 1.25; rows.push({ x: q.x + a * k + b * s, z: q.z - a * s + b * k, s: 0.92 + r() * 0.24, rot: q.rot }); } }
   place(wheat.build(), leafMat, rows, false);
 
+  // Ultra only: a second, thicker layer of grass, ferns and pebbles. Looks alone; nobody can hide in it.
+  const blade = new Geo(53); for (let i = 0; i < 9; i++) { const a = i * 0.7, x = Math.cos(a) * 0.26, z = Math.sin(a) * 0.26, h = 0.3 + (i % 3) * 0.16; blade.tri([x - 0.05, 0, z], [x + 0.05, 0, z], [x * 2.1, h, z * 2.1], i % 2 ? '#f4f6e8' : '#b9c4ac'); }
+  place(blade.build(), leafMat, scatter(26000, grassy, () => 0.7 + r() * 0.8, tone), false, false, lush);
+  const fern = new Geo(54); for (let i = 0; i < 6; i++) { const a = i * 1.047, c = Math.cos(a), s = Math.sin(a), p = (t: number, w: number) => [c * t * 0.95 - s * w, 0.62 * Math.sin(t * 2.5), s * t * 0.95 + c * w]; for (let k = 0; k < 4; k++) for (const e of [-1, 1]) fern.tri(p(k / 4, 0), p(k / 4 + 0.12, e * (0.22 - k * 0.04)), p((k + 1) / 4, 0), i % 2 ? '#6f8f55' : '#5f8049', 0.9 + k * 0.08); }
+  const ferns: { x: number; z: number; s: number }[] = []; for (let i = 0; i < 2600; i++) { const f = FORESTS[i % FORESTS.length], a = r() * 6.283, d = Math.sqrt(r()) * f.r * 1.1, x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (f.grove !== 'palm' && f.grove !== 'snow' && free(x, z, -1.4)) ferns.push({ x, z, s: 0.7 + r() * 0.7 }); } place(fern.build(), leafMat, ferns, false, false, lush);
+  place(new Geo(55).lump(0.16, '#ffffff', 0, 0.1, 0, 0.2, 0, 0.6).build(), mat, scatter(1500, (x, z) => bank({ x, z }) > 0.2 && HAMLETS.every((h) => dist(h, { x, z }) > 9), () => 0.5 + r() * 1.3, (x, z) => LAND[biomeAt({ x, z })].rock), false, false, lush);
+
   // Glowing mushrooms, mostly in forests.
   const caps = new Geo(60), stems = new Geo(61); let count = 0;
-  for (let i = 0; i < 1200 && count < 44; i++) {
+  for (let i = 0; i < 1200 && count < 60; i++) {
     const f = FORESTS[Math.floor(r() * FORESTS.length)], a = r() * 6.283, d = f.r * (0.55 + r() * 0.55), x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d;
     if (!free(x, z, -0.8) || Math.abs(x) > W / 2 - 4 || Math.abs(z) > H / 2 - 4 || f.grove === 'autumn' || f.grove === 'palm' || f.grove === 'snow' || !far(x, z, 1.3)) continue;
     count++; const cyan = r() > 0.42, col = cyan ? C.cyan : C.violet, y = height(x, z);
@@ -129,7 +184,7 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods }
     glows.push({ x, y: 0, z, r: 3.6, color: col, k: 0.5 });
   }
   // One curiosity after another: giant mushrooms, ice crystals, bones, pumpkins.
-  for (let i = 0; i < 1500; i++) {
+  for (let i = 0; i < 2350; i++) {
     const x = (r() - 0.5) * (W - 14), z = (r() - 0.5) * (H - 14), b = biomeAt({ x, z }); if (r() > 0.16 || !free(x, z, 1) || !far(x, z, 4)) continue; const y = height(x, z);
     if (b === 'swamp') { const h = 2 + r() * 2.6, c = r() > 0.5 ? '#c65a6a' : '#7e8f5e'; stems.cyl(0.22, 0.42, h, 7, '#d9d2bd', x, y + h / 2, z); stems.cone(1.7, 1.2, 9, c, x, y + h + 0.4, z, [0, r(), 0], 0.1); stems.cyl(1.7, 1.2, 0.16, 9, '#efe6cf', x, y + h - 0.18, z); for (let k = 0; k < 5; k++) stems.ball(0.17, '#fff3da', x + Math.cos(k * 1.3) * 0.85, y + h + 0.42, z + Math.sin(k * 1.3) * 0.85); spots.push({ x, z, kind: 0 }); }
     else if (b === 'snow') { for (let k = 0; k < 4; k++) caps.cone(0.34 + r() * 0.2, 1.5 + r() * 1.8, 5, k % 2 ? '#a8e4ff' : '#cdf2ff', x + (r() - 0.5) * 1.4, y + 0.7, z + (r() - 0.5) * 1.4, [(r() - 0.5) * 0.7, 0, (r() - 0.5) * 0.7], 0.1); glows.push({ x, y: 0, z, r: 3.4, color: '#8fdcff', k: 0.35 }); spots.push({ x, z, kind: 0 }); }
@@ -137,5 +192,5 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods }
     else if (b === 'autumn' && r() > 0.6) { for (let k = 0; k < 4; k++) { const a = x + (r() - 0.5) * 2.4, c = z + (r() - 0.5) * 2.4, s = 0.35 + r() * 0.3; stems.ball(s, '#e8842e', a, y + s * 0.7, c, 1, 0.8); stems.box(0.08, 0.2, 0.08, '#5f7a3c', a, y + s * 1.5, c); } spots.push({ x, z, kind: 0 }); }
   }
   const cm = new THREE.Mesh(caps.build(), glowMat()); (cm.material as THREE.MeshBasicMaterial).color.setScalar(0.92); group.add(cm, new THREE.Mesh(stems.build(), mat));
-  return { group, woods };
+  lush.visible = false; group.add(lush); return { group, woods, lush };
 }

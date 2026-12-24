@@ -7,16 +7,17 @@ import { GROVE, LAND } from './theme.ts';
 export const groundTexture: { value: THREE.Texture | null } = { value: null };
 
 export function paintGround(trees: { x: number; z: number; s: number }[]) {
-  const K = 9, c = document.createElement('canvas'); c.width = 2 * GROUND.x * K; c.height = (GROUND.n + GROUND.s) * K;
+  // As sharp as the graphics card allows.
+  const K = Math.min(9, 4096 / (2 * GROUND.x)), c = document.createElement('canvas'); c.width = 2 * GROUND.x * K; c.height = (GROUND.n + GROUND.s) * K;
   const x = c.getContext('2d')!, r = rng(21); x.scale(K, K); x.translate(GROUND.x, GROUND.n); x.lineCap = x.lineJoin = 'round';
   const blob = (px: number, pz: number, rad: number, col: string, a: number, sq = 1) => { x.save(); x.translate(px, pz); x.scale(1, sq); const g = x.createRadialGradient(0, 0, 0, 0, 0, rad); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(0.55, `rgba(${col},${a * 0.6})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(-rad, -rad, rad * 2, rad * 2); x.restore(); };
   // Regions first, on a small canvas: scaling it up softens the borders.
   const lc = document.createElement('canvas'), st = 2.5; lc.width = Math.ceil((2 * GROUND.x) / st); lc.height = Math.ceil((GROUND.n + GROUND.s) / st); const lx = lc.getContext('2d')!;
   for (let j = 0; j < lc.height; j++) for (let i = 0; i < lc.width; i++) { lx.fillStyle = LAND[biomeAt({ x: (i + 0.5) * st - GROUND.x, z: (j + 0.5) * st - GROUND.n })].ground; lx.fillRect(i, j, 1, 1); }
   x.imageSmoothingQuality = 'high'; x.drawImage(lc, -GROUND.x, -GROUND.n, 2 * GROUND.x, GROUND.n + GROUND.s);
-  for (let i = 0; i < 3600; i++) { const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, l = LAND[biomeAt({ x: px, z: pz })]; blob(px, pz, 2 + r() * 8, l.spots[r() < 0.5 ? 0 : 1], 0.16 + r() * 0.26, 0.5 + r() * 0.45); }
+  for (let i = 0; i < 5600; i++) { const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, l = LAND[biomeAt({ x: px, z: pz })]; blob(px, pz, 2 + r() * 8, l.spots[r() < 0.5 ? 0 : 1], 0.16 + r() * 0.26, 0.5 + r() * 0.45); }
   // Wind ripples on sand, cracks and puddles in the swamp, blue hollows in the snow.
-  for (let i = 0; i < 5200; i++) {
+  for (let i = 0; i < 8000; i++) {
     const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, b = biomeAt({ x: px, z: pz });
     if (b === 'desert') { x.strokeStyle = r() > 0.5 ? 'rgba(255,232,180,.4)' : 'rgba(160,112,66,.28)'; x.lineWidth = 0.22; x.beginPath(); x.moveTo(px, pz); x.bezierCurveTo(px + 1.6, pz - 0.7, px + 3, pz + 0.7, px + 4.6, pz); x.stroke(); }
     else if (b === 'swamp' && i % 5 === 0 && bank({ x: px, z: pz }) > 2) { const a = 0.7 + r() * 1.9; x.fillStyle = 'rgba(38,58,60,.75)'; x.beginPath(); x.ellipse(px, pz, a, a * 0.6, r(), 0, 7); x.fill(); x.fillStyle = 'rgba(122,170,160,.35)'; x.beginPath(); x.ellipse(px - a * 0.15, pz - a * 0.12, a * 0.6, a * 0.25, 0, 0, 7); x.fill(); }
@@ -24,7 +25,7 @@ export function paintGround(trees: { x: number; z: number; s: number }[]) {
   }
   for (const f of FORESTS) { blob(f.x, f.z, f.r * 1.45, GROVE[f.grove].ground, 0.95); blob(f.x, f.z, f.r * 1.1, '40,60,48', f.grove === 'dead' ? 0.4 : 0.2); }
   // Broad flat brush marks, barely visible.
-  for (let i = 0; i < 2600; i++) { const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, a = r() * 0.8 - 0.4, l = 0.8 + r() * 2.6; x.strokeStyle = r() > 0.5 ? 'rgba(255,246,190,.1)' : 'rgba(50,70,60,.1)'; x.lineWidth = 0.15 + r() * 0.3; x.beginPath(); x.moveTo(px, pz); x.quadraticCurveTo(px + l / 2, pz + a, px + l, pz + a * 0.4); x.stroke(); }
+  for (let i = 0; i < 4000; i++) { const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, a = r() * 0.8 - 0.4, l = 0.8 + r() * 2.6; x.strokeStyle = r() > 0.5 ? 'rgba(255,246,190,.1)' : 'rgba(50,70,60,.1)'; x.lineWidth = 0.15 + r() * 0.3; x.beginPath(); x.moveTo(px, pz); x.quadraticCurveTo(px + l / 2, pz + a, px + l, pz + a * 0.4); x.stroke(); }
 
   const trace = (p: { x: number; z: number }[], off = 0, wob = 0) => { x.beginPath(); p.forEach((q, i) => { const n = p[Math.min(p.length - 1, i + 1)], b = p[Math.max(0, i - 1)], L = Math.hypot(n.x - b.x, n.z - b.z) || 1, o = off + (wob ? (r() - 0.5) * wob : 0), px = q.x - ((n.z - b.z) / L) * o, pz = q.z + ((n.x - b.x) / L) * o; if (i) x.lineTo(px, pz); else x.moveTo(px, pz); }); x.stroke(); };
   const roads = (col: string, w: number, off = 0, wob = 0) => { x.strokeStyle = col; x.lineWidth = w; for (const p of ROADS) trace(p, off, wob); };
@@ -42,7 +43,7 @@ export function paintGround(trees: { x: number; z: number; s: number }[]) {
   }
   for (const q of RUINS) { blob(q.x, q.z, 10, '170,166,140', 0.8); x.strokeStyle = 'rgba(150,146,134,.7)'; x.lineWidth = 1.2; x.beginPath(); x.arc(q.x, q.z, 3.4, 0, 7); x.stroke(); }
   for (const [o, col, w] of [[-1.1, 'rgba(226,192,142,.4)', 0.34], [0.9, 'rgba(226,192,142,.36)', 0.4], [0.1, 'rgba(214,180,132,.36)', 0.5], [-0.5, 'rgba(120,92,64,.28)', 0.16], [1.4, 'rgba(120,92,64,.26)', 0.16], [-1.55, 'rgba(120,92,64,.22)', 0.14]] as const) roads(col, w, o, 0.3);
-  for (let i = 0; i < 260; i++) { const p = ROADS[i % ROADS.length], q = p[Math.floor(r() * p.length)]; blob(q.x + (r() - 0.5) * 2.4, q.z + (r() - 0.5) * 2.4, 0.4 + r() * 1.1, r() > 0.5 ? '232,204,156' : '130,102,72', 0.2, 0.6); }
+  for (let i = 0; i < 420; i++) { const p = ROADS[i % ROADS.length], q = p[Math.floor(r() * p.length)]; blob(q.x + (r() - 0.5) * 2.4, q.z + (r() - 0.5) * 2.4, 0.4 + r() * 1.1, r() > 0.5 ? '232,204,156' : '130,102,72', 0.2, 0.6); }
   for (const q of CASTLES) { x.save(); x.translate(q.x, q.z); x.rotate(-q.rot); x.scale(CASTLE_SCALE, CASTLE_SCALE); for (let i = 0; i < 90; i++) { x.fillStyle = r() > 0.5 ? 'rgba(160,140,122,.2)' : 'rgba(70,60,62,.2)'; x.fillRect((r() - 0.5) * 16, -1 + r() * 9, 0.7 + r() * 0.7, 0.5 + r() * 0.3); } x.restore(); }
   // Shade.
   for (const t of trees) blob(t.x + 0.5, t.z + 0.1, 2.3 * t.s, '34,52,44', 0.42, 0.85);

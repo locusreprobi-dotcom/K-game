@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Side } from '../../../shared/types.ts';
 import type { Skin } from '../skins.ts';
-import { cloak, costume, arm, hood, logs } from './figure.ts';
+import { cloak, costume, arm, hood, logs, off } from './figure.ts';
 import { Geo, WORN } from './geo.ts';
 import { shape } from './tower.ts';
 import { Beast } from './beasts.ts';
@@ -19,7 +19,7 @@ const ROLES = { king: [2.72, 0.86], knight: [2.72, 0.84], thief: [2.6, 0.74], wi
 
 function people(s: Skin): Record<string, Shot> {
   const out: Record<string, Shot> = { unknown: { parts: [{ g: cloak(s) }, { g: hood(s), at: [0, 2.12, 0] }], y: 2.38, r: 0.88, yaw: 0.35, pitch: 0.05 } };
-  for (const [k, [y, r]] of Object.entries(ROLES)) out[k] = { parts: [{ g: costume(k as keyof typeof ROLES, s) }, ...(k === 'knight' || k === 'peasant' ? [] : [{ g: arm(k as keyof typeof ROLES, s), at: [0.56, 1.86, 0] as [number, number, number] }])], y, r, yaw: 0.42, pitch: 0.06 };
+  for (const [k, [y, r]] of Object.entries(ROLES)) out[k] = { parts: [{ g: costume(k as keyof typeof ROLES, s) }, { g: off(k as keyof typeof ROLES, s), at: [-0.56, 1.86, 0] as [number, number, number] }, { g: arm(k as keyof typeof ROLES, s, k === 'knight' || k === 'peasant' ? 'limb' : 'both'), at: [0.56, 1.86, 0] as [number, number, number] }], y, r, yaw: 0.42, pitch: 0.06 };
   return out;
 }
 function cloud(g: Geo, c: string) { g.lump(0.62, c, -0.45, 0.5, 0, 0.05, 2, 0.85, 0.03).lump(0.8, c, 0.25, 0.66, 0, 0.05, 2, 0.85, 0.03).lump(0.5, c, 0.95, 0.45, 0, 0.05, 2, 0.85, 0.03); }

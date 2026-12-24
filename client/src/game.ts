@@ -62,7 +62,7 @@ export class Game {
   /** Where the rival king was last known to be. */
   kingSeen: { at: P; time: number; name: string } | null = null; private pops: { x: number; z: number; t: number; el: string; kind: string }[] = []; private kingHurt = -99; private crownAt: { at: P; time: number } | null = null; private dayAt = -9;
   receive(s: Snapshot) {
-    if (s.time - this.dayAt > 1) { this.dayAt = s.time; this.stage.setTime(0.12 + 0.88 * Math.min(1, s.time / 900) ** 1.4); }
+    if (s.time - this.dayAt > 1) { this.dayAt = s.time; this.stage.setTime(0.2 + 0.8 * Math.min(1, s.time / 900) ** 1.4); }
     if (!this.snap) { this.clock = s.time - DELAY; }
     this.snap = s;
     const seen = new Set<string>();

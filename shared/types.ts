@@ -5,6 +5,8 @@ export type Buyable = 'peasant' | 'knight' | 'thief' | 'witch';
 export type Goods = 'food' | 'wood';
 export type Stock = Record<Goods, number>;
 export type Mode = 'idle' | 'walk' | 'fight' | 'work';
+/** How hard a side has it: easier, even or harder. See `CFG.handicap`. */
+export type Level = 'light' | 'even' | 'heavy';
 export type Weather = 'sun' | 'rain' | 'fog' | 'storm';
 export interface P { x: number; z: number }
 
@@ -97,9 +99,9 @@ export interface Summary {
 }
 
 export type ServerMsg =
-  | { m: 'room'; code: string; side: Side; token: string; names: [string, string]; skins: [number, number]; ready: [boolean, boolean]; online: [boolean, boolean]; phase: 'lobby' | 'play' | 'end'; bot: boolean }
-  /** `skins` are listed by side: blue corner first. */
-  | { m: 'start'; side: Side; skins: [number, number] }
+  | { m: 'room'; code: string; side: Side; token: string; names: [string, string]; skins: [number, number]; ready: [boolean, boolean]; online: [boolean, boolean]; levels: [Level, Level]; phase: 'lobby' | 'play' | 'end'; bot: boolean }
+  /** `skins` and `levels` are listed by side: blue corner first. */
+  | { m: 'start'; side: Side; skins: [number, number]; levels: [Level, Level] }
   | { m: 'snap'; s: Snapshot }
   | { m: 'pause'; left: number | null }
   | { m: 'end'; summary: Summary; side: Side }
@@ -110,6 +112,8 @@ export type ClientMsg =
   | { m: 'join'; code: string; name: string; token?: string }
   | { m: 'ready'; on: boolean }
   | { m: 'skin'; n: number }
+  /** Sets how hard a seat has it. Guests may change their own, the host both. */
+  | { m: 'level'; seat: Side; level: Level }
   | { m: 'order'; o: Order }
   | { m: 'surrender' }
   | { m: 'leave' };
