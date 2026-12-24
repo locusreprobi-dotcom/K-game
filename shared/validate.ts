@@ -2,7 +2,7 @@ import { SITES } from './map.ts';
 import type { ClientMsg, Order } from './types.ts';
 
 const num = (v: unknown, m = 200): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
-const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 14 && v.every((n) => Number.isInteger(n) && n > 0);
+const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 18 && v.every((n) => Number.isInteger(n) && n > 0);
 const name = (v: unknown) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').trim().slice(0, 16) : '');
 
 function order(o: any): Order | null {
@@ -14,6 +14,9 @@ function order(o: any): Order | null {
     case 'guard': return ids(o.ids) ? { t: 'guard', ids: o.ids } : null;
     case 'stop': return ids(o.ids) ? { t: 'stop', ids: o.ids } : null;
     case 'buy': return ['peasant', 'thief', 'witch', 'knight'].includes(o.role) ? { t: 'buy', role: o.role } : null;
+    case 'build': return ids(o.ids) && num(o.x) && num(o.z) ? { t: 'build', ids: o.ids, x: o.x, z: o.z } : null;
+    case 'help': return ids(o.ids) && ids([o.id]) ? { t: 'help', ids: o.ids, id: o.id } : null;
+    case 'upgrade': return ids([o.id]) ? { t: 'upgrade', id: o.id } : null;
     case 'crown': return ids([o.id]) ? { t: 'crown', id: o.id } : null;
   }
   return null;
@@ -28,6 +31,7 @@ export function parse(text: string): ClientMsg | null {
     case 'create': return { m: 'create', name: name(v.name) };
     case 'join': return typeof v.code === 'string' && /^[a-z0-9]{4,16}$/.test(v.code)
       ? { m: 'join', code: v.code, name: name(v.name), ...(typeof v.token === 'string' && v.token.length < 64 ? { token: v.token } : {}) } : null;
+    case 'skin': return Number.isInteger(v.n) && v.n >= 0 && v.n < 8 ? { m: 'skin', n: v.n } : null;
     case 'ready': return { m: 'ready', on: v.on === true };
     case 'order': { const o = order(v.o); return o && { m: 'order', o }; }
     case 'surrender': return { m: 'surrender' };

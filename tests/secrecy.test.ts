@@ -5,16 +5,16 @@ import { SITES, dist } from '../shared/map.ts';
 import { Sim } from '../shared/sim.ts';
 import type { Side, Snapshot } from '../shared/types.ts';
 
-const TOP = ['time', 'side', 'stock', 'queue', 'units', 'foes', 'hamlets', 'forests', 'prints', 'events', 'zone'].sort();
+const TOP = ['time', 'side', 'stock', 'queue', 'towers', 'weather', 'units', 'foes', 'hamlets', 'forests', 'prints', 'events', 'zone'].sort();
 const PUBLIC: Record<string, string[]> = {
-  hit: ['x', 'z', 'fx', 'fz', 'kind', 'king'], slain: ['x', 'z', 'mine', 'role'], found: ['x', 'z'], alarm: ['x', 'z', 'king'], gain: ['x', 'z', 'n', 'kind', 'loot'], tree: ['x', 'z', 'forest'],
+  wind: ['x', 'z', 'fx', 'fz', 'kind', 't', 'side'], hit: ['x', 'z', 'fx', 'fz', 'kind', 'n', 'side', 'king'], built: ['x', 'z', 'level'], weather: ['kind'], slain: ['x', 'z', 'mine', 'role'], found: ['x', 'z'], alarm: ['x', 'z', 'king'], gain: ['x', 'z', 'n', 'kind', 'loot'], tree: ['x', 'z', 'forest'],
   raid: ['hamlet'], captured: ['hamlet', 'side'], spawn: ['role'], zone: ['stage'], zoneLoss: ['role'], denied: ['why'],
 };
 
 /** Checks one message against the full truth. */
 function check(sim: Sim, side: Side, s: Snapshot) {
   assert.deepEqual(Object.keys(s).sort(), TOP);
-  const truth = sim.units.filter((u) => u.alive && u.side !== side);
+  const truth = sim.units.filter((u) => u.alive && u.side !== side && u.role !== 'tower');
   assert.equal(s.stock.food, Math.floor(sim.stock[side].food));
   for (const u of s.units) assert.ok(sim.units.some((v) => v.id === u.id && v.side === side), 'own list holds own units only');
   for (const f of s.foes) {
@@ -24,6 +24,7 @@ function check(sim: Sim, side: Side, s: Snapshot) {
     assert.equal('role' in f, sim.knows(side, u), 'role is present only without a hood'); assert.equal('hp' in f, 'role' in f); assert.equal(f.masked, !('role' in f));
     assert.notEqual(f.id, String(u.id));
   }
+  for (const t of s.towers) if (t.side !== side) { assert.equal(t.id, null); assert.ok(sim.sees(side, t)); }
   for (const p of s.prints) assert.deepEqual(Object.keys(p).sort(), ['a', 'age', 'king', 'x', 'z']);
   for (const h of s.hamlets) { assert.deepEqual(Object.keys(h).sort(), ['flag', 'owner', 'visible']); if (h.flag) { assert.ok(h.visible); assert.deepEqual(Object.keys(h.flag).sort(), ['k', 'paused', 'side']); } }
   for (const e of s.events) assert.deepEqual(Object.keys(e).filter((k) => k !== 'e').sort(), [...PUBLIC[e.e]].sort(), e.e);

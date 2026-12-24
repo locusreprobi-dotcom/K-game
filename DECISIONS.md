@@ -16,5 +16,13 @@
 - **Audio comes from Warbell.** Tension changes only with what the player can perceive.
 - **Style reference:** `reference/dolina.png`.
 
-## Balance, bot against bot, 120 matches
-Blue 52.5%, red 47.5%. Median between 11 and 14 minutes, 90% under 15:03. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.
+- **Every blow has a wind-up.** The rules announce it (`wind`), then it lands (`hit`), so animations, sounds and numbers match what really happened. Each role has one signature attack: sweep, fire on a marked spot, stab.
+- **Fighters stand apart.** People in a fight keep 3 m from each other; a readable fight beats a realistic crush.
+- **The battle bar** compares strength from what this player can see, so it never leaks who hides under a hood.
+- **Towers are units that cannot move.** They share health, sight and targeting with people. They do not count as presence in a village.
+- **Regions and skins differ in looks only.** Obstacles are symmetric under a half turn. Two equal skins are never shown together.
+- **Weather is drawn from the match seed** and is the same for both: fog shortens sight, rain and storms wash footprints away.
+- **One depth buffer feeds the post-processing**: contact shadows, haze, soft focus (high quality only). Low quality skips all of it.
+
+## Balance, bot against bot, 100 matches
+Blue 45%, red 55%, within the noise of this sample. Median between 14 and 15 minutes. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.

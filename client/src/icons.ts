@@ -1,6 +1,6 @@
 import type { Role } from '../../shared/types.ts';
 const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-export const ICON: Record<Role | 'food' | 'wood' | 'crown' | 'shield' | 'gold' | 'flag' | 'unknown' | 'eye' | 'music' | 'mute' | 'menu', string> = {
+export const ICON: Record<Role | 'food' | 'wood' | 'crown' | 'sun' | 'rain' | 'fog' | 'storm' | 'up' | 'shield' | 'gold' | 'flag' | 'unknown' | 'eye' | 'music' | 'mute' | 'menu', string> = {
   king: svg('<path d="M3 18h18v2.5H3zM3 16 2 6.5l5.4 4L12 3l4.6 7.5 5.4-4L21 16z"/>'),
   knight: svg('<path d="M20.8 2.2 21.8 3.2 12.6 14.6 9.4 11.4zM7.2 11.4l5.4 5.4-1.5 1.5-1.9-1.9-3.6 3.9a1.6 1.6 0 1 1-2.2-2.2l3.9-3.6-1.6-1.6z"/>'),
   thief: svg('<path d="M2 8c3-1.6 6.500-1.600 10 .2C15.500 6.400 19 6.400 22 8c.3 5-2 8.500-5.600 8.500-2 0-3.300-1.500-4.400-3-1.100 1.500-2.400 3-4.400 3C4 16.500 1.700 13 2 8zm3.600 2.700c.6 1.700 2.700 2.200 4.400 1.300-.8-1.500-2.700-2-4.400-1.300zm12.800 0c-1.700-.7-3.600-.2-4.400 1.300 1.700.9 3.800.4 4.400-1.300z"/>'),
@@ -16,5 +16,11 @@ export const ICON: Record<Role | 'food' | 'wood' | 'crown' | 'shield' | 'gold' |
   eye: svg('<path d="M12 5c5 0 8.700 3.500 10.500 7-1.800 3.500-5.500 7-10.500 7S3.300 15.500 1.500 12C3.300 8.500 7 5 12 5zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/>'),
   music: svg('<path d="M4 9v6h4l5 4.500v-15L8 9zM15.500 8a5 5 0 0 1 0 8zM17 4.500a9 9 0 0 1 0 15v-2.300a7 7 0 0 0 0-10.400z"/>'),
   mute: svg('<path d="M4 9v6h4l5 4.500v-15L8 9zM15 9.400 16.400 8 19 10.600 21.600 8 23 9.400 20.400 12l2.600 2.600-1.400 1.400L19 13.400 16.400 16 15 14.600l2.600-2.600z"/>'),
+  tower: svg('<path d="M5 2h3v2.500h2.500V2h3v2.500H16V2h3v7l-2 2v11H7V11L5 9zm5.500 12v4h3v-4a1.500 1.500 0 0 0-3 0z"/>'),
+  sun: svg('<path d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM11 1h2v4h-2zm0 18h2v4h-2zM1 11h4v2H1zm18 0h4v2h-4zM3.500 4.900l1.400-1.400 2.800 2.800-1.400 1.400zm12.800 12.800 1.400-1.400 2.800 2.800-1.400 1.400zM4.900 20.500l-1.400-1.400 2.800-2.800 1.400 1.400zM17.700 7.700l-1.400-1.400 2.800-2.800 1.400 1.400z"/>'),
+  rain: svg('<path d="M7 14a5 5 0 1 1 1-9.900A6 6 0 0 1 19 7a3.600 3.600 0 0 1-.5 7zM8 16l-1.500 5M12.500 16 11 21m6-5-1.500 5" stroke="currentColor" stroke-width="1.800"/>'),
+  fog: svg('<path d="M3 6h14v2.200H3zm4 4.500h14v2.200H7zM3 15h13v2.200H3z"/>'),
+  storm: svg('<path d="M7 13a5 5 0 1 1 1-9.900A6 6 0 0 1 19 6a3.600 3.600 0 0 1-.5 7h-3.300l1.300-3h-5l-2 6h3l-1.500 6 6-7.500h-3z"/>'),
+  up: svg('<path d="M12 3l8 8h-5v10H9V11H4z"/>'),
   menu: svg('<path d="M4 6h16v2.200H4zM4 11h16v2.200H4zM4 16h16v2.200H4z"/>'),
 };

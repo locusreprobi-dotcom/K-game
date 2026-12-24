@@ -69,10 +69,29 @@ export class Effects {
   /** Newest rival footprints near a point, for the hover hint. */
   printNear(x: number, z: number) { let best: { p: Print; age: number } | null = null, d = 2.8; for (const q of this.list) { const k = Math.hypot(q.p.x - x, q.p.z - z); if (k < d) { d = k; best = { p: q.p, age: this.time() - q.born }; } } return best; }
 
+  private slashes: { m: THREE.Mesh; t: number; life: number; turn: number; grow: number }[] = []; private marks: { m: THREE.Mesh; t: number; life: number }[] = []; private blasts: { m: THREE.Mesh; t: number }[] = []; private souls: { m: THREE.Mesh; t: number }[] = [];
+  /** A crescent of light along the path of a blade. */
+  slash(fx: number, fz: number, x: number, z: number, color: string, full = false) {
+    const g = new THREE.RingGeometry(full ? 2.6 : 1.5, full ? 4.4 : 3, 40, 1, 0, full ? 5.6 : 2.3).rotateX(-Math.PI / 2), n = g.attributes.position.count, a = new Float32Array(n * 3), arc = 41; for (let i = 0; i < n; i++) { const k = ((i % arc) / (arc - 1)) ** 1.6 * (i < arc ? 0.35 : 1); a.fill(k, i * 3, i * 3 + 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.35), vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })), ang = Math.atan2(z - fz, x - fx);
+    m.position.set(fx, standY(fx, fz) + 1.45, fz); m.rotation.set(full ? 0 : 0.25, -ang - (full ? 0 : 1.15), 0, 'YXZ'); m.renderOrder = 8; this.group.add(m); this.slashes.push({ m, t: 0, life: full ? 0.42 : 0.24, turn: full ? 7 : 5, grow: full ? 0.25 : 0.12 });
+  }
+  /** Warns where fire is about to fall. */
+  target(x: number, z: number, r: number, life: number, color: string) {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { uC: { value: new THREE.Color(color) }, uK: { value: 0 } }, vertexShader: 'varying vec2 v; void main() { v = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 v; uniform vec3 uC; uniform float uK; void main() { float d = length(v); gl_FragColor = vec4(uC, smoothstep(0.86, 0.94, d) * 0.95 + step(d, uK) * 0.42 + 0.1); }' }));
+    m.position.set(x, standY(x, z) + 0.3, z); m.scale.setScalar(r); m.renderOrder = 7; this.group.add(m); this.marks.push({ m, t: 0, life });
+  }
+  /** Fire falls. */
+  blast(x: number, z: number, r: number) {
+    for (const [c, k] of [['#ff6a1e', 1], ['#ffb43c', 0.62]] as const) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r * k, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.15), transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false })); m.position.set(x, standY(x, z) + 0.5, z); m.renderOrder = 8; this.group.add(m); this.blasts.push({ m, t: 0 }); }
+    this.burst(x, z, '#ff8a3a', 20, 9); this.burst(x, z, '#5a4a48', 10, 6); this.pulse(x, z, 0.6, r * 1.7, 0.5, '#ffd08a');
+  }
+  /** What is left of someone rises in their colour. */
+  soul(x: number, z: number, color: string) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2), transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false })); m.position.set(x, standY(x, z) + 1, z); m.renderOrder = 8; this.group.add(m); this.souls.push({ m, t: 0 }); }
   /** A bolt of magic or an arrow on its way. */
-  shot(fx: number, fz: number, x: number, z: number, magic: boolean, high: boolean) {
-    const m = new THREE.Mesh(magic ? new THREE.IcosahedronGeometry(0.34, 0) : new THREE.BoxGeometry(0.09, 0.09, 1.3), new THREE.MeshBasicMaterial({ color: magic ? '#8af7ff' : '#3a2a20', toneMapped: false })), a = new THREE.Vector3(fx, standY(fx, fz) + (high ? 8.5 : 3), fz), b = new THREE.Vector3(x, standY(x, z) + 1.4, z);
-    m.position.copy(a); m.renderOrder = 8; this.group.add(m); this.shots.push({ m, a, b, t: 0, life: 0.12 + a.distanceTo(b) / 42, arc: magic ? 0.5 : 2 });
+  shot(fx: number, fz: number, x: number, z: number, magic: boolean, high: boolean, sec = 0) {
+    const m = new THREE.Mesh(magic ? new THREE.IcosahedronGeometry(0.5, 1) : new THREE.BoxGeometry(0.09, 0.09, 1.3), new THREE.MeshBasicMaterial({ color: magic ? new THREE.Color(1.7, 0.75, 0.2) : '#3a2a20', toneMapped: false })), a = new THREE.Vector3(fx, standY(fx, fz) + (high ? 8.5 : 3), fz), b = new THREE.Vector3(x, standY(x, z) + 1.4, z);
+    m.position.copy(a); m.renderOrder = 8; this.group.add(m); this.shots.push({ m, a, b, t: 0, life: sec || 0.12 + a.distanceTo(b) / 42, arc: magic ? 4.5 : 2 });
   }
   flock(x: number, z: number, n = 13) {
     const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.3, 0.75, 0.12, -0.12, 0, 0, -0.18, 0, 0, 0.3, 0, 0, -0.18, -0.75, 0.12, -0.12], 3));
@@ -105,6 +124,11 @@ export class Effects {
     this.prints.count = this.list.length; this.prints.instanceMatrix.needsUpdate = true; this.pInfo.needsUpdate = true;
 
     this.shots = this.shots.filter((q) => { q.t += dt; const k = Math.min(1, q.t / q.life), y = q.m.position.y; q.m.position.lerpVectors(q.a, q.b, k); q.m.position.y += Math.sin(k * Math.PI) * q.arc; if (k < 0.98) q.m.lookAt(q.b.x, q.b.y + (q.m.position.y - y) * 2, q.b.z); if (k >= 1) { this.group.remove(q.m); q.m.geometry.dispose(); return false; } return true; });
+    const gone = (m: THREE.Mesh) => { this.group.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); return false; };
+    this.slashes = this.slashes.filter((q) => { q.t += dt; const k = q.t / q.life; if (k >= 1) return gone(q.m); q.m.rotation.y -= q.turn * dt; q.m.scale.setScalar(1 + k * q.grow); (q.m.material as THREE.MeshBasicMaterial).opacity = 1 - k * k; return true; });
+    this.marks = this.marks.filter((q) => { q.t += dt; if (q.t >= q.life) return gone(q.m); (q.m.material as THREE.ShaderMaterial).uniforms.uK.value = q.t / q.life; return true; });
+    this.blasts = this.blasts.filter((q) => { q.t += dt; const k = q.t / 0.4; if (k >= 1) return gone(q.m); q.m.scale.setScalar(0.35 + 0.75 * (1 - (1 - k) ** 3)); (q.m.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - k) ** 1.5; return true; });
+    this.souls = this.souls.filter((q) => { q.t += dt; if (q.t > 1.7) return gone(q.m); q.m.position.y += dt * 2.6; q.m.rotation.y += dt * 4; q.m.scale.setScalar(1 - q.t * 0.35); (q.m.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - q.t / 1.7); return true; });
     this.birds = this.birds.filter((b) => { b.t += dt; if (b.t < 0) return true; b.m.position.addScaledVector(b.v, dt); b.v.x *= 1 + dt * 0.35; b.v.z *= 1 + dt * 0.35; b.m.scale.set(1, 1 + Math.sin(b.t * b.w) * 7, 1).multiplyScalar(0.9 * big); if (b.t > 3.6) { this.group.remove(b.m); return false; } return true; });
     this.bits = this.bits.filter((b) => { b.t += dt; b.v.y -= 12 * dt; b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += b.spin * dt; b.m.scale.setScalar(Math.max(0.01, 1 - b.t / b.life) * 1.3); if (b.t > b.life) { this.group.remove(b.m); return false; } return true; });
     this.rings = this.rings.filter((b) => { b.t += dt; const k = Math.min(1, b.t / b.life), s = b.from + (b.to - b.from) * (1 - (1 - k) ** 2); b.m.scale.set(s, 1, s); (b.m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85; if (k >= 1) { this.group.remove(b.m); b.m.geometry.dispose(); return false; } return true; });

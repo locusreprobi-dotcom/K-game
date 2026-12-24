@@ -1,14 +1,24 @@
 import * as THREE from 'three';
+import { SKINS, type Skin } from '../skins.ts';
 
 export const C = {
   grass: '#6f8a52', pine: '#3f7458', leaf: '#6b9a4c', path: '#b08d64', stone: '#7f8393', stoneLight: '#a0a3b0', stoneDark: '#5d6172',
   cliff: '#8a7a80', timber: '#6a4c3e', timberDark: '#4b352e', thatch: '#a88858', tile: '#74564a', plaster: '#c3bcb4', water: '#5a7fa8', glow: '#ffc266', cyan: '#5ff0dc', violet: '#c77dff',
   gold: '#d2a03c', skin: '#d9a986', steel: '#a9b0c2',
 };
-export const TEAM = ['#2f6fe0', '#d8323c'];
-/** Calmer team tones for roofs and cloth in the scenery. */
-export const ROOF = ['#34609f', '#b0463f'];
-export const CLOAK = ['#3a5a9c', '#a33f48'];
+/** Skin of each side, and the plain team colour taken from it. */
+export const WORN: [Skin, Skin] = [SKINS[0], SKINS[1]];
+export const TEAM = [SKINS[0].main, SKINS[1].main];
+/** Bright team colour for rings, dots and labels. */
+export const uiOf = (side: number) => WORN[side].ui;
+/** Placeholders for scenery that is repainted whenever the skins change. */
+export const ROOF = ['@0', '@1'];
+const PAINTED: { col: THREE.BufferAttribute; base: Float32Array; marks: [number, number, number][] }[] = [];
+export function wear(a: number, b: number) {
+  WORN[0] = SKINS[a]; WORN[1] = SKINS[b]; TEAM[0] = SKINS[a].main; TEAM[1] = SKINS[b].main;
+  const c = [new THREE.Color(SKINS[a].roof), new THREE.Color(SKINS[b].roof)];
+  for (const q of PAINTED) { for (const [from, to, side] of q.marks) for (let i = from; i < to; i += 3) { q.col.array[i] = q.base[i] * c[side].r; q.col.array[i + 1] = q.base[i + 1] * c[side].g; q.col.array[i + 2] = q.base[i + 2] * c[side].b; } q.col.needsUpdate = true; }
+}
 
 export function rng(seed: number) {
   let a = seed;
@@ -22,7 +32,9 @@ export type Rot = [number, number, number];
 export class Geo {
   pos: number[] = []; col: number[] = [];
   private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
-  private r: () => number;
+  private r: () => number; private marks: [number, number, number][] = [];
+  /** Real colour, or white plus a note for team paint. */
+  private paint(c: string, n: number) { if (c[0] !== '@') return new THREE.Color(c); const f = this.col.length; this.marks.push([f, f + n, Number(c[1])]); return new THREE.Color('#ffffff'); }
   constructor(seed = 1) { this.r = rng(seed); }
 
   /** Everything added inside `fn` is placed at this transform. */
@@ -33,7 +45,7 @@ export class Geo {
   add(g: THREE.BufferGeometry, color: string, x = 0, y = 0, z = 0, rot: Rot = [0, 0, 0], vary = 0.05) {
     const n = g.index ? g.toNonIndexed() : g, p = n.attributes.position;
     m4.compose(v.set(x, y, z), q.setFromEuler(e.set(...rot)), s1).premultiply(this.stack[this.stack.length - 1]);
-    const c = new THREE.Color(color), k = 1 + (this.r() - 0.5) * 2 * vary;
+    const c = this.paint(color, p.count * 3), k = 1 + (this.r() - 0.5) * 2 * vary;
     for (let i = 0; i < p.count; i += 3) {
       const f = k * (1 + (this.r() - 0.5) * vary);
       for (let j = i; j < i + 3; j++) { v.fromBufferAttribute(p, j).applyMatrix4(m4); this.pos.push(v.x, v.y, v.z); this.col.push(c.r * f, c.g * f, c.b * f); }
@@ -57,7 +69,7 @@ export class Geo {
     return this;
   }
   tri(a: number[], b: number[], c: number[], color: string, k = 1) {
-    const col = new THREE.Color(color), m = this.stack[this.stack.length - 1];
+    const col = this.paint(color, 9), m = this.stack[this.stack.length - 1];
     for (const p of [a, b, c]) { v.set(p[0], p[1], p[2]).applyMatrix4(m); this.pos.push(v.x, v.y, v.z); this.col.push(col.r * k, col.g * k, col.b * k); }
   }
   quad(a: number[], b: number[], c: number[], d: number[], color: string, k = 1) { this.tri(a, b, c, color, k); this.tri(a, c, d, color, k * 0.97); }
@@ -66,6 +78,7 @@ export class Geo {
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.marks.length) { PAINTED.push({ col: g.attributes.color as THREE.BufferAttribute, base: Float32Array.from(this.col), marks: this.marks }); const c = [0, 1].map((k) => new THREE.Color(WORN[k].roof)); for (const [f, t, k] of this.marks) for (let i = f; i < t; i += 3) { const a = g.attributes.color.array; a[i] *= c[k].r; a[i + 1] *= c[k].g; a[i + 2] *= c[k].b; } }
     g.computeVertexNormals(); g.computeBoundingSphere();
     return g;
   }
@@ -73,18 +86,18 @@ export class Geo {
 }
 
 /** Area covered by the ground painting, metres from the centre. */
-export const GROUND = { x: 150, n: 128, s: 110 };
+export const GROUND = { x: 186, n: 160, s: 140 };
 /** Shared uniforms: fog of war, closing fog, time. */
 export const U = {
-  uVis: { value: null as THREE.Texture | null }, uZone: { value: 999 }, uTime: { value: 0 }, uFull: { value: 0 }, uDusk: { value: 0 },
+  uVis: { value: null as THREE.Texture | null }, uZone: { value: 999 }, uTime: { value: 0 }, uFull: { value: 0 }, uDusk: { value: 0 }, uWet: { value: 0 }, uGloom: { value: 0 },
 };
 export const VIS_GLSL = /* glsl */ `
-uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull; uniform float uDusk;
+uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull; uniform float uDusk; uniform float uGloom;
 vec3 dusk(vec3 c, vec3 w) {
   // Slow cloud shadows make some places brighter than others.
   float cl = sin(w.x * 0.031 + uTime * 0.035 + sin(w.z * 0.043) * 1.7) + sin(w.z * 0.037 - uTime * 0.022 + sin(w.x * 0.027 + 2.0) * 1.9) + 0.5 * sin((w.x + w.z) * 0.071 + uTime * 0.05);
-  float sunny = smoothstep(-0.9, 0.7, cl); c *= mix(vec3(0.70, 0.76, 0.90), vec3(1.07, 1.04, 0.98), sunny);
-  vec2 uv = (w.xz + vec2(108.0, 81.0)) / vec2(216.0, 162.0);
+  float sunny = smoothstep(-0.9, 0.7, cl) * (1.0 - uGloom * 0.8); c *= mix(vec3(0.78, 0.84, 0.95), vec3(1.07, 1.04, 0.98), sunny);
+  vec2 uv = (w.xz + vec2(144.0, 108.0)) / vec2(288.0, 216.0);
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
   float vis = max(uFull, mix(0.35, texture2D(uVis, clamp(uv, 0.0, 1.0)).r, inside));
   float l = dot(c, vec3(0.3, 0.55, 0.15));
@@ -98,10 +111,10 @@ vec3 dusk(vec3 c, vec3 w) {
 }`;
 
 /** Adds dusk fog of war (and optional sway or rim light) to a built-in material. */
-export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; rim?: string; ground?: { value: THREE.Texture | null } } = {}): T {
+export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; rim?: THREE.Color; ground?: { value: THREE.Texture | null } } = {}): T {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
-    if (opt.rim) s.uniforms.uRim = { value: new THREE.Color(opt.rim) };
+    if (opt.rim) s.uniforms.uRim = { value: opt.rim };
     if (opt.ground) s.uniforms.uGround = opt.ground;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; uniform float uTime; ${opt.ground ? 'attribute float aRock; varying float vRock;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -117,8 +130,12 @@ export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; 
         #else
           vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${VIS_GLSL}\n${opt.rim ? 'uniform vec3 uRim;' : ''}${opt.ground ? 'uniform sampler2D uGround; varying float vRock;' : ''}`)
-      .replace('#include <color_fragment>', opt.ground ? `vec3 paint = texture2D(uGround, (vW.xz + vec2(${GROUND.x}.0, ${GROUND.n}.0)) / vec2(${2 * GROUND.x}.0, ${GROUND.n + GROUND.s}.0)).rgb; diffuseColor.rgb = mix(paint, vColor.rgb, vRock);` : '#include <color_fragment>')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${VIS_GLSL}\n${opt.rim ? 'uniform vec3 uRim;' : ''}${opt.ground ? 'uniform sampler2D uGround; varying float vRock; uniform float uWet; const vec3 LUM = vec3(0.3, 0.6, 0.1); float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }' : ''}`)
+      .replace('#include <color_fragment>', opt.ground ? `vec2 gs = vec2(${2 * GROUND.x}.0, ${GROUND.n + GROUND.s}.0), gu = (vW.xz + vec2(${GROUND.x}.0, ${GROUND.n}.0)) / gs; vec3 paint = texture2D(uGround, gu).rgb;
+        // Painted light and dark become real bumps, with a finer grain of soil on top.
+        float g0 = dot(paint, LUM) + gn(vW.xz * 2.6) * 0.045 + gn(vW.xz * 7.0) * 0.03, gx = dot(texture2D(uGround, gu + vec2(0.16, 0.0) / gs).rgb, LUM) + gn((vW.xz + vec2(0.16, 0.0)) * 2.6) * 0.045 + gn((vW.xz + vec2(0.16, 0.0)) * 7.0) * 0.03, gz = dot(texture2D(uGround, gu + vec2(0.0, 0.16) / gs).rgb, LUM) + gn((vW.xz + vec2(0.0, 0.16)) * 2.6) * 0.045 + gn((vW.xz + vec2(0.0, 0.16)) * 7.0) * 0.03;
+        paint *= (0.9 + gn(vW.xz * 0.9) * 0.2) * mix(1.0, 0.84, uWet); diffuseColor.rgb = mix(paint, vColor.rgb * (0.88 + gn(vW.xz * 1.4 + vW.y) * 0.24), vRock);` : '#include <color_fragment>')
+      .replace('#include <normal_fragment_maps>', opt.ground ? '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix * vec4(g0 - gx, 0.0, g0 - gz, 0.0)).xyz * 5.0 * (1.0 - vRock));' : '#include <normal_fragment_maps>')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         ${opt.rim ? 'float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2); gl_FragColor.rgb += uRim * rim * 0.55;' : ''}
         gl_FragColor.rgb = dusk(gl_FragColor.rgb, vW);`);

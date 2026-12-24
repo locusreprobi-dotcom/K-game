@@ -3,7 +3,7 @@ import '@fontsource/cinzel/latin-ext-600.css';
 import '@fontsource-variable/plus-jakarta-sans';
 import './style.css';
 import type { ServerMsg } from '../../shared/types.ts';
-import { HAMLETS, SITES, dist } from '../../shared/map.ts';
+import { HAMLETS, HOMES, NEAR_WOOD, SITES, dist } from '../../shared/map.ts';
 import { el } from './dom.ts';
 import { Game, soundscape } from './game.ts';
 import { Hud } from './hud.ts';
@@ -11,7 +11,10 @@ import { Music } from './music.ts';
 import { Local, Online, type Link } from './net.ts';
 import { Screens, loadPrefs, savePrefs, type Prefs } from './screens.ts';
 import { Sfx } from './sfx.ts';
+import { SKINS } from './skins.ts';
 import { STEPS } from './text.ts';
+import { Figure } from './world/figure.ts';
+import { standY } from './world/terrain.ts';
 import { Stage } from './world/stage.ts';
 
 const ui = document.getElementById('ui')!, prefs = loadPrefs();
@@ -28,11 +31,21 @@ let quality: Prefs['quality'] = 'medium';
 const play = (what: 'menu' | 'match') => { if (music === what) return; music = what; if (what === 'menu') sound.menu(); else sound.match(); };
 
 const screens = new Screens(ui, prefs, {
-  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || 'Ty', receive); },
+  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || 'Ty', receive); const l = link; queueMicrotask(() => l.send({ m: 'skin', n: prefs.skin })); },
   host() { connect(null); }, join(code) { connect(code); }, quit() { home(); },
   ready(on) { link?.send({ m: 'ready', on }); }, surrender() { link?.send({ m: 'surrender' }); screens.close(); },
+  skin(n) { dress(n); link?.send({ m: 'skin', n }); }, show: parade,
   resume() { screens.close(); if (link) link.paused = false; }, prefs: apply,
 });
+/** Colours of the interface follow the skins on the field. */
+function paint(a: number, b: number) { stage.wear(a, b); const st = document.documentElement.style; [a, b].forEach((n, i) => { const k = i ? 'red' : 'blue'; st.setProperty(`--${k}`, SKINS[n].ui); st.setProperty(`--${k}-bg`, `color-mix(in srgb, ${SKINS[n].cloak} 58%, #14102a)`); }); }
+let line: Figure[] = [];
+/** Shows the whole team in front of the castle. */
+function parade(on: boolean) { for (const f of line) stage.scene.remove(f.root); line = []; if (on) { stage.orbit = null; stage.look(HOMES[0].x - 4.6, HOMES[0].z + 0.5, 25); dress(prefs.skin); } else { stage.orbit = 0; stage.look(0, 2, 190); } }
+function dress(n: number) {
+  if (game) return; paint(n, (n + 1) % SKINS.length); if (screens.open !== 'skins' && !line.length && stage.orbit !== null) return; for (const f of line) stage.scene.remove(f.root);
+  line = ([null, 'king', 'knight', 'witch', 'thief', 'peasant'] as const).map((role, i) => { const f = new Figure(0), x = HOMES[0].x - 1.9 + (i % 3) * 3.4 + Math.floor(i / 3) * 1.7, z = HOMES[0].z - 2.2 + Math.floor(i / 3) * 4; f.role = role; f.own = !!role; f.root.position.set(x, standY(x, z), z); f.heading = -0.15 + (1 - (i % 3)) * 0.16; f.root.rotation.y = f.heading; stage.scene.add(f.root); return f; });
+}
 hud.modal = () => screens.open !== '';
 
 function connect(code: string | null) {
@@ -43,16 +56,16 @@ function connect(code: string | null) {
   });
 }
 function leave() { link?.close(); link = null; room = null; step = -1; veil.classList.remove('on'); game?.dispose(); game = null; hud.bind(null); hud.show(false); }
-function home(note = '') { leave(); setUrl(null); stage.orbit = 0; stage.look(0, 2, 150); stage.setTime(0.3); stage.setVision(null); play('menu'); screens.menu(null, note); }
+function home(note = '') { leave(); setUrl(null); stage.orbit = 0; stage.look(0, 2, 190); stage.setTime(0.3); stage.setVision(null); play('menu'); screens.menu(null, note); }
 function menu() { if (!game || !link) return; if (screens.open) { screens.close(); link.paused = false; } else { if (link.solo) link.paused = true; screens.pause(link.solo); } }
 
 function receive(m: ServerMsg) {
   switch (m.m) {
-    case 'room': room = m; if (!m.bot) { setUrl(m.code); if (m.phase === 'lobby') screens.room(m); if (m.phase === 'end') screens.rematch(m); } break;
+    case 'room': if (!m.bot && !room) link?.send({ m: 'skin', n: prefs.skin }); room = m; if (!m.bot) { setUrl(m.code); if (m.phase === 'lobby') screens.room(m); if (m.phase === 'end') screens.rematch(m); } break;
     case 'start':
-      screens.close(); game?.dispose(); hud.show(true);
+      screens.close(); parade(false); stage.orbit = null; game?.dispose(); paint(m.skins[0], m.skins[1]); hud.show(true);
       game = new Game(m.side, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; hud.bind(game); music = ''; play('match');
-      if (kind === 'tutorial') lesson(0); else hud.big(m.side ? 'Grasz czerwonymi' : 'Grasz niebieskimi', 'Chroń swojego króla. Znajdź i pokonaj króla rywala.'); break;
+      if (kind === 'tutorial') lesson(0); else hud.big(`Twój strój: ${SKINS[m.skins[m.side]].name}`, 'Chroń swojego króla. Znajdź i pokonaj króla rywala.'); break;
     case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
     case 'pause': veil.textContent = m.left === null ? '' : `Rywal stracił połączenie. Czekamy jeszcze ${m.left} s.`; veil.classList.toggle('on', m.left !== null); break;
     case 'end': {
@@ -66,12 +79,12 @@ function receive(m: ServerMsg) {
 }
 
 // ---------- tutorial ----------
-const GOAL = { x: -44, z: -46 }; let sawPrint = false;
+const GOAL = { x: -70, z: -60 }; let sawPrint = false;
 function lesson(i: number) {
   step = i; sawPrint = false; const s = STEPS[i]; hud.tutorial.hidden = false; hud.tutorial.replaceChildren(el('span', { class: 'who' }, `Lekcja ${i + 1} z ${STEPS.length}`), el('h3', {}, s.title), el('p', {}, s.body));
   if (!game) return; game.onHoverPrint = (king) => { if (king) sawPrint = true; };
-  const at = [GOAL, SITES[0], SITES[5], null, HAMLETS[0], { x: -20, z: -33 }, { x: 4, z: -5 }][i]; game.mark(at); if (i > 0) sfx.flag(true);
-  if (at && i > 0) stage.look(i === 1 ? -76 : at.x, i === 1 ? -24 : i === 2 ? -20 : at.z, i > 4 ? 62 : 76);
+  const at = [GOAL, SITES[0], SITES[NEAR_WOOD[0]], null, HAMLETS[0], { x: -60, z: -44 }, { x: -35, z: -45 }, { x: 4, z: -5 }][i]; game.mark(at); if (i > 0) sfx.flag(true);
+  if (at && i > 0) stage.look(i === 1 ? -108 : i === 2 ? -84 : at.x, i === 1 ? -44 : i === 2 ? -28 : at.z, i > 5 ? 66 : i === 1 || i === 2 ? 100 : 80);
 }
 function teach() {
   const s = game?.snap; if (!s || step < 0) return; const near = (r: string, p: { x: number; z: number }, d: number) => s.units.some((q) => q.role === r && dist(q, p) < d);
@@ -80,7 +93,8 @@ function teach() {
   else if (step === 2 && s.units.some((q) => q.load === 'wood')) lesson(3);
   else if (step === 3 && (s.queue.length || s.units.filter((q) => q.role === 'knight').length > 1)) lesson(4);
   else if (step === 4 && s.hamlets[0].owner === 0) lesson(5);
-  else if (step === 5 && sawPrint) lesson(6);
+  else if (step === 5 && s.towers.some((t) => t.side === 0)) lesson(6);
+  else if (step === 6 && sawPrint) lesson(7);
 }
 
 // ---------- wiring ----------
@@ -88,10 +102,10 @@ const wake = () => { void sound.unlock(); void sfx.unlock(); };
 addEventListener('pointerdown', wake); addEventListener('keydown', wake); addEventListener('resize', () => stage.resize());
 addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !game) return; if (!screens.open && game.cancel()) return; if (['', 'pause', 'settings', 'rules'].includes(screens.open)) menu(); });
 ui.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.btn')) sfx.click(); });
-apply(prefs); stage.setQuality(prefs.quality); quality = prefs.quality;
-stage.look(0, 2, 150, true); stage.setTime(0.3); stage.orbit = 0; stage.setVision(null); play('menu'); screens.menu(invite());
+paint(prefs.skin, (prefs.skin + 1) % SKINS.length); apply(prefs); stage.setQuality(prefs.quality); quality = prefs.quality;
+stage.look(0, 2, 190, true); stage.setTime(0.3); stage.orbit = 0; stage.setVision(null); play('menu'); screens.menu(invite());
 // A refresh during a match goes straight back to the same seat.
 { const c = invite(); let seat: string | null = null; try { seat = c && sessionStorage.getItem(`seat:${c}`); } catch { /* private mode */ } if (c && seat) connect(c); }
 let last = performance.now(), heard = 0;
-stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game?.update(dt); stage.update(dt); if (game) { hud.labels(game); hud.places(game); } stage.render(); if (now - heard > 400) { heard = now; sound.ambience(soundscape(stage.cam, stage.cam.d)); } });
+stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game?.update(dt); for (const f of line) f.update(dt); stage.update(dt); if (game) { hud.labels(game); hud.places(game); } stage.render(); if (now - heard > 400) { heard = now; sound.ambience(soundscape(stage.cam, stage.cam.d)); } });
 if (import.meta.env.DEV) Object.assign(window, { dbg: { stage, hud, screens, sound, sfx, get game() { return game; }, get link() { return link; } } });

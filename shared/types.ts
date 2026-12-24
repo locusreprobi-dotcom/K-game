@@ -1,9 +1,10 @@
 export type Side = 0 | 1;
-export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant';
-export type Buyable = Exclude<Role, 'king'>;
+export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower';
+export type Buyable = Exclude<Role, 'king' | 'tower'>;
 export type Goods = 'food' | 'wood';
 export type Stock = Record<Goods, number>;
 export type Mode = 'idle' | 'walk' | 'fight' | 'work';
+export type Weather = 'sun' | 'rain' | 'fog' | 'storm';
 export interface P { x: number; z: number }
 
 /** Intentions a client may send. Everything is validated on the server. */
@@ -14,19 +15,31 @@ export type Order =
   | { t: 'guard'; ids: number[] }
   | { t: 'stop'; ids: number[] }
   | { t: 'buy'; role: Buyable }
-  | { t: 'crown'; id: number };
+  | { t: 'crown'; id: number }
+  | { t: 'build'; ids: number[]; x: number; z: number }
+  /** Finish or repair an own tower. */
+  | { t: 'help'; ids: number[]; id: number }
+  | { t: 'upgrade'; id: number };
 
 export interface MyUnit extends P {
   id: number; role: Role; mode: Mode; hp: number; masked: boolean; guard: boolean; shield: boolean;
   crown: number; hidden: boolean; outside: number; seen: boolean; site: number | null; load: Goods | null;
+  /** Where this unit is heading, or whom it fights. */
+  aim: { x: number; z: number; foe: boolean } | null;
 }
 /** What a player may know about a rival unit. `role` and `hp` exist only while it is unmasked. */
 export interface Foe extends P { id: string; mode: Mode; masked: boolean; load: Goods | null; role?: Role; hp?: number }
+/** `key` is what an attack order names. `built` and `up` run from 0 to 1; `up` is null unless an upgrade is under way. */
+export interface TowerView extends P { key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null }
 /** A rival footprint. Golden ones belong to a king, or to someone who pretends. */
 export interface Print extends P { a: number; king: boolean; age: number }
 
+export type Blow = 'blade' | 'sweep' | 'stab' | 'magic' | 'arrow';
 export type GameEvent =
-  | { e: 'hit'; x: number; z: number; fx: number; fz: number; kind: 'blade' | 'magic' | 'arrow'; king: boolean }
+  /** A blow begins at (fx, fz), aimed at (x, z), and lands `t` seconds later. */
+  | { e: 'wind'; x: number; z: number; fx: number; fz: number; kind: Blow; t: number; side: Side }
+  /** Someone of `side` is hurt by `n`. */
+  | { e: 'hit'; x: number; z: number; fx: number; fz: number; kind: Blow; n: number; side: Side; king: boolean }
   | { e: 'slain'; x: number; z: number; mine: boolean; role: Role }
   | { e: 'found'; x: number; z: number }
   | { e: 'alarm'; x: number; z: number; king: boolean }
@@ -37,14 +50,16 @@ export type GameEvent =
   | { e: 'spawn'; role: Role }
   | { e: 'zone'; stage: 'warn' | 'start' | 'unmask' }
   | { e: 'zoneLoss'; role: Role }
-  | { e: 'denied'; why: Goods | 'limit' };
+  | { e: 'built'; x: number; z: number; level: number }
+  | { e: 'weather'; kind: Weather }
+  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'towers' };
 
 export interface HamletView { owner: Side | null; flag: { side: Side; k: number; paused: boolean } | null; visible: boolean }
 
 export interface Snapshot {
   time: number; side: Side;
   stock: Stock; queue: { role: Role; left: number }[];
-  units: MyUnit[]; foes: Foe[];
+  units: MyUnit[]; foes: Foe[]; towers: TowerView[]; weather: Weather;
   hamlets: HamletView[];
   /** Forests in sight only: [index, trees felled]. */
   forests: [number, number][];
@@ -65,8 +80,9 @@ export interface Summary {
 }
 
 export type ServerMsg =
-  | { m: 'room'; code: string; side: Side; token: string; names: [string, string]; ready: [boolean, boolean]; online: [boolean, boolean]; phase: 'lobby' | 'play' | 'end'; bot: boolean }
-  | { m: 'start'; side: Side }
+  | { m: 'room'; code: string; side: Side; token: string; names: [string, string]; skins: [number, number]; ready: [boolean, boolean]; online: [boolean, boolean]; phase: 'lobby' | 'play' | 'end'; bot: boolean }
+  /** `skins` are listed by side: blue corner first. */
+  | { m: 'start'; side: Side; skins: [number, number] }
   | { m: 'snap'; s: Snapshot }
   | { m: 'pause'; left: number | null }
   | { m: 'end'; summary: Summary; side: Side }
@@ -76,6 +92,7 @@ export type ClientMsg =
   | { m: 'create'; name: string }
   | { m: 'join'; code: string; name: string; token?: string }
   | { m: 'ready'; on: boolean }
+  | { m: 'skin'; n: number }
   | { m: 'order'; o: Order }
   | { m: 'surrender' }
   | { m: 'leave' };

@@ -1,5 +1,5 @@
 import { CFG } from './config.ts';
-import { FIELDS, FORESTS, HAMLETS, HOMES, dist, isHome, mirror } from './map.ts';
+import { FIELDS, FORESTS, HAMLETS, HOMES, NEAR_WOOD, dist, isHome, mirror } from './map.ts';
 import type { Buyable, MyUnit, Order, P, Role, Side, Snapshot } from './types.ts';
 
 const FIGHT: Role[] = ['knight', 'witch', 'thief'], MIDDLE: P = { x: 0, z: 0 };
@@ -11,7 +11,7 @@ export class Bot {
   /** Where golden footprints or the king himself were last noticed. */
   private trail: { at: P; time: number } | null = null;
   private plan: { at: P; until: number } | null = null;
-  private crownAt = 90; private hideAt = 20;
+  private crownAt = 90; private towerAt = 80; private hideAt = 20;
   private side: Side; private level: 'easy' | 'normal'; private rnd: () => number;
   constructor(side: Side, level: 'easy' | 'normal', rnd: () => number = Math.random) { this.side = side; this.level = level; this.rnd = rnd; }
 
@@ -23,7 +23,7 @@ export class Bot {
     this.next = s.time + (easy ? 3 : 1.1) + this.rnd() * 0.5;
     const king = s.units.find((u) => u.role === 'king'); if (!king) return out;
     const men = s.units.filter((u) => FIGHT.includes(u.role)), hands = s.units.filter((u) => u.role === 'peasant'), home = HOMES[this.side];
-    this.work(s, hands, out); this.buy(s, men.length, hands.length, out); this.moveKing(s, king, men, out);
+    this.work(s, hands, out); this.fortify(s, hands, out); this.buy(s, men.length, hands.length, out); this.moveKing(s, king, men, out);
 
     // A few stay with the king, everyone else marches as one army.
     const keep = easy ? 1 : men.length > 5 ? 2 : 1, guards = men.filter((u) => u.guard).slice(0, keep);
@@ -31,7 +31,7 @@ export class Bot {
     const army = men.filter((u) => !guards.includes(u)); if (!army.length) return out;
     const prey = s.foes.find((f) => f.role === 'king');
     if (prey && !easy) { const ids = army.filter((u) => dist(u, prey) < 45).map((u) => u.id); if (ids.length) { out.push({ t: 'attack', ids, target: prey.id }); return out; } }
-    const threat = s.foes.filter((f) => dist(f, home) < 34 || dist(f, king) < 18)[0];
+    const threat = s.foes.filter((f) => dist(f, home) < 40 || dist(f, king) < 18)[0];
     if (threat) { this.march(s, army, threat, out); return out; }
     if (army.some((u) => u.mode === 'fight')) { const at = army.find((u) => u.mode === 'fight')!; this.march(s, army.filter((u) => u.mode !== 'fight' && dist(u, at) < 40), at, out); return out; }
     if (this.plan && s.time < this.plan.until && army.some((u) => dist(u, this.plan!.at) > 5)) { this.march(s, army, this.plan.at, out); return out; }
@@ -41,15 +41,26 @@ export class Bot {
 
   /** What the army should do next. */
   private goal(s: Snapshot, size: number): P {
-    const order = this.side ? [2, 1, 0] : [0, 1, 2], easy = this.level === 'easy', foeHome = HOMES[1 - this.side];
-    if (s.zone && s.zone < 110) return this.trail && s.time - this.trail.time < 25 ? clampZone(this.trail.at, s.zone) : { x: (this.rnd() - 0.5) * 24, z: (this.rnd() - 0.5) * 24 };
+    const order = this.side ? [2, 1, 0, 4, 3] : [0, 1, 2, 3, 4], easy = this.level === 'easy', foeHome = HOMES[1 - this.side];
+    if (s.zone && s.zone < 140) return this.trail && s.time - this.trail.time < 25 ? clampZone(this.trail.at, s.zone) : { x: (this.rnd() - 0.5) * 24, z: (this.rnd() - 0.5) * 24 };
     if (s.hamlets[order[0]].owner !== this.side) return HAMLETS[order[0]];
     if (this.trail && s.time - this.trail.time < 30 && size >= 3) return this.trail.at;
+    if (s.time > 45 && s.hamlets[order[3]].owner !== this.side) return HAMLETS[order[3]];
     if (s.hamlets[1].owner !== this.side) return s.time > (easy ? 150 : 60) ? HAMLETS[1] : HOMES[this.side];
     if (size < 4 || (easy && s.time < 330)) return this.rnd() < 0.5 ? HAMLETS[1] : HAMLETS[order[0]];
-    if (s.hamlets[order[2]].owner !== this.side) return HAMLETS[order[2]];
+    for (const i of [4, 2]) if (s.hamlets[order[i]].owner !== this.side) return HAMLETS[order[i]];
     const field = FIELDS[this.side ? 0 : 2], wood = this.side ? FORESTS[1] : mirror(FORESTS[1]);
     return [field, wood, foeHome][Math.floor(this.rnd() * (size >= 6 ? 3 : 2))];
+  }
+  /** Watchtowers beside own villages, then stronger ones. */
+  private fortify(s: Snapshot, hands: MyUnit[], out: Order[]) {
+    const easy = this.level === 'easy', mine = s.towers.filter((t) => t.side === this.side), open = mine.find((t) => t.built < 1 || t.hp < 0.6);
+    if (s.zone || s.time < this.towerAt || !hands.length) return; this.towerAt = s.time + (easy ? 90 : 30) + this.rnd() * 25;
+    if (open) { const u = hands.slice().sort((a, b) => dist(a, open) - dist(b, open))[0]; if (dist(u, open) < 70) out.push({ t: 'help', ids: [u.id], id: open.id! }); return; }
+    const up = mine.find((t) => t.level < (easy ? 1 : 2) && t.up === null); if (up && mine.length > 1 && s.stock.wood > 60 && s.stock.food > 45) { out.push({ t: 'upgrade', id: up.id! }); return; }
+    if (mine.length >= (easy ? 2 : 4) || s.stock.wood < CFG.tower.cost[0].wood + 12) return;
+    const at = [...HAMLETS.filter((_, i) => s.hamlets[i].owner === this.side && (i !== 1 || s.time > 200)), FIELDS[this.side ? 2 : 0]].filter((h) => !mine.some((t) => dist(t, h) < 20))[0]; if (!at) return;
+    const a = this.rnd() * 6.283, u = hands.slice().sort((p, q) => dist(p, at) - dist(q, at))[0]; out.push({ t: 'build', ids: [u.id], x: at.x + Math.cos(a) * 14.5, z: at.z + Math.sin(a) * 14.5 }); this.towerAt = s.time + 6;
   }
   private march(s: Snapshot, us: MyUnit[], at: P, out: Order[]) {
     const ids = us.filter((u) => u.mode !== 'fight' && (this.busy.get(u.id) ?? 0) < s.time && dist(u, at) > 6).map((u) => u.id); if (!ids.length) return;
@@ -60,8 +71,8 @@ export class Bot {
 
   /** Keeps wheat and timber in balance; nobody works in the fog. */
   private work(s: Snapshot, hands: MyUnit[], out: Order[]) {
-    if (s.zone && s.zone < 105) { const ids = hands.filter((u) => u.mode !== 'walk' && Math.hypot(u.x, u.z) > s.zone! - 14).map((u) => u.id); if (ids.length) out.push({ t: 'move', ids, x: 0, z: 0 }); return; }
-    const field = this.side ? 2 : 0, wood = FIELDS.length + (this.side ? 6 : 1), onWood = hands.filter((u) => u.site !== null && u.site >= FIELDS.length).length, want = Math.round(hands.length * (s.stock.wood > s.stock.food + 15 ? 0.25 : 0.45));
+    if (s.zone && s.zone < 140) { const ids = hands.filter((u) => u.mode !== 'walk' && Math.hypot(u.x, u.z) > s.zone! - 14).map((u) => u.id); if (ids.length) out.push({ t: 'move', ids, x: 0, z: 0 }); return; }
+    const field = this.side ? 2 : 0, wood = NEAR_WOOD[this.side], onWood = hands.filter((u) => u.site !== null && u.site >= FIELDS.length).length, want = Math.round(hands.length * (s.stock.wood > s.stock.food + 15 ? 0.25 : 0.45));
     let n = onWood;
     for (const u of hands) if (u.site === null && u.mode === 'idle') { const w = n < want; if (w) n++; out.push({ t: 'gather', ids: [u.id], site: w ? wood : field }); }
     const move = hands.find((u) => u.load === null && u.mode === 'work' && (n < want ? u.site === field : n > want + 1 && u.site !== field)); if (move && this.rnd() < 0.15) out.push({ t: 'gather', ids: [move.id], site: n < want ? wood : field });
@@ -76,7 +87,7 @@ export class Bot {
     }
     if (s.zone && Math.hypot(king.x, king.z) > s.zone - 16) { go(clampZone(king, s.zone - 18), 2); return; }
     // Among working peasants nobody stands out.
-    if (!s.zone && king.site === null && king.mode === 'idle' && s.time > this.hideAt) { this.hideAt = s.time + 60; out.push({ t: 'gather', ids: [king.id], site: this.rnd() < 0.6 ? (this.side ? 2 : 0) : FIELDS.length + (this.side ? 6 : 1) }); this.busy.set(king.id, s.time + 20); return; }
+    if (!s.zone && king.site === null && king.mode === 'idle' && s.time > this.hideAt) { this.hideAt = s.time + 60; out.push({ t: 'gather', ids: [king.id], site: this.rnd() < 0.6 ? (this.side ? 2 : 0) : NEAR_WOOD[this.side] }); this.busy.set(king.id, s.time + 20); return; }
     if (s.zone && king.site !== null) { go(clampZone(home, s.zone - 20), 4); return; }
     if (king.hp < 0.7 && !isHome(this.side, king) && !s.zone) go(home, 8);
   }
@@ -84,7 +95,7 @@ export class Bot {
   private buy(s: Snapshot, men: number, hands: number, out: Order[]) {
     if (s.units.length + s.queue.length >= CFG.maxUnits) return;
     const more = s.queue.filter((q) => q.role === 'peasant').length, ok = (r: Buyable) => s.stock.food >= CFG.cost[r].food && s.stock.wood >= CFG.cost[r].wood, count = (r: Role) => s.units.filter((u) => u.role === r).length + s.queue.filter((q) => q.role === r).length;
-    if (hands + more < (this.level === 'easy' ? 4 : 5) && s.time < 480) { if (ok('peasant') && (men > 2 || s.time < 60 || hands < 3)) { out.push({ t: 'buy', role: 'peasant' }); return; } }
+    if (hands + more < (this.level === 'easy' ? 4 : 7) && s.time < 480) { if (ok('peasant') && (men > hands - 2 || s.time < 60 || hands < 3)) { out.push({ t: 'buy', role: 'peasant' }); return; } }
     const wish: Buyable = count('knight') <= count('witch') + 1 ? 'knight' : count('thief') < 1 ? 'thief' : 'witch';
     if (ok(wish)) out.push({ t: 'buy', role: wish });
     else if (this.level === 'normal' && s.time > this.crownAt && s.stock.wood > CFG.crownCost + 14) { const u = s.units.find((q) => q.role === 'peasant' && !q.crown); this.crownAt = s.time + 100 + this.rnd() * 60; if (u) out.push({ t: 'crown', id: u.id }); }

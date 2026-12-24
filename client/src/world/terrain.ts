@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { BRIDGES, CASTLES, H, W, bank, dist, onBridge, roadDist } from '../../../shared/map.ts';
+import { BRIDGES, CASTLES, FIELDS, H, HAMLETS, HOMES, HOUSES, ROADS, VILLAGE_R, W, bank, biomeAt, onBridge } from '../../../shared/map.ts';
 import { C, GROUND, Geo, U, VIS_GLSL, duskify, rng, solidMat } from './geo.ts';
 import { groundTexture } from './ground.ts';
+import { LAND } from './theme.ts';
 
 const hash = (i: number, j: number) => { const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return n - Math.floor(n); };
 function noise(x: number, z: number) {
@@ -16,13 +17,23 @@ function cliff(x: number, z: number) {
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const px = (i + a + 0.15 + hash(i + a, j + b) * 0.7) * s, pz = (j + b + 0.15 + hash(j + b, i + a + 7) * 0.7) * s, d = Math.hypot(px - x, pz - z); if (d < best) { best = d; id = hash(i + a + 3, j + b + 11); } }
   return id;
 }
-/** Ground height. Gentle inside the valley, rock walls outside it. */
+/** How far roads and buildings are, on a coarse grid: the land is level around them. */
+const LV = 2, LW = Math.ceil((2 * GROUND.x) / LV) + 1, LH = Math.ceil((GROUND.n + GROUND.s) / LV) + 1, LEVEL = new Float32Array(LW * LH).fill(1);
+{
+  const press = (x: number, z: number, r0: number, r1: number) => { for (let j = Math.max(0, Math.floor((z - r1 + GROUND.n) / LV)); j <= Math.min(LH - 1, (z + r1 + GROUND.n) / LV); j++) for (let i = Math.max(0, Math.floor((x - r1 + GROUND.x) / LV)); i <= Math.min(LW - 1, (x + r1 + GROUND.x) / LV); i++) { const v = smooth(r0, r1, Math.hypot(i * LV - GROUND.x - x, j * LV - GROUND.n - z)); if (v < LEVEL[j * LW + i]) LEVEL[j * LW + i] = v; } };
+  for (const p of ROADS.flat()) press(p.x, p.z, 3, 17); for (const c of CASTLES) press(c.x, c.z, 17, 30); for (const h of HOMES) press(h.x, h.z, 15, 25); HAMLETS.forEach((h, i) => press(h.x, h.z, VILLAGE_R[i] + 1, VILLAGE_R[i] + 12)); for (const q of FIELDS) press(q.x, q.z, q.r, q.r + 9); for (const h of HOUSES) press(h.x, h.z, 5, 12);
+}
+function level(x: number, z: number) {
+  const u = Math.max(0, Math.min(LW - 1.001, (x + GROUND.x) / LV)), v = Math.max(0, Math.min(LH - 1.001, (z + GROUND.n) / LV)), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, a = j * LW + i;
+  return (LEVEL[a] * (1 - f) + LEVEL[a + 1] * f) * (1 - g) + (LEVEL[a + LW] * (1 - f) + LEVEL[a + LW + 1] * f) * g;
+}
+/** Hills are higher in the snow and flat in the swamp; the change is gradual. */
+function rough(x: number, z: number) { let s = 0; for (const [a, b] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) s += LAND[biomeAt({ x: x + a, z: z + b })].hill; return s / 5; }
+/** Ground height: rolling land with level roads and yards, rock walls outside the valley. */
 export function height(x: number, z: number): number {
-  const p = { x, z };
-  let y = (noise(x * 0.09, z * 0.09) - 0.5) * 1.1;
-  const flat = Math.min(dist(CASTLES[0], p), dist(CASTLES[1], p));
-  y *= smooth(15, 26, flat) * smooth(0.5, 5, roadDist(p)) * 0.85 + 0.15 * smooth(15, 26, flat);
-  const ex = Math.max(0, Math.abs(x) - W / 2 + 2), north = Math.max(0, -z - H / 2 + 2), south = Math.max(0, z - H / 2 + 2), out = Math.max(ex * (1 - smooth(20, 62, z) * 0.75), north);
+  const p = { x, z }, k = level(x, z); let y = 0;
+  if (k > 0.01) { const n = noise(x * 0.042 + 5, z * 0.042), m = noise(x * 0.11, z * 0.11 + 9); y = k * rough(x, z) * (Math.max(0, n - 0.32) * 6.4 + (m - 0.5) * 1.3); }
+  const ex = Math.max(0, Math.abs(x) - W / 2 + 2), north = Math.max(0, -z - H / 2 + 2), south = Math.max(0, z - H / 2 + 2), out = Math.max(ex * (1 - smooth(20, 90, z) * 0.75), north);
   if (out > 0) { const id = cliff(x, z); y += (out > 0.8 + id * 5 ? 2.6 + id * 3.2 : 0) + (out > 11 + id * 6 ? 3 + id * 3.5 : 0) + smooth(20, 42, out) * 5; }
   y += smooth(0, 12, south) * (0.5 + noise(x * 0.12, z * 0.12) * 1.4);
   const d = bank(p);
@@ -46,10 +57,11 @@ export function buildTerrain(): THREE.Object3D {
   const col = (h: string) => new THREE.Color(h), rock = ['#a08c86', '#8d7b7c', '#786a72', '#b39d90'].map(col), soil = ['#a07a58', '#8c6a4e', '#785a46', '#b38c66'].map(col);
   // Chunks, so that whatever is off screen costs nothing.
   const chunk = 34, chunks = new Map<string, { p: number[]; c: number[]; k: number[] }>(), out = new THREE.Color();
+  const tints = new Map(Object.entries(LAND).map(([n, l]) => [n, new THREE.Color(l.cliff)])), tint = (x: number, z: number) => tints.get(biomeAt({ x, z }))!;
   const face = (a: number, b: number, c: number) => {
     const x = (px[a] + px[b] + px[c]) / 3, z = (pz[a] + pz[b] + pz[c]) / 3, slope = Math.max(py[a], py[b], py[c]) - Math.min(py[a], py[b], py[c]), d = bank({ x, z });
-    const river = d < 1.5 && d > -4, k = slope > (river ? 0.42 : 1.1) || d < -0.3 ? 1 : 0;
-    out.copy((river && Math.abs(x) < W / 2 ? soil : rock)[Math.floor(r() * 4)]).multiplyScalar(0.94 + r() * 0.12);
+    const river = d < 1.5 && d > -4, k = slope > (river ? 0.42 : Math.abs(x) < W / 2 - 4 && Math.abs(z) < H / 2 - 4 ? 9 : 1.1) || d < -0.3 ? 1 : 0;
+    out.copy((river && Math.abs(x) < W / 2 ? soil : rock)[Math.floor(r() * 4)]).multiply(tint(x, z)).multiplyScalar(0.94 + r() * 0.12);
     const key = `${Math.floor((x + 500) / chunk)},${Math.floor((z + 500) / chunk)}`;
     let q = chunks.get(key); if (!q) chunks.set(key, (q = { p: [], c: [], k: [] }));
     for (const n of [a, b, c]) { q.p.push(px[n], py[n], pz[n]); q.c.push(out.r, out.g, out.b); q.k.push(k); }
@@ -69,11 +81,11 @@ export function buildTerrain(): THREE.Object3D {
 }
 
 function water() {
-  const g0 = new THREE.PlaneGeometry(300, 240, 150, 120).rotateX(-Math.PI / 2).toNonIndexed(), p = g0.attributes.position;
+  const g0 = new THREE.PlaneGeometry(372, 300, 186, 150).rotateX(-Math.PI / 2).toNonIndexed(), p = g0.attributes.position;
   // Keep only triangles near the river.
   const pos: number[] = [], bk: number[] = [];
   for (let i = 0; i < p.count; i += 3) {
-    const t = [0, 1, 2].map((k) => ({ x: p.getX(i + k), z: p.getZ(i + k) - 9 })), d = t.map(bank);
+    const t = [0, 1, 2].map((k) => ({ x: p.getX(i + k), z: p.getZ(i + k) - 10 })), d = t.map(bank);
     if (Math.min(...d) > 2.6) continue;
     t.forEach((q, k) => { pos.push(q.x, 0, q.z); bk.push(d[k]); });
   }

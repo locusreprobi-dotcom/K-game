@@ -61,7 +61,7 @@ test('a village belongs to whoever stands in it unopposed', () => {
 });
 
 test('every road leads into the villages, and the wall has no other holes', () => {
-  assert.equal(GATES.length, 8); for (const g of GATES) assert.equal(solid(g), false);
+  assert.equal(GATES.length, 12); for (const g of GATES) assert.equal(solid(g), false);
   for (const h of HAMLETS) assert.ok(findPath(HOMES[0], h).length > 0); for (const q of SITES) assert.equal(solid(q), false);
 });
 
@@ -86,3 +86,21 @@ test('prices and limits are enforced', () => {
 
 test('players cannot command rival units', () => { const s = world(), foe = s.king(1); s.order(0, { t: 'move', ids: [foe.id], x: 0, z: 0 }); assert.equal(foe.path.length, 0); });
 test('every match ends, even if nobody moves', () => { const s = new Sim(3); run(s, CFG.hardEnd + 5); assert.ok(s.over); assert.ok(s.over!.time <= CFG.hardEnd + 1); });
+
+const field = { x: -88, z: -34 };
+test('a peasant builds a tower, it shoots, grows stronger and can be razed', () => {
+  const s = world(), p = s.add(0, 'peasant', field); s.stock[0] = { food: 100, wood: 100 }; s.order(0, { t: 'build', ids: [p.id], x: field.x + 5, z: field.z }); assert.equal(s.towers(0).length, 1); assert.equal(s.stock[0].wood, 100 - CFG.tower.cost[0].wood);
+  const t = s.towers(0)[0]; run(s, 4); assert.ok(t.built < 1); run(s, 10); assert.equal(t.built, 1);
+  s.order(0, { t: 'upgrade', id: t.id }); run(s, CFG.tower.upgradeTime + 0.5); assert.equal(t.level, 1);
+  const k = s.add(1, 'knight', { x: t.x, z: t.z + 14 }); run(s, 3); assert.ok(k.hp < CFG.hp.knight); k.hp = 9999; run(s, 0.2);
+  s.order(1, { t: 'attack', ids: [k.id], target: s.view(1).towers.find((q) => q.side === 0)!.key }); run(s, 40); assert.equal(t.alive, false); assert.equal(s.over, null);
+});
+test('towers need free ground, away from roads, fields and the rival castle', () => {
+  const s = world(), p = s.add(0, 'peasant', HOMES[0]); s.stock[0].wood = 500; for (const at of [HOMES[0], FIELDS[0], HOMES[1], HAMLETS[0]]) s.order(0, { t: 'build', ids: [p.id], ...at }); assert.equal(s.towers(0).length, 0); assert.equal(s.stock[0].wood, 500);
+});
+test('fire burns everyone near the spot, and nobody who left in time', () => {
+  const s = world(), w = s.add(0, 'witch', { x: -88, z: -34 }), a = s.add(1, 'peasant', { x: -79, z: -34 }), b = s.add(1, 'peasant', { x: -78, z: -35 }); run(s, 0.3); s.order(0, { t: 'attack', ids: [w.id], target: name(s, a) }); run(s, 0.7); b.x = -70; b.z = -26; run(s, 0.8); assert.ok(a.hp < CFG.hp.peasant); assert.equal(b.hp, CFG.hp.peasant);
+});
+test('a spy stabs whoever is busy with someone else', () => {
+  const s = world(), k = s.add(1, 'knight', { x: -86, z: -34 }), f = s.add(0, 'knight', { x: -88, z: -34 }), t = s.add(0, 'thief', { x: -86, z: -31.8 }); k.target = f; const seen: string[] = []; for (let i = 0; i < 30; i++) { s.step(); for (const e of s.view(0).events) if (e.e === 'hit') seen.push(`${e.kind}${e.n}`); } assert.ok(t.alive); assert.ok(seen.includes(`stab${CFG.dmg.thief * CFG.stab}`), seen.join());
+});

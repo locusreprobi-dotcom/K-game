@@ -36,10 +36,15 @@ export class Sfx {
   step(vol: number, on: Surface) { this.play(on, vol * 0.13, 1, 0.08); }
   hood() { this.play('swing', 0.3, 0.8); }
   hit(vol: number) { this.play('hit', 0.12 + vol * 0.38); }
+  sweep(vol: number) { this.play('swing', 0.15 + vol * 0.3, 0.7); this.play('crit', 0.08 + vol * 0.3, 0.9); }
+  stab(vol: number) { this.play('hit', 0.1 + vol * 0.35, 1.35); }
+  blast(vol: number) { this.play('crack', 0.06 + vol * 0.26, 1.35); this.play('heavy', 0.1 + vol * 0.3, 0.8); }
   shot(vol: number, magic: boolean) { if (magic) this.play('puff', 0.08 + vol * 0.3, 1.5); else this.play('swing', 0.08 + vol * 0.25, 1.4); }
   fall(vol: number) { this.play('heavy', vol * 0.55); }
   chop(vol: number) { this.play('block', vol * 0.16, 0.75); }
   tree(vol: number) { this.play('heavy', vol * 0.35, 0.7); this.play('crows', vol * 0.18); }
+  thunder() { this.play('roll', 0.4, 0.9 + Math.random() * 0.2, 0.05, 0.35); }
+  build() { this.play('heavy', 0.3, 1.3); this.play('spawn', 0.3, 0.9, 0.05, 0.1); }
   found() { this.play('bell', 0.55, 1, 0); }
   flag(mine: boolean) { if (mine) this.play('fanfare', 0.42, 1.12, 0); else this.play('horn', 0.4, 1.1, 0); }
   horn() { this.play('horn', 0.5, 0.85, 0); this.play('roll', 0.4, 1, 0, 0.7); }

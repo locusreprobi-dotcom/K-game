@@ -1,14 +1,14 @@
 import type { P, Side } from './types.ts';
 
 /** The valley. Everything is symmetric under a 180 degree turn: (x, z) -> (-x, -z). */
-export const W = 216, H = 162;
+export const W = 288, H = 216;
 export const mirror = (p: P): P => ({ x: -p.x, z: -p.z });
-export const dist = (a: P, b: P) => Math.hypot(a.x - b.x, a.z - b.z);
+export const dist = (a: P, b: P) => { const x = a.x - b.x, z = a.z - b.z; return Math.sqrt(x * x + z * z); };
 
 /** Castles are modelled 20 units wide and drawn at this scale. */
 export const CASTLE_SCALE = 1.2;
 export const CASTLES: { x: number; z: number; rot: number }[] = [
-  { x: -86, z: -60, rot: 0.86 }, { x: 86, z: 60, rot: 0.86 + Math.PI },
+  { x: -116, z: -82, rot: 0.86 }, { x: 116, z: 82, rot: 0.86 + Math.PI },
 ];
 export const CASTLE_R = 10;
 /** World point to castle space. The gate faces local +z. */
@@ -27,46 +27,54 @@ export const HOME_R = 14;
 export const HOMES: P[] = [gate(0, 24), gate(1, 24)];
 export const isHome = (side: Side, p: P) => dist(HOMES[side], p) < HOME_R || inCastle(side, p);
 
-export const HAMLETS: P[] = [{ x: -28, z: -50 }, { x: 0, z: 0 }, { x: 28, z: 50 }];
-/** Wheat fields: a safe one near each castle, and a rich one far out that both sides can reach. */
-export interface Site extends P { r: number; kind: 'field' | 'forest'; rich: boolean }
-const near: Site = { x: -84, z: -12, r: 9, kind: 'field', rich: false }, rich: Site = { x: 27, z: -64, r: 7.5, kind: 'field', rich: true };
+/** Five villages: one near each castle, the island, and one farther out on each bank. */
+export const HAMLETS: P[] = [{ x: -46, z: -64 }, { x: 0, z: 0 }, { x: 46, z: 64 }, { x: 34, z: -75 }, { x: -34, z: 75 }];
+/** Wheat fields (rectangles, `w` along local x) and forests (circles). */
+export interface Site extends P { r: number; kind: 'field' | 'forest'; rich: boolean; w: number; d: number; rot: number }
+const field = (x: number, z: number, w: number, d: number, rot: number, rich: boolean): Site => ({ x, z, w, d, rot, r: Math.hypot(w, d) / 2, kind: 'field', rich });
+const near = field(-121, -32, 19, 15, 0.12, false), rich = field(3, -55, 19, 12, -0.1, true);
 export const FIELDS: Site[] = [near, rich, { ...near, ...mirror(near) }, { ...rich, ...mirror(rich) }];
+/** Is a point inside a site, or within `pad` metres of it? */
+export function inSite(q: Site, p: P, pad = 0): boolean {
+  if (q.kind === 'forest') return dist(q, p) < q.r + pad;
+  const dx = p.x - q.x, dz = p.z - q.z, s = Math.sin(q.rot), k = Math.cos(q.rot); return Math.abs(dx * k - dz * s) < q.w / 2 + pad && Math.abs(dx * s + dz * k) < q.d / 2 + pad;
+}
 /** Old stone circles, just to look at. */
-export const RUINS: P[] = [{ x: -84, z: 42 }, { x: 84, z: -42 }];
+export const RUINS: P[] = [{ x: -68, z: -96 }, { x: 68, z: 96 }];
 
 export interface House extends P { rot: number; w: number; d: number; kind: number; mill?: 'water' | 'wind' }
 /** A house of the village around `c`, facing its flag. */
 const round = (c: P, deg: number, r: number, kind: number): House => { const a = (deg * Math.PI) / 180, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r; return { x, z, rot: Math.atan2(c.x - x, c.z - z), w: 6.6, d: 5.2, kind }; };
 /** Radius of the ground that belongs to each village. */
-export const VILLAGE_R = [17, 13.5, 17];
+export const VILLAGE_R = [17, 16, 17, 15, 15];
 const half: House[] = [
   round(HAMLETS[0], -44, 12.2, 1), round(HAMLETS[0], -90, 12.4, 3), round(HAMLETS[0], -137, 12.2, 1), round(HAMLETS[0], 117, 12, 3),
-  { x: 6.3, z: -9.1, rot: -0.6, w: 6, d: 5, kind: 1 }, { x: 13.2, z: -1.8, rot: -1.43, w: 6, d: 5, kind: 3 },
-  { x: -37.5, z: 1.5, rot: -2.5, w: 6.6, d: 5.6, kind: 1, mill: 'water' },
-  { x: -97, z: -19, rot: 0.9, w: 5, d: 5, kind: 2, mill: 'wind' },
+  round(HAMLETS[1], -65, 12.6, 1), round(HAMLETS[1], -9, 12.6, 3),
+  round(HAMLETS[3], -62, 10.6, 3), round(HAMLETS[3], -118, 10.6, 1), round(HAMLETS[3], 100, 10.6, 1),
+  { x: -46.5, z: 6.7, rot: -2.5, w: 6.6, d: 5.6, kind: 1, mill: 'water' },
+  { x: -134, z: -48, rot: 0.9, w: 5, d: 5, kind: 2, mill: 'wind' },
 ];
 export const HOUSES: House[] = [...half, ...half.map((h) => ({ ...h, ...mirror(h), rot: h.rot + Math.PI }))];
 
 /** River axis: u runs along the water, v across it. */
 export const toUV = (p: P) => ({ u: 0.8 * p.x - 0.6 * p.z, v: 0.6 * p.x + 0.8 * p.z });
 export const fromUV = (u: number, v: number): P => ({ x: 0.8 * u + 0.6 * v, z: -0.6 * u + 0.8 * v });
-const bend = (u: number) => 7 * Math.sin(u / 24);
-const split = (u: number) => (Math.abs(u) < 38 ? 24 * Math.cos((Math.PI * u) / 76) ** 2 : 0);
-export const RIVER_W = 4.8;
+const bend = (u: number) => 9 * Math.sin(u / 32);
+const split = (u: number) => (Math.abs(u) < 50 ? 30 * Math.cos((Math.PI * u) / 100) ** 2 : 0);
+export const RIVER_W = 5.6;
 /** Distance to the river bank: negative means water. */
 export function bank(p: P): number {
   const { u, v } = toUV(p);
   let d = Infinity;
   for (let k = -3; k <= 3; k++) {
-    const uu = u + k * 1.6, b = bend(uu), w = split(uu);
+    const uu = u + k * 2, b = bend(uu), w = split(uu);
     d = Math.min(d, Math.hypot(uu - u, v - b - w), Math.hypot(uu - u, v - b + w));
   }
   return d - RIVER_W;
 }
 export interface Bridge extends P { rot: number; len: number; w: number }
-const bridge = (u: number, v: number): Bridge => ({ ...fromUV(u, v), rot: Math.atan2(0.6, 0.8), len: 15, w: 5.4 });
-export const BRIDGES: Bridge[] = [bridge(0, -24), bridge(0, 24), bridge(-62, bend(-62)), bridge(62, bend(62))];
+const bridge = (u: number, v: number): Bridge => ({ ...fromUV(u, v), rot: Math.atan2(0.6, 0.8), len: 17, w: 6 });
+export const BRIDGES: Bridge[] = [bridge(0, -30), bridge(0, 30), bridge(-82, bend(-82)), bridge(82, bend(82))];
 /** Position along (l) and across (c) a bridge. */
 export function onBridge(p: P, pad = 0): { b: Bridge; l: number; c: number } | null {
   for (const b of BRIDGES) {
@@ -76,16 +84,29 @@ export function onBridge(p: P, pad = 0): { b: Bridge; l: number; c: number } | n
   return null;
 }
 
-export type Grove = 'pine' | 'oak' | 'autumn' | 'birch' | 'blossom';
+/** Regions of the valley. They differ in looks only, so both sides play the same map. */
+export type Biome = 'meadow' | 'snow' | 'desert' | 'swamp' | 'autumn' | 'blossom';
+const LANDS: (P & { b: Biome })[] = [
+  { x: -96, z: -66, b: 'meadow' }, { x: -38, z: -58, b: 'meadow' }, { x: -106, z: 6, b: 'autumn' }, { x: -70, z: 18, b: 'autumn' }, { x: 0, z: 0, b: 'blossom' }, { x: 24, z: -36, b: 'blossom' }, { x: -24, z: 38, b: 'blossom' },
+  { x: 40, z: -84, b: 'snow' }, { x: 84, z: -92, b: 'snow' }, { x: 126, z: -70, b: 'snow' }, { x: 100, z: 62, b: 'desert' }, { x: 106, z: 4, b: 'desert' }, { x: 60, z: 20, b: 'desert' }, { x: 48, z: 70, b: 'desert' }, { x: -44, z: 84, b: 'swamp' }, { x: -100, z: 76, b: 'swamp' }, { x: 6, z: 84, b: 'autumn' },
+];
+/** The land at a point, with wavy borders. */
+export function biomeAt(p: P): Biome {
+  const q = { x: p.x + 9 * Math.sin(p.z * 0.085) + 3 * Math.sin(p.z * 0.31), z: p.z + 9 * Math.sin(p.x * 0.077 + 1) + 3 * Math.sin(p.x * 0.29) }; let best: Biome = 'meadow', d = Infinity;
+  for (const l of LANDS) { const e = dist(l, q); if (e < d) { d = e; best = l.b; } } return best;
+}
+export type Grove = 'oak' | 'autumn' | 'birch' | 'blossom' | 'snow' | 'palm' | 'dead';
 export interface Forest extends P { r: number; grove: Grove }
 const F: (P & { r: number })[] = [
-  { x: -98, z: 20, r: 12 }, { x: -58, z: -8, r: 12 }, { x: 0, z: -66, r: 10 }, { x: 52, z: -66, r: 12 }, { x: 18, z: -36, r: 9 },
+  { x: -128, z: 24, r: 13 }, { x: -80, z: -12, r: 14 }, { x: -14, z: -93, r: 11 }, { x: 80, z: -92, r: 14 }, { x: 28, z: -42, r: 11 }, { x: -126, z: 64, r: 12 },
 ];
-const G: [Grove, Grove][] = [['pine', 'birch'], ['autumn', 'pine'], ['birch', 'oak'], ['oak', 'autumn'], ['blossom', 'blossom']];
+const G: [Grove, Grove][] = [['birch', 'palm'], ['autumn', 'palm'], ['oak', 'autumn'], ['snow', 'dead'], ['blossom', 'blossom'], ['dead', 'snow']];
 export const FORESTS: Forest[] = [...F.map((f, i) => ({ ...f, grove: G[i][0] })), ...F.map((f, i) => ({ ...mirror(f), r: f.r, grove: G[i][1] }))];
 export const forestAt = (p: P) => FORESTS.findIndex((f) => dist(f, p) < f.r);
 /** Everything that can be worked: fields first, then forests. */
-export const SITES: Site[] = [...FIELDS, ...FORESTS.map((f): Site => ({ x: f.x, z: f.z, r: f.r, kind: 'forest', rich: false }))];
+/** The handiest forest for each side, as an index into SITES. */
+export const NEAR_WOOD = [FIELDS.length + 1, FIELDS.length + F.length + 1] as const;
+export const SITES: Site[] = [...FIELDS, ...FORESTS.map((f): Site => ({ x: f.x, z: f.z, r: f.r, kind: 'forest', rich: false, w: 0, d: 0, rot: 0 }))];
 
 const b0 = BRIDGES[0], b2 = BRIDGES[2];
 /** Point on a bridge axis, `l` metres from its middle. */
@@ -100,9 +121,9 @@ function curve(p: P[]): P[] {
   out.push(p[p.length - 1]); return out;
 }
 const roads: P[][] = [
-  [gate(0, 6), gate(0, 14), HOMES[0], { x: -48, z: -46 }, HAMLETS[0], { x: -22, z: -38 }, end(b0, -9), end(b0, 9), { x: -6, z: -8 }, HAMLETS[1]],
-  [HOMES[0], { x: -70, z: -28 }, { x: -77, z: -10 }, { x: -78, z: 6 }, { x: -70, z: 20 }, end(b2, -10), end(b2, 9), { x: -40, z: 52 }, { x: -27, z: 57 }],
-  [HAMLETS[0], { x: -12, z: -51 }, { x: 8, z: -52 }, { x: 25, z: -57 }],
+  [gate(0, 6), gate(0, 14), HOMES[0], { x: -70, z: -60 }, HAMLETS[0], { x: -38, z: -50 }, end(b0, -10), end(b0, 10), { x: -8, z: -11 }, HAMLETS[1]],
+  [HOMES[0], { x: -101, z: -46 }, { x: -103, z: -18 }, { x: -103, z: 6 }, { x: -93, z: 27 }, end(b2, -11), end(b2, 10), { x: -52, z: 67 }, HAMLETS[4]],
+  [HAMLETS[0], { x: -28, z: -69 }, { x: -8, z: -73 }, { x: 14, z: -77 }, HAMLETS[3]],
 ].map(curve);
 export const ROADS: P[][] = [...roads, ...roads.map((r) => r.map(mirror))];
 export function roadDist(p: P): number {
@@ -128,7 +149,9 @@ HAMLETS.forEach((h, k) => {
 const wall = (p: P) => HAMLETS.some((h, k) => k !== 1 && Math.abs(dist(h, p) - VILLAGE_R[k]) < 0.75) && GATES.every((g) => dist(g, p) > 3.4);
 export const villageAt = (p: P) => HAMLETS.findIndex((h, k) => dist(h, p) < VILLAGE_R[k]);
 
-const L: P[] = [{ x: -52, z: -41.5 }, { x: -37, z: -45 }, { x: -20, z: -46 }, { x: -70, z: -17 }, { x: -73, z: 6 }, { x: -24.5, z: -25 }, { x: 4, z: -47.500 }, { x: -7, z: -4 }];
+/** A lamp every now and then beside the roads. */
+const L: P[] = [];
+for (const road of roads) for (let i = 9; i < road.length - 3; i += 11) { const a = road[i], b = road[i + 1], d = dist(a, b) || 1, s = i % 2 ? 3.3 : -3.3, p = { x: a.x + ((b.z - a.z) / d) * s, z: a.z - ((b.x - a.x) / d) * s }; if (bank(p) > 2 && dist(p, HOMES[0]) > 9 && !FIELDS.some((q) => inSite(q, p, 1)) && GATES.every((g) => dist(g, p) > 5) && roadDist(p) > 2.6 && [...L, ...L.map(mirror)].every((l) => dist(l, p) > 9)) L.push(p); }
 export const LAMPS: P[] = [...L, ...L.map(mirror)];
 
 export function solid(p: P): boolean {

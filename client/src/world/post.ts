@@ -1,38 +1,77 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
-/** Glow around lights, gentle film contrast, warm highlights over cool shadows and a soft frame. */
-const GRADE = {
-  uniforms: { tDiffuse: { value: null }, uDusk: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: /* glsl */ `varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uDusk; uniform vec2 uPx;
-    void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
-      // A touch of sharpening keeps the facets crisp.
-      vec3 n = (texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
-      c = max(vec3(0.0), c + clamp(c - n, -0.08, 0.08) * 0.35);
-      float l = dot(c, vec3(0.3, 0.59, 0.11));
-      c = mix(c, 1.0 - exp(-c * 1.25), smoothstep(0.45, 1.3, l));
-      c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, mix(1.04, 1.02, uDusk));
-      vec3 shade = mix(vec3(0.93, 0.99, 1.10), vec3(0.95, 0.94, 1.12), uDusk), light = mix(vec3(1.06, 1.01, 0.92), vec3(1.05, 0.99, 0.96), uDusk);
-      c *= mix(shade, light, smoothstep(0.03, 0.5, l));
-      vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.34;
-      c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
-      gl_FragColor = vec4(c, 1.0);
-    }`,
-};
+const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const DEPTH = /* glsl */ `uniform sampler2D tDepth; uniform vec2 uClip; uniform vec2 uTan;
+  float eye(vec2 uv) { float d = texture2D(tDepth, uv).r; return uClip.x * uClip.y / (uClip.y - d * (uClip.y - uClip.x)); }
+  vec3 place(vec2 uv) { float z = eye(uv); return vec3((uv * 2.0 - 1.0) * uTan * z, -z); }`;
+const quad = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, defines = {}) => new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false }));
 
+/**
+ * Render, contact shadows, haze that settles in the distance and in hollows, glow, soft focus away from the middle, colour.
+ * One depth buffer feeds all of it.
+ */
 export class Post {
-  private composer: EffectComposer; private bloom: UnrealBloomPass; private grade: ShaderPass;
-  constructor(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
-    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.6, 0.92); this.grade = new ShaderPass(GRADE);
-    this.composer.addPass(new RenderPass(scene, camera)); this.composer.addPass(this.bloom); this.composer.addPass(this.grade);
+  private scene: THREE.WebGLRenderTarget; private shade: THREE.WebGLRenderTarget; private mixed: THREE.WebGLRenderTarget; private bloom: UnrealBloomPass;
+  private clip = { value: new THREE.Vector2(2, 700) }; private tan = { value: new THREE.Vector2(1, 1) }; private px = { value: new THREE.Vector2(1, 1) }; private half = { value: new THREE.Vector2(1, 1) };
+  private ao: FullScreenQuad; private mix: FullScreenQuad; private grade: FullScreenQuad; fine = false;
+  private r: THREE.WebGLRenderer; private s: THREE.Scene; private c: THREE.PerspectiveCamera;
+  constructor(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    this.r = r; this.s = scene; this.c = camera; const half = { type: THREE.HalfFloatType };
+    this.scene = new THREE.WebGLRenderTarget(4, 4, { ...half, samples: 4 }); this.scene.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+    this.shade = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.mixed = new THREE.WebGLRenderTarget(4, 4, { ...half, depthBuffer: false });
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.62, 0.9);
+    const depth = { tDepth: { value: this.scene.depthTexture }, uClip: this.clip, uTan: this.tan };
+    this.ao = quad(/* glsl */ `varying vec2 vUv; uniform vec2 uHalf; ${DEPTH}
+      void main() {
+        vec3 p = place(vUv), a = place(vUv + vec2(uHalf.x, 0.0)) - p, a2 = p - place(vUv - vec2(uHalf.x, 0.0)), b = place(vUv + vec2(0.0, uHalf.y)) - p, b2 = p - place(vUv - vec2(0.0, uHalf.y));
+        vec3 n = normalize(cross(abs(a.z) < abs(a2.z) ? a : a2, abs(b.z) < abs(b2.z) ? b : b2));
+        float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.283, hide = 0.0, R = 2.3;
+        for (int i = 0; i < 12; i++) {
+          float t = (float(i) + 0.5) / 12.0, ang = spin + float(i) * 2.399963; vec2 uv = vUv + vec2(cos(ang), sin(ang)) * t * R / (uTan * 2.0 * -p.z);
+          vec3 v = place(uv) - p; float d = length(v); hide += max(0.0, dot(n, v / max(d, 0.001)) - 0.12) * smoothstep(R * 1.6, 0.2, d);
+        }
+        float o = clamp(1.0 - hide / 12.0 * 2.5, 0.0, 1.0); gl_FragColor = vec4(o, o, o, 1.0);
+      }`, { ...depth, uHalf: this.half });
+    this.mix = quad(/* glsl */ `varying vec2 vUv; uniform sampler2D tColor, tShade; uniform vec2 uHalf; uniform vec3 uHaze; uniform float uThick, uFar; uniform mat4 uCam; ${DEPTH}
+      void main() {
+        vec3 c = texture2D(tColor, vUv).rgb, p = place(vUv); float z = -p.z, o = 0.0, w = 0.0;
+        for (int x = -1; x <= 2; x++) for (int y = -1; y <= 2; y++) { vec2 uv = vUv + (vec2(x, y) - 0.5) * uHalf; float k = exp(-abs(eye(uv) - z) * 0.9); o += texture2D(tShade, uv).r * k; w += k; }
+        o = o / max(w, 0.001); c *= mix(vec3(0.20, 0.17, 0.30), vec3(1.0), o);
+        vec3 q = (uCam * vec4(p, 1.0)).xyz; float low = exp(-max(0.0, q.y + 1.0) * 0.22), away = smoothstep(uFar * 0.95, uFar * 2.8, z);
+        float haze = clamp(away * (0.2 + low * 0.22) + uThick * (0.12 + 0.4 * low) * smoothstep(uFar * 0.7, uFar * 1.5, z) + uThick * low * 0.1, 0.0, 0.9); if (z > 590.0) haze = uThick * 0.6;
+        gl_FragColor = vec4(mix(c, uHaze, haze), 1.0);
+      }`, { ...depth, tColor: { value: this.scene.texture }, tShade: { value: this.shade.texture }, uHalf: this.half, uHaze: { value: new THREE.Color() }, uThick: { value: 0 }, uFar: { value: 100 }, uCam: { value: camera.matrixWorld } });
+    this.grade = quad(/* glsl */ `varying vec2 vUv; uniform sampler2D tColor; uniform vec2 uPx; uniform float uDusk, uFocus, uBlur, uFlash, uGloom; ${DEPTH}
+      void main() {
+        vec3 c = texture2D(tColor, vUv).rgb;
+        #ifdef FINE
+          // Out of focus far behind and close in front of what the camera looks at.
+          float z = eye(vUv), off = clamp(abs(z - uFocus) / uFocus * 2.6 - 0.62, 0.0, 1.0) * uBlur;
+          if (off > 0.02) { vec3 s = c; float w = 1.0; for (int i = 0; i < 16; i++) { float a = float(i) * 2.399963, r = sqrt((float(i) + 0.5) / 16.0) * off; vec2 uv = vUv + vec2(cos(a), sin(a)) * r * uPx * 7.0; float k = eye(uv) < z - uFocus * 0.12 ? 0.25 : 1.0; s += texture2D(tColor, uv).rgb * k; w += k; } c = s / w; }
+        #else
+          float off = 0.0;
+        #endif
+        vec3 n = (texture2D(tColor, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tColor, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
+        c = max(vec3(0.0), c + clamp(c - n, -0.08, 0.08) * 0.4 * (1.0 - off)); c *= 1.0 + uFlash * 1.1;
+        // Filmic shoulder, then livelier colour: dull tones gain most, so skin and gold stay calm.
+        c *= 1.1 - uGloom * 0.05; c = pow(c, vec3(1.09)); c = (c * (2.36 * c + 0.06)) / (c * (2.28 * c + 0.52) + 0.13);
+        float l = dot(c, vec3(0.3, 0.59, 0.11)), most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b)); c = mix(vec3(l), c, 1.0 + (0.12 - uGloom * 0.1) * (1.0 - (most - least)));
+        vec3 shade = mix(vec3(0.90, 0.98, 1.14), vec3(0.95, 0.92, 1.16), uDusk), light = mix(vec3(1.08, 1.015, 0.90), vec3(1.09, 0.98, 0.93), uDusk); c *= mix(shade, light, smoothstep(0.02, 0.5, l));
+        vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.42;
+        c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+        c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; gl_FragColor = vec4(c, 1.0);
+      }`, { ...depth, tColor: { value: this.mixed.texture }, uPx: this.px, uDusk: { value: 0 }, uFocus: { value: 80 }, uBlur: { value: 1 }, uFlash: { value: 0 }, uGloom: { value: 0 } });
   }
-  size(w: number, h: number, ratio: number) { this.composer.setPixelRatio(ratio); this.composer.setSize(w, h); this.bloom.setSize((w * ratio) / 2, (h * ratio) / 2); (this.grade.uniforms.uPx.value as THREE.Vector2).set(1 / (w * ratio), 1 / (h * ratio)); }
-  render(dusk: number) { this.grade.uniforms.uDusk.value = dusk; this.bloom.strength = 0.34 + dusk * 0.22; this.composer.render(); }
+  size(w: number, h: number, ratio: number) {
+    const W = Math.max(2, Math.floor(w * ratio)), H = Math.max(2, Math.floor(h * ratio)); this.scene.setSize(W, H); this.mixed.setSize(W, H); this.shade.setSize(W >> 1, H >> 1); this.bloom.setSize(W / 2, H / 2); this.px.value.set(1 / W, 1 / H); this.half.value.set(2 / W, 2 / H);
+    const m = this.grade.material as THREE.ShaderMaterial; m.defines = this.fine ? { FINE: 1 } : {}; m.needsUpdate = true;
+  }
+  render(o: { dusk: number; focus: number; haze: THREE.Color; thick: number; flash: number; gloom: number }) {
+    const c = this.c, t = Math.tan((c.fov * Math.PI) / 360), r = this.r, u = (this.mix.material as THREE.ShaderMaterial).uniforms, g = (this.grade.material as THREE.ShaderMaterial).uniforms;
+    this.clip.value.set(c.near, c.far); this.tan.value.set(t * c.aspect, t); u.uHaze.value.copy(o.haze); u.uThick.value = o.thick; u.uFar.value = Math.max(75, o.focus); g.uDusk.value = o.dusk; g.uFocus.value = o.focus; g.uFlash.value = o.flash; g.uGloom.value = o.gloom; g.uBlur.value = Math.max(0, 1 - Math.max(0, o.focus - 60) / 130);
+    r.setRenderTarget(this.scene); r.render(this.s, c); r.setRenderTarget(this.shade); this.ao.render(r); r.setRenderTarget(this.mixed); this.mix.render(r);
+    this.bloom.strength = 0.36 + o.dusk * 0.2 + o.gloom * 0.12; this.bloom.render(r, this.shade, this.mixed, 0, false); r.setRenderTarget(null); this.grade.render(r);
+  }
 }
