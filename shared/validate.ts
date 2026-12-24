@@ -10,6 +10,7 @@ function order(o: any): Order | null {
     case 'move': return ids(o.ids) && num(o.x) && num(o.z) ? { t: 'move', ids: o.ids, x: o.x, z: o.z } : null;
     case 'attack': return ids(o.ids) && typeof o.target === 'string' && o.target.length < 20 ? { t: 'attack', ids: o.ids, target: o.target } : null;
     case 'flag': return ids(o.ids) && [0, 1, 2].includes(o.hamlet) ? { t: 'flag', ids: o.ids, hamlet: o.hamlet } : null;
+    case 'gather': return ids(o.ids) && [0, 1, 2, 3].includes(o.site) ? { t: 'gather', ids: o.ids, site: o.site } : null;
     case 'stop': return ids(o.ids) ? { t: 'stop', ids: o.ids } : null;
     case 'buy': return ['peasant', 'thief', 'witch', 'knight'].includes(o.role) ? { t: 'buy', role: o.role } : null;
     case 'trick': return ids([o.id]) && ['boots', 'stone', 'lamp', 'felt'].includes(o.trick)

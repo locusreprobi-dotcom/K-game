@@ -21,9 +21,9 @@ export function height(x: number, z: number): number {
   const p = { x, z };
   let y = (noise(x * 0.09, z * 0.09) - 0.5) * 1.1;
   const flat = Math.min(dist(CASTLES[0], p), dist(CASTLES[1], p));
-  y *= smooth(12, 20, flat) * smooth(0.5, 5, roadDist(p)) * 0.85 + 0.15 * smooth(12, 20, flat);
+  y *= smooth(15, 26, flat) * smooth(0.5, 5, roadDist(p)) * 0.85 + 0.15 * smooth(15, 26, flat);
   const ex = Math.max(0, Math.abs(x) - W / 2 + 2), north = Math.max(0, -z - H / 2 + 2), south = Math.max(0, z - H / 2 + 2), out = Math.max(ex * (1 - smooth(20, 62, z) * 0.75), north);
-  if (out > 0) { const id = cliff(x, z); y += (out > 0.6 + id * 3.6 ? 5.5 + id * 5 : 0) + (out > 9 + id * 5 ? 4 + id * 4 : 0) + smooth(20, 45, out) * 6; }
+  if (out > 0) { const id = cliff(x, z); y += (out > 0.8 + id * 5 ? 2.6 + id * 3.2 : 0) + (out > 11 + id * 6 ? 3 + id * 3.5 : 0) + smooth(20, 42, out) * 5; }
   y += smooth(0, 12, south) * (0.5 + noise(x * 0.12, z * 0.12) * 1.4);
   const d = bank(p);
   return THREE.MathUtils.lerp(-2.6, y, smooth(-0.6, 0.75 + Math.min(out, 6) * 0.3, d + (hash(Math.floor(x * 0.7), Math.floor(z * 0.7)) - 0.5) * 0.5));
@@ -43,7 +43,7 @@ export function buildTerrain(): THREE.Object3D {
     const k = j * (nx + 1) + i, x = -X + i * step + (r() - 0.5) * 0.55, z = -N + j * step + (r() - 0.5) * 0.55;
     px[k] = x; pz[k] = z; py[k] = height(x, z);
   }
-  const col = (h: string) => new THREE.Color(h), rock = ['#6a6078', '#5b5269', '#4d455d', '#7a6f86'].map(col), soil = ['#7a6156', '#6b544c', '#5a4743', '#86695b'].map(col);
+  const col = (h: string) => new THREE.Color(h), rock = ['#a08c86', '#8d7b7c', '#786a72', '#b39d90'].map(col), soil = ['#a07a58', '#8c6a4e', '#785a46', '#b38c66'].map(col);
   // Chunks, so that whatever is off screen costs nothing.
   const chunk = 34, chunks = new Map<string, { p: number[]; c: number[]; k: number[] }>(), out = new THREE.Color();
   const face = (a: number, b: number, c: number) => {
@@ -69,11 +69,11 @@ export function buildTerrain(): THREE.Object3D {
 }
 
 function water() {
-  const g0 = new THREE.PlaneGeometry(250, 215, 124, 106).rotateX(-Math.PI / 2).toNonIndexed(), p = g0.attributes.position;
+  const g0 = new THREE.PlaneGeometry(300, 240, 150, 120).rotateX(-Math.PI / 2).toNonIndexed(), p = g0.attributes.position;
   // Keep only triangles near the river.
   const pos: number[] = [], bk: number[] = [];
   for (let i = 0; i < p.count; i += 3) {
-    const t = [0, 1, 2].map((k) => ({ x: p.getX(i + k), z: p.getZ(i + k) - 7 })), d = t.map(bank);
+    const t = [0, 1, 2].map((k) => ({ x: p.getX(i + k), z: p.getZ(i + k) - 9 })), d = t.map(bank);
     if (Math.min(...d) > 2.6) continue;
     t.forEach((q, k) => { pos.push(q.x, 0, q.z); bk.push(d[k]); });
   }
@@ -89,11 +89,11 @@ function water() {
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       void main() { float u = 0.8 * vW.x - 0.6 * vW.z, v = 0.6 * vW.x + 0.8 * vW.z, t = uTime * 0.55;
         // Teal near the shallows, violet where the sky is reflected.
-        vec3 teal = vec3(0.035, 0.15, 0.20), blue = vec3(0.045, 0.095, 0.20), viol = vec3(0.145, 0.095, 0.24);
+        vec3 teal = mix(vec3(0.06, 0.34, 0.36), vec3(0.035, 0.15, 0.20), uDusk), blue = mix(vec3(0.06, 0.24, 0.40), vec3(0.045, 0.095, 0.20), uDusk), viol = mix(vec3(0.20, 0.28, 0.42), vec3(0.145, 0.095, 0.24), uDusk);
         float w = noise(vec2(u * 0.07 - t * 0.1, v * 0.16));
         vec3 c = mix(blue, viol, smoothstep(-30.0, 75.0, u + (w - 0.5) * 60.0)); c = mix(c, teal, smoothstep(0.45, 0.8, noise(vec2(u * 0.11 - t * 0.15, v * 0.2 + 7.0))) * 0.7);
         float n = noise(vec2(u * 0.16 - t * 0.5, v * 0.75 + noise(vec2(u * 0.12 - t * 0.3, v * 0.3)) * 2.6));
-        c *= 0.86 + 0.32 * n; c = mix(c, vec3(0.17, 0.30, 0.40), smoothstep(0.70, 0.78, n) * 0.3);
+        c *= 0.86 + 0.32 * n; c = mix(c, mix(vec3(0.42, 0.62, 0.62), vec3(0.17, 0.30, 0.40), uDusk), smoothstep(0.70, 0.78, n) * 0.3);
         // Long flowing lines.
         float l = abs(fract(v * 0.42 + noise(vec2(u * 0.1 - t * 0.35, v * 0.25)) * 1.5) - 0.5); c += vec3(0.16, 0.24, 0.31) * smoothstep(0.035, 0.0, l) * smoothstep(0.45, 0.8, noise(vec2(u * 0.2 - t * 0.9, v * 0.6 + 3.0)));
         float shore = -0.22 + sin(u * 0.9 + uTime * 0.8) * 0.1 + noise(vec2(u, v) * 0.8) * 0.25;

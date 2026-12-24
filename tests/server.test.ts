@@ -27,17 +27,17 @@ test('two players: room, match, refresh, garbage, surrender, rematch', async () 
   const c = new Client(); await c.open; c.send({ m: 'join', code, name: 'Obcy' }); assert.equal((await c.wait('error')).code, 'full'); c.ws.close();
   a.send({ m: 'ready', on: true }); b.send({ m: 'ready', on: true });
   const sa = await a.wait('snap'), sb = await b.wait('snap');
-  assert.equal(sa.s.side, 0); assert.equal(sb.s.side, 1); assert.equal(sa.s.units.length, 7); assert.equal(sa.s.foes.length, 0);
+  assert.equal(sa.s.side, 0); assert.equal(sb.s.side, 1); assert.equal(sa.s.units.length, 8); assert.equal(sa.s.foes.length, 0);
 
   a.send('{"m":"order","o":{"t":"move","ids":"all"}}'); a.send('nonsense'); assert.equal((await a.wait('error')).code, 'bad');
-  a.send({ m: 'order', o: { t: 'move', ids: [sa.s.units[0].id], x: -30, z: -25 } });
+  a.send({ m: 'order', o: { t: 'move', ids: [sa.s.units[0].id], x: -28, z: -50 } });
   await a.wait('snap', (m) => m.s.units[0].mode === 'walk');
 
   b.ws.close(); await a.wait('pause', (m) => m.left !== null);
   const b2 = new Client(); await b2.open; b2.send({ m: 'join', code, name: 'Karolina', token });
   assert.equal((await b2.wait('start')).side, 1); await a.wait('pause', (m) => m.left === null); await b2.wait('snap');
 
-  b2.send({ m: 'surrender' }); const end = await a.wait('end'); assert.equal(end.summary.winner, 0); assert.equal(end.summary.units.length, 14);
+  b2.send({ m: 'surrender' }); const end = await a.wait('end'); assert.equal(end.summary.winner, 0); assert.equal(end.summary.units.length, 16);
   a.log = []; a.send({ m: 'ready', on: true }); b2.send({ m: 'ready', on: true }); assert.equal((await a.wait('start')).side, 1, 'sides swap');
   a.ws.close(); b2.ws.close();
 });

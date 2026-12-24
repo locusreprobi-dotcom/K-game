@@ -1,5 +1,5 @@
 import { Bot } from './bot.ts';
-import { fromCastle } from './map.ts';
+import { HOMES } from './map.ts';
 import { Sim } from './sim.ts';
 import type { ClientMsg, ServerMsg, Side } from './types.ts';
 
@@ -94,11 +94,11 @@ export class Room {
     const seed = Math.floor(Math.random() * 2 ** 31);
     if (this.kind === 'tutorial') {
       this.sim = new Sim(seed, []);
-      this.sim.add(0, 'king', fromCastle(0, { x: 0, z: 4 })); this.sim.add(0, 'knight', fromCastle(0, { x: -3, z: 4 })); this.sim.add(0, 'peasant', fromCastle(0, { x: 3, z: 4 }));
-      this.sim.add(1, 'king', { x: 6, z: -4 }); this.sim.add(1, 'peasant', { x: 2, z: -7 });
-      this.sim.gold[0] = 40; this.sideOf = [0, 1];
+      const h = HOMES[0]; this.sim.add(0, 'king', { x: h.x, z: h.z - 3 }); this.sim.add(0, 'knight', { x: h.x + 5, z: h.z + 1 }); this.sim.add(0, 'peasant', { x: h.x - 5, z: h.z + 1 });
+      this.sim.add(1, 'king', { x: 7, z: -5 }); this.sim.add(1, 'peasant', { x: 2, z: -9 });
+      this.sim.gold[0] = 20; this.sideOf = [0, 1];
       // A trail left by a rival knight near the first hamlet.
-      for (let k = 0; k < 14; k++) this.sim.traces.push({ x: -30 + k * 1.5, z: -21 + k * 0.2, a: 1.45, deep: true, born: -8, side: 1, known: false });
+      for (let k = 0; k < 14; k++) this.sim.traces.push({ x: -30 + k * 1.6, z: -45 + k * 0.2, a: 1.45, deep: true, born: 100, side: 1, known: false });
     } else this.sim = new Sim(seed);
     this.bot = this.kind === 'easy' || this.kind === 'normal' ? new Bot(this.sideOf[1], this.kind) : null;
     this.phase = 'play'; this.pausedLeft = null;

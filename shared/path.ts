@@ -79,7 +79,7 @@ export function findPath(a: P, goal: P): P[] {
   const out: P[] = [];
   let cur = s, k = 0;
   while (k < raw.length) {
-    let n = Math.min(raw.length - 1, k + 40);
+    let n = Math.min(raw.length - 1, k + 60);
     while (n > k && !clear(cur, raw[n])) n--;
     out.push(raw[n]); cur = raw[n]; k = n + 1;
   }

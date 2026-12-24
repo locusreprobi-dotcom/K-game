@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 
 export const C = {
-  grass: '#47624f', pine: '#37645a', leaf: '#4b7a57', path: '#8b705e', stone: '#7f8393', stoneLight: '#a0a3b0', stoneDark: '#5d6172',
-  cliff: '#62596f', timber: '#6a4c3e', timberDark: '#4b352e', thatch: '#a88858', tile: '#74564a', plaster: '#c3bcb4', water: '#5a7fa8', glow: '#ffc266', cyan: '#5ff0dc', violet: '#c77dff',
+  grass: '#6f8a52', pine: '#3f7458', leaf: '#6b9a4c', path: '#b08d64', stone: '#7f8393', stoneLight: '#a0a3b0', stoneDark: '#5d6172',
+  cliff: '#8a7a80', timber: '#6a4c3e', timberDark: '#4b352e', thatch: '#a88858', tile: '#74564a', plaster: '#c3bcb4', water: '#5a7fa8', glow: '#ffc266', cyan: '#5ff0dc', violet: '#c77dff',
   gold: '#d2a03c', skin: '#d9a986', steel: '#a9b0c2',
 };
 export const TEAM = ['#2f6fe0', '#d8323c'];
 /** Calmer team tones for roofs and cloth in the scenery. */
 export const ROOF = ['#34609f', '#b0463f'];
-export const CLOAK = ['#2b3352', '#4a2530'];
+export const CLOAK = ['#3a5a9c', '#a33f48'];
 
 export function rng(seed: number) {
   let a = seed;
@@ -73,19 +73,22 @@ export class Geo {
 }
 
 /** Area covered by the ground painting, metres from the centre. */
-export const GROUND = { x: 125, n: 105, s: 90 };
+export const GROUND = { x: 150, n: 128, s: 110 };
 /** Shared uniforms: fog of war, closing fog, time. */
 export const U = {
-  uVis: { value: null as THREE.Texture | null }, uZone: { value: 999 }, uTime: { value: 0 }, uFull: { value: 0 },
+  uVis: { value: null as THREE.Texture | null }, uZone: { value: 999 }, uTime: { value: 0 }, uFull: { value: 0 }, uDusk: { value: 0 },
 };
 export const VIS_GLSL = /* glsl */ `
-uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull;
+uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull; uniform float uDusk;
 vec3 dusk(vec3 c, vec3 w) {
-  vec2 uv = (w.xz + vec2(80.0, 60.0)) / vec2(160.0, 120.0);
+  // Slow cloud shadows make some places brighter than others.
+  float cl = sin(w.x * 0.031 + uTime * 0.035 + sin(w.z * 0.043) * 1.7) + sin(w.z * 0.037 - uTime * 0.022 + sin(w.x * 0.027 + 2.0) * 1.9) + 0.5 * sin((w.x + w.z) * 0.071 + uTime * 0.05);
+  float sunny = smoothstep(-0.9, 0.7, cl); c *= mix(vec3(0.70, 0.76, 0.90), vec3(1.07, 1.04, 0.98), sunny);
+  vec2 uv = (w.xz + vec2(108.0, 81.0)) / vec2(216.0, 162.0);
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
-  float vis = max(uFull, mix(0.12, texture2D(uVis, clamp(uv, 0.0, 1.0)).r, inside));
+  float vis = max(uFull, mix(0.35, texture2D(uVis, clamp(uv, 0.0, 1.0)).r, inside));
   float l = dot(c, vec3(0.3, 0.55, 0.15));
-  vec3 far = mix(c * 0.5, vec3(0.42, 0.36, 0.72) * (0.05 + l * 0.8), 0.5);
+  vec3 far = mix(c * 0.86, mix(vec3(0.74, 0.84, 0.98), vec3(0.70, 0.62, 0.94), uDusk) * (0.05 + l * 0.82), 0.42);
   c = mix(far, c, vis);
   float d = length(w.xz) + sin(w.x * 0.35 + uTime * 0.7) * 1.2 + cos(w.z * 0.31 - uTime * 0.5) * 1.2;
   float z = smoothstep(uZone - 0.5, uZone + 7.0, d);
@@ -125,7 +128,7 @@ export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; 
 }
 export const solidMat = () => duskify(new THREE.MeshLambertMaterial({ vertexColors: true }));
 /** Self-lit parts: windows, embers, mushrooms. */
-export const glowMat = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: true });
+export const glowMat = () => { const m = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }); m.color.setScalar(1.7); return m; };
 
 let radial: THREE.Texture | null = null;
 export function radialTexture() {

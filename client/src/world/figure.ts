@@ -36,6 +36,8 @@ function hood(side: Side) {
 }
 const foot = () => new Geo(3).box(0.24, 0.18, 0.42, '#2a2028', 0, 0.09, 0.08).build();
 
+const sack = () => new Geo(9).lump(0.56, '#d8b36a', 0, 0, 0, 0.1, 1, 0.95, 0.06, true).cyl(0.16, 0.24, 0.24, 6, '#b98f4c', 0, 0.55, 0).box(0.1, 0.1, 0.9, '#8a6a42', -0.18, 0.5, 0.45, [0.3, 0, 0]).build();
+
 /** Head and tell-tale gear, seen only once the hood is down. Origin at the neck. */
 function person(role: Role, side: Side) {
   const g = new Geo(7), hair = { king: '#8c7a66', knight: '#5a3d2b', thief: '#2a2430', witch: '#b9b4c8', peasant: '#b0793f' }[role];
@@ -69,7 +71,7 @@ const cache = new Map<string, THREE.BufferGeometry>();
 const geo = (k: string, f: () => THREE.BufferGeometry) => { let g = cache.get(k); if (!g) cache.set(k, (g = f())); return g; };
 const mats = [0, 1].map((s) => duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { rim: TEAM[s] }));
 /** Drawn only where scenery is in the way, so that nobody is lost behind a tree. */
-const ghosts = [0, 1].map((s) => new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM[s]).multiplyScalar(0.075), blending: THREE.AdditiveBlending, depthFunc: THREE.GreaterDepth, depthWrite: false }));
+const ghosts = [0, 1].map((s) => new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM[s]).multiplyScalar(0.16), blending: THREE.AdditiveBlending, depthFunc: THREE.GreaterDepth, depthWrite: false }));
 
 export class Figure {
   root = new THREE.Group();
@@ -87,6 +89,10 @@ export class Figure {
   masked = true;
   role: Role | null = null;
   fall = -1;
+  /** The owner always sees faces; the rival sees only hoods. */
+  own = false;
+  load = false;
+  private sack: THREE.Mesh | null = null;
   readonly side: Side;
 
   constructor(side: Side) {
@@ -112,11 +118,14 @@ export class Figure {
     this.feet.forEach((f, i) => { const k = i ? 1 : -1; f.position.z = target ? s * k * 0.38 : 0.05; f.position.y = target ? Math.max(0, c * k) * 0.2 : 0; });
     let d = this.heading - this.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); this.root.rotation.y += d * Math.min(1, dt * 9);
 
-    const want = this.masked ? 0 : 1;
+    const open = this.own || !this.masked, want = open ? 1 : 0;
     this.open += (want - this.open) * Math.min(1, dt * 7);
-    if (this.role && !this.masked && !this.head) { this.head = new THREE.Mesh(geo(`p${this.role}${this.side}`, () => person(this.role!, this.side)), mats[this.side]); this.head.castShadow = true; this.head.renderOrder = 3; this.neck.add(this.head); }
-    if (this.head) { this.head.visible = this.open > 0.12; this.head.scale.setScalar(Math.min(1, 0.6 + this.open * 0.4)); if (this.masked && this.open < 0.05) { this.neck.remove(this.head); this.head = null; } }
+    if (this.role && open && !this.head) { this.head = new THREE.Mesh(geo(`p${this.role}${this.side}`, () => person(this.role!, this.side)), mats[this.side]); this.head.castShadow = true; this.head.renderOrder = 3; this.neck.add(this.head); }
+    if (this.head) { this.head.visible = this.open > 0.12; this.head.scale.setScalar(Math.min(1, 0.6 + this.open * 0.4)); if (!open && this.open < 0.05) { this.neck.remove(this.head); this.head = null; } }
     const o = this.open; this.hoodMesh.rotation.x = -1.75 * o; this.hoodMesh.position.set(0, -0.12 * o, -0.2 * o); this.hoodMesh.scale.set(1, 1 - 0.25 * o, 1 - 0.35 * o);
+    if (this.load && !this.sack) { this.sack = new THREE.Mesh(geo('sack', sack), mats[this.side]); this.sack.castShadow = true; this.sack.renderOrder = 3; this.sack.position.set(0.1, 1.55, -0.72); this.body.add(this.sack); }
+    if (this.sack) this.sack.visible = this.load;
+    if (this.mode === 'work') { const w = Math.max(0, Math.sin(this.phase * 2.6)); this.body.rotation.x = 0.18 + w * 0.4; }
     if (this.fall >= 0) { this.fall += dt; const k = Math.min(1, this.fall / 0.9); this.root.rotation.z = k * k * 1.45; this.root.position.y -= dt * 0.25; }
   }
 }

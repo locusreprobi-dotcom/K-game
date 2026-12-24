@@ -25,7 +25,7 @@ export class Effects {
     const r = rng(11);
     // Flames: three nested shapes each.
     this.flameAt = built.flames;
-    this.flames = new THREE.InstancedMesh(new THREE.ConeGeometry(0.34, 1.15, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ toneMapped: false }), built.flames.length * 3);
+    this.flames = new THREE.InstancedMesh(new THREE.ConeGeometry(0.34, 1.15, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.8, 1.8) }), built.flames.length * 3);
     this.flames.frustumCulled = false; this.group.add(this.flames);
     this.chimneys = built.chimneys;
     this.smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.42, 0), duskify(new THREE.MeshLambertMaterial({ color: '#8d86a8', transparent: true, opacity: 0.34, depthWrite: false })), this.chimneys.length * 6);
@@ -46,7 +46,7 @@ export class Effects {
     }), MAXP);
     this.prints.count = 0; this.prints.frustumCulled = false; this.prints.renderOrder = 2; this.group.add(this.prints);
     // Fireflies.
-    const n = 260, fp = new Float32Array(n * 3), fs = new Float32Array(n);
+    const n = 200, fp = new Float32Array(n * 3), fs = new Float32Array(n);
     for (let i = 0; i < n; i++) { const f = FORESTS[i % FORESTS.length], a = r() * 6.28, q = f.r * (0.5 + r() * 1.1), x = f.x + Math.cos(a) * q, z = f.z + Math.sin(a) * q; fp.set([x, height(x, z) + 0.7 + r() * 2.6, z], i * 3); fs[i] = r() * 50; }
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(fp, 3)); fg.setAttribute('aS', new THREE.BufferAttribute(fs, 1));
     const flies = new THREE.Points(fg, new THREE.ShaderMaterial({
@@ -57,7 +57,7 @@ export class Effects {
     flies.frustumCulled = false; flies.renderOrder = 7; this.group.add(flies);
     // Low mist between the trees and over the water.
     const at: [number, number, number][] = []; for (const f of FORESTS) for (let i = 0; i < 3; i++) at.push([f.x + (r() - 0.5) * f.r * 1.5, f.z + (r() - 0.5) * f.r * 1.5, f.r * 1.05]);
-    for (const [x, z, s] of at) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTexture(), color: '#9385cc', opacity: 0.13, transparent: true, depthWrite: false })); m.position.set(x, 1.6, z); m.scale.set(s * 1.7, s * 0.5, 1); m.renderOrder = 5; m.userData.x = x; this.mists.push(m); this.group.add(m); }
+    for (const [x, z, s] of at) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTexture(), color: '#fff2dc', opacity: 0.07, transparent: true, depthWrite: false })); m.position.set(x, 1.6, z); m.scale.set(s * 1.7, s * 0.5, 1); m.renderOrder = 5; m.userData.x = x; this.mists.push(m); this.group.add(m); }
   }
   private time: () => number;
 
@@ -65,7 +65,7 @@ export class Effects {
   addPrints(ps: Print[]) { for (const p of ps) this.list.push({ p, born: this.time() - p.age }); if (this.list.length > MAXP) this.list.splice(0, this.list.length - MAXP); }
   clear() { this.list = []; this.built.lampHeads.forEach((_, i) => this.setLamp(i, true)); }
   /** Newest rival footprints near a point, for the hover hint. */
-  printNear(x: number, z: number) { let best: { p: Print; age: number } | null = null, d = 1.6; for (const q of this.list) { const k = Math.hypot(q.p.x - x, q.p.z - z); if (!q.p.own && k < d) { d = k; best = { p: q.p, age: this.time() - q.born }; } } return best; }
+  printNear(x: number, z: number) { let best: { p: Print; age: number } | null = null, d = 2.8; for (const q of this.list) { const k = Math.hypot(q.p.x - x, q.p.z - z); if (!q.p.own && k < d) { d = k; best = { p: q.p, age: this.time() - q.born }; } } return best; }
 
   flock(x: number, z: number) {
     const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.3, 0.75, 0.12, -0.12, 0, 0, -0.18, 0, 0, 0.3, 0, 0, -0.18, -0.75, 0.12, -0.12], 3));
@@ -89,7 +89,7 @@ export class Effects {
     this.smoke.instanceMatrix.needsUpdate = true;
     this.glows.forEach((g, i) => { const on = g.lamp === undefined || this.lampOn[g.lamp] ? 1 : 0; this.lit[i] += (on - this.lit[i]) * Math.min(1, dt * 6); this.glow.setColorAt(i, this.c.set(g.color).multiplyScalar(g.k * 0.62 * this.lit[i] * (0.94 + Math.sin(t * 5 + i * 1.7) * 0.06))); });
     this.glow.instanceColor!.needsUpdate = true;
-    this.built.wheels.forEach((w) => { w.rotation.x += dt * 0.5; });
+    this.built.wheels.forEach((w) => { if (w.userData.wind) w.rotation.z -= dt * 0.7; else w.rotation.x += dt * 0.5; });
     this.built.banners.forEach((b, i) => { b.position.y = 0; b.rotation.z = Math.sin(t * 1.4 + i) * 0.006; });
     this.mists.forEach((m, i) => { m.position.x = m.userData.x + Math.sin(t * 0.09 + i * 1.7) * 3; });
 

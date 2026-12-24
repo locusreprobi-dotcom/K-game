@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CASTLES, HOUSES, LAMPS, type House } from '../../../shared/map.ts';
+import { CASTLES, CASTLE_SCALE, HOMES, HOME_R, HOUSES, LAMPS, RUINS, SITES, type House } from '../../../shared/map.ts';
 import { C, Geo, ROOF, glowMat, rng, solidMat } from './geo.ts';
 import { height } from './terrain.ts';
 
@@ -22,7 +22,7 @@ function tower(g: Geo, r: () => number, x: number, z: number, h: number, w: numb
 
 function castle(out: Built, side: number) {
   const { x, z, rot } = CASTLES[side], g = new Geo(20 + side), l = new Geo(1), r = rng(5), team = ROOF[side], root = new THREE.Group();
-  root.position.set(x, 0, z); root.rotation.y = rot; root.updateMatrixWorld();
+  root.position.set(x, 0, z); root.rotation.y = rot; root.scale.setScalar(CASTLE_SCALE); root.updateMatrixWorld();
   const T = 9.7, corners: [number, number][] = [[-T, -T], [T, -T], [-T, T], [T, T]];
   for (const [a, b] of corners) tower(g, r, a, b, b < 0 ? 8.6 : 7.4, 4);
   const wall = (cx: number, cz: number, len: number, along: 'x' | 'z') => {
@@ -73,8 +73,21 @@ function castle(out: Built, side: number) {
   root.add(mesh, flags, new THREE.Mesh(l.build(), glowMat())); out.group.add(root);
 }
 
+/** A tapering windmill tower. */
+function windmill(g: Geo, l: Geo, h: House) {
+  const y = height(h.x, h.z) - 0.1;
+  g.at(h.x, y, h.z, h.rot, () => l.at(h.x, y, h.z, h.rot, () => {
+    g.cyl(2.9, 3.2, 1.6, 8, C.stone, 0, 0.7, 0); g.cyl(2, 2.8, 6.6, 8, C.plaster, 0, 4.7, 0, [0, 0, 0], 0.04); for (const k of [2.6, 5, 7.6]) g.cyl(2.75 - k * 0.09, 2.8 - k * 0.09, 0.22, 8, C.timber, 0, k, 0);
+    g.cone(2.6, 2.5, 8, C.tile, 0, 9.3, 0); g.box(0.4, 0.4, 2.4, C.timberDark, 0, 8.6, 1.6); g.box(1.3, 2.1, 0.3, '#6f4437', 0, 1.9, 2.75); l.box(0.8, 0.9, 0.12, C.glow, 0, 5.6, 2.42, [-0.12, 0, 0], 0); g.box(0.1, 0.9, 0.2, C.timberDark, 0, 5.6, 2.45);
+  }));
+}
+
 function house(out: Built, g: Geo, l: Geo, h: House, i: number) {
-  const r = rng(90 + (i % 5)), y0 = height(h.x, h.z) - 0.1, wall = 3.1, over = 0.75, rise = h.d * 0.62, roofCol = h.kind === 1 || h.kind === 3 ? C.tile : C.thatch;
+  if (h.mill === 'wind') windmill(g, l, h); else cottage(out, g, l, h, i);
+  mill(out, h);
+}
+function cottage(out: Built, g: Geo, l: Geo, h: House, i: number) {
+  const r = rng(90 + (i % 6)), y0 = height(h.x, h.z) - 0.1, wall = 3.1, over = 0.75, rise = h.d * 0.62, roofCol = h.kind === 1 || h.kind === 3 ? C.tile : C.thatch;
   g.at(h.x, y0, h.z, h.rot, () => l.at(h.x, y0, h.z, h.rot, () => {
     const w = h.w / 2, d = h.d / 2;
     g.box(h.w + 0.35, 1.1, h.d + 0.35, C.stone, 0, 0.3, 0); for (let k = 0; k < 9; k++) g.box(0.9, 0.36, 0.1, k % 2 ? C.stoneLight : C.stoneDark, (r() - 0.5) * (h.w - 1), 0.25 + r() * 0.4, (k % 2 ? 1 : -1) * (d + 0.2));
@@ -100,7 +113,14 @@ function house(out: Built, g: Geo, l: Geo, h: House, i: number) {
     out.chimneys.push(local(h, cx, y0 + ch + 0.7, -d * 0.3));
   }));
   const front = local(h, h.w * 0.15, 0, h.d / 2 + 2.2); out.glows.push({ x: front.x, y: 0, z: front.z, r: 4, color: '#ff9c50', k: 0.42 });
-  if (h.mill) {
+}
+function mill(out: Built, h: House) {
+  const y0 = height(h.x, h.z) - 0.1;
+  if (h.mill === 'wind') {
+    const sails = new Geo(5); for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); sails.box(0.2, 5.4, 0.16, C.timberDark, s * 2.7, c * 2.7, 0, [0, 0, -a]); for (let j = 0; j < 5; j++) { const d = 1.5 + j * 0.85; sails.box(1.25, 0.74, 0.06, j % 2 ? '#efe6d2' : '#e2d6bd', s * d + c * 0.68, c * d - s * 0.68, 0, [0, 0, -a]); } } sails.cyl(0.35, 0.35, 0.7, 7, C.timberDark, 0, 0, -0.1, [Math.PI / 2, 0, 0]);
+    const m = new THREE.Mesh(sails.build(), solidMat()), p = local(h, 0, y0 + 8.6, h.d / 2 + 0.75); m.castShadow = true; m.userData.wind = true; const hub = new THREE.Group(); hub.position.copy(p); hub.rotation.y = h.rot; hub.add(m); out.group.add(hub); out.wheels.push(m);
+  }
+  if (h.mill === 'water') {
     const wheel = new Geo(4), R = 2.7;
     for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; wheel.box(0.95, 0.85, 0.12, C.timber, 0, Math.sin(a) * R, Math.cos(a) * R, [-a, 0, 0]); for (const s of [-1, 1]) { wheel.box(0.14, 0.24, 1.75, C.timberDark, s * 0.45, Math.sin(a) * (R - 0.35), Math.cos(a) * (R - 0.35), [-a + Math.PI / 2, 0, 0]); if (k < 5) wheel.box(0.1, 0.16, R * 1.9, C.timberDark, s * 0.45, 0, 0, [-a, 0, 0]); } }
     wheel.cyl(0.25, 0.25, 2, 6, C.timberDark, 0, 0, 0, [0, 0, Math.PI / 2]);
@@ -111,16 +131,30 @@ function house(out: Built, g: Geo, l: Geo, h: House, i: number) {
 function local(h: House, x: number, y: number, z: number) { const s = Math.sin(h.rot), k = Math.cos(h.rot); return new THREE.Vector3(h.x + x * k + z * s, y, h.z - x * s + z * k); }
 
 /** Fences, a cart, barrels and a lean-to, mirrored for both sides. */
-function props(g: Geo, part: number) {
+function props(out: Built, g: Geo, part: number) {
   const s = part ? -1 : 1, turn = part ? Math.PI : 0, put = (x: number, z: number, ry: number, fn: () => void) => g.at(x * s, height(x * s, z * s), z * s, ry + turn, fn);
   const fence = (pts: [number, number][]) => { for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 1.7)), a = Math.atan2(bx - ax, bz - az); for (let k = 0; k <= n; k++) put(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, a, () => { g.box(0.2, 1.25, 0.2, C.timberDark, 0, 0.55, 0); if (k < n) for (const y of [0.45, 0.88]) g.box(0.1, 0.14, L / n + 0.1, C.timber, 0, y, L / n / 2, [(k % 2 ? 1 : -1) * 0.03, 0, 0]); }); } };
-  fence([[-44.5, -32.5], [-42.5, -36.5], [-37, -38.8]]); fence([[-26, -38.5], [-24.4, -34], [-25.2, -30.8]]); fence([[-39.5, -14], [-38.6, -9.8], [-33.5, -8.8]]); fence([[-12, 2.4], [-11.6, 6]]);
+  fence([[-36.5, -68.5], [-26, -70], [-24.5, -64]]); fence([[-9.5, -45], [-7.8, -40], [-10, -35.5]]); fence([[-47.5, -36.5], [-46.5, -31], [-39, -30.6]]); fence([[-95.5, -7], [-94.5, -1.5], [-88, 0.6]]);
   const barrel = (x: number, z: number) => put(x, z, x, () => { g.cyl(0.42, 0.42, 1.05, 8, C.timber, 0, 0.5, 0); g.cyl(0.46, 0.46, 0.1, 8, C.stoneDark, 0, 0.3, 0); g.cyl(0.46, 0.46, 0.1, 8, C.stoneDark, 0, 0.78, 0); });
-  barrel(-35.2, -31.4); barrel(-34.4, -32.1); barrel(-29.6, -14.6); barrel(-20.6, 4.6);
+  barrel(-26, -62); barrel(-25.2, -61); barrel(-37.4, -37.6); barrel(-33.8, 5.2); barrel(-55.6, -55); barrel(-54.7, -54.2);
   // Woodshed.
-  put(-26.2, -37, 0.5, () => { for (const x of [-1.3, 1.3]) for (const z of [-0.9, 0.9]) g.box(0.18, 1.9, 0.18, C.timberDark, x, 0.9, z); for (let i = 0; i < 6; i++) g.box(0.58, 0.14, 2.6, C.timber, -1.5 + i * 0.6, 2.05 - i * 0.05, 0, [0, 0, -0.08], 0.12); for (let i = 0; i < 7; i++) g.cyl(0.2, 0.2, 1.5, 6, i % 2 ? '#8a6a55' : C.timber, -0.9 + (i % 4) * 0.45, 0.25 + Math.floor(i / 4) * 0.36, 0, [Math.PI / 2, 0, 0]); });
-  // Cart with sacks.
-  put(-17.5, -29.8, 1.2, () => { g.box(1.8, 0.14, 3, C.timber, 0, 0.95, 0); for (const x of [-0.9, 0.9]) { g.box(0.12, 0.6, 3, C.timber, x, 1.3, 0); for (const z of [-0.85, 0.85]) { g.cyl(0.62, 0.62, 0.14, 10, C.timberDark, x * 1.2, 0.6, z, [0, 0, Math.PI / 2]); g.cyl(0.42, 0.42, 0.16, 10, C.timber, x * 1.2, 0.6, z, [0, 0, Math.PI / 2]); } g.box(0.12, 0.12, 2.2, C.timberDark, x * 0.55, 0.85, 2.4, [0.12, 0, 0]); } g.box(1.8, 0.6, 0.12, C.timber, 0, 1.3, -1.45); for (const [x, y, z] of [[-0.4, 1.35, -0.8], [0.4, 1.4, -0.6], [-0.3, 1.38, 0.2], [0.42, 1.36, 0.4], [0, 1.85, -0.3]]) g.lump(0.46, '#b19a72', x, y, z, 0.1, 1, 0.75); });
+  put(-47.5, -32.5, 0.5, () => { for (const x of [-1.3, 1.3]) for (const z of [-0.9, 0.9]) g.box(0.18, 1.9, 0.18, C.timberDark, x, 0.9, z); for (let i = 0; i < 6; i++) g.box(0.58, 0.14, 2.6, C.timber, -1.5 + i * 0.6, 2.05 - i * 0.05, 0, [0, 0, -0.08], 0.12); for (let i = 0; i < 7; i++) g.cyl(0.2, 0.2, 1.5, 6, i % 2 ? '#a07a58' : C.timber, -0.9 + (i % 4) * 0.45, 0.25 + Math.floor(i / 4) * 0.36, 0, [Math.PI / 2, 0, 0]); });
+  const cart = (cx: number, cz: number, a: number, sack: string) => put(cx, cz, a, () => { g.box(1.8, 0.14, 3, C.timber, 0, 0.95, 0); for (const x of [-0.9, 0.9]) { g.box(0.12, 0.6, 3, C.timber, x, 1.3, 0); for (const z of [-0.85, 0.85]) { g.cyl(0.62, 0.62, 0.14, 10, C.timberDark, x * 1.2, 0.6, z, [0, 0, Math.PI / 2]); g.cyl(0.42, 0.42, 0.16, 10, C.timber, x * 1.2, 0.6, z, [0, 0, Math.PI / 2]); } g.box(0.12, 0.12, 2.2, C.timberDark, x * 0.55, 0.85, 2.4, [0.12, 0, 0]); } g.box(1.8, 0.6, 0.12, C.timber, 0, 1.3, -1.45); for (const [x, y, z] of [[-0.4, 1.35, -0.8], [0.4, 1.4, -0.6], [-0.3, 1.38, 0.2], [0.42, 1.36, 0.4], [0, 1.85, -0.3]]) g.lump(0.46, sack, x, y, z, 0.1, 1, 0.75); });
+  cart(-73, -26.5, 0.6, '#d9b45c'); cart(18.5, -61, 1.4, '#e0b13e');
+  // Haystacks beside the field.
+  for (const [hx, hz, k] of [[-93, 0.5, 1], [-90.6, 3, 0.8], [-74.3, -1.500, 0.9]]) put(hx, hz, hx, () => { g.cyl(1.0 * k, 1.35 * k, 1.5 * k, 9, '#d9b45c', 0, 0.7 * k, 0); g.cone(1.15 * k, 1.1 * k, 9, '#e6c878', 0, 1.95 * k, 0); });
+  // The mine: a rocky knoll with golden veins and a timbered entrance.
+  const q = SITES[part * 2 + 1]; g.at(q.x, height(q.x, q.z), q.z, 0.5 + turn, () => {
+    g.lump(3.5, '#8f8488', 0, 1.1, -0.3, 0.16, 1, 0.95, 0.1, true); g.lump(2.2, '#a0948f', -2.2, 0.7, 0.7, 0.2, 1, 0.8, 0.1, true); g.lump(1.9, '#877c84', 2.4, 0.6, -0.8, 0.2, 1, 0.8, 0.1, true);
+    g.box(2.3, 2.5, 0.5, '#2c2430', 0, 1.2, 2.75); for (const x of [-1.3, 1.3]) g.box(0.42, 2.9, 0.5, C.timber, x, 1.4, 3); g.box(3.4, 0.45, 0.6, C.timber, 0, 2.95, 3);
+    for (const [x, y, z, a] of [[-1.6, 3.2, 1.2, 0.5], [1.2, 3.7, 0.7, -0.4], [2.9, 1.7, 0.6, -0.9], [-3.2, 1.6, 1.6, 0.8], [0.3, 4.3, -0.6, 0.1], [2.2, 2.2, 1.9, -0.6]]) { g.cone(0.4, 1.3, 5, '#ffd35c', x, y, z, [0.4, 0, a], 0.12); g.cone(0.26, 0.85, 5, '#ffe28a', x + 0.4, y - 0.1, z + 0.2, [0.6, 0, a - 0.5], 0.12); }
+  });
+  out.glows.push({ x: q.x, y: 0, z: q.z + 1, r: 6.5, color: '#ffc04a', k: 0.4 });
+  // Standing stones.
+  const u = RUINS[part]; for (let i = 0; i < 8; i++) { const a = ((i + 0.22) / 8) * Math.PI * 2, x = u.x + Math.cos(a) * 6, z = u.z + Math.sin(a) * 6, tall = [3.6, 2.2, 4, 3.2, 1.3, 3.8, 2.8, 4.2][i]; g.at(x, height(x, z) - 0.2, z, -a, () => { g.box(1, tall, 1.6, i % 2 ? C.stoneLight : C.stone, 0, tall / 2, 0, [0, 0, (i % 3 - 1) * 0.07], 0.08); if (i === 2 || i === 7) g.box(1.1, 0.6, 5.2, C.stoneLight, 0, tall + 0.2, 1.6, [0.05, 0, 0], 0.08); }); }
+  g.lump(1.1, C.stoneLight, u.x, height(u.x, u.z) + 0.35, u.z, 0.12, 1, 0.6);
+  // Pennants around the safe green.
+  const h = HOMES[part]; for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.3, x = h.x + Math.cos(a) * HOME_R, z = h.z + Math.sin(a) * HOME_R; g.at(x, height(x, z), z, 0.3, () => { g.cyl(0.07, 0.09, 2.5, 5, C.timberDark, 0, 1.2, 0); g.ball(0.13, C.gold, 0, 2.5, 0); g.tri([0.05, 2.35, 0], [0.05, 1.65, 0], [1.05, 2, 0], ROOF[part]); g.tri([0.05, 1.65, 0], [0.05, 2.35, 0], [1.05, 2, 0], ROOF[part]); }); }
 }
 
 export function buildBuildings(): Built {
@@ -128,8 +162,8 @@ export function buildBuildings(): Built {
   castle(out, 0); castle(out, 1);
   for (let part = 0; part < 2; part++) {
     const g = new Geo(40 + part), l = new Geo(2);
-    HOUSES.slice(part * 5, part * 5 + 5).forEach((h, i) => house(out, g, l, h, i));
-    props(g, part);
+    HOUSES.slice(part * 6, part * 6 + 6).forEach((h, i) => house(out, g, l, h, i));
+    props(out, g, part);
     const m = new THREE.Mesh(g.ground(0.62, 2.6).build(), solidMat()); m.castShadow = m.receiveShadow = true; out.group.add(m, new THREE.Mesh(l.build(), glowMat()));
   }
   // Lamps: post and lantern. Heads are separate so that they can go out.

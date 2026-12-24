@@ -1,6 +1,6 @@
 # Kaptury
 
-Gra 1v1 w przeglądarce. Oboje macie króla ukrytego wśród ludzi w jednakowych kapturach. Czytaj tropy, podrzucaj fałszywe i pierwszy pojmij króla rywala. Partia trwa zwykle 6–12 minut.
+Gra 1v1 w przeglądarce. Oboje macie króla ukrytego wśród ludzi w jednakowych kapturach. Chłopi zbierają złoto, król przejmuje wioski, a Ty czytasz tropy, podrzucasz fałszywe i starasz się pierwszy pojmać króla rywala. Partia trwa zwykle 6–12 minut.
 
 ![Dolina](reference/gra.jpg)
 

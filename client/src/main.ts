@@ -3,7 +3,7 @@ import '@fontsource/cinzel/latin-ext-600.css';
 import '@fontsource-variable/plus-jakarta-sans';
 import './style.css';
 import type { ServerMsg } from '../../shared/types.ts';
-import { HAMLETS, dist } from '../../shared/map.ts';
+import { HAMLETS, SITES, dist } from '../../shared/map.ts';
 import { el } from './dom.ts';
 import { Game, soundscape } from './game.ts';
 import { Hud } from './hud.ts';
@@ -43,7 +43,7 @@ function connect(code: string | null) {
   });
 }
 function leave() { link?.close(); link = null; room = null; step = -1; veil.classList.remove('on'); game?.dispose(); game = null; hud.bind(null); hud.show(false); }
-function home(note = '') { leave(); setUrl(null); stage.orbit = 0; stage.look(0, 2, 118); stage.setVision(null); play('menu'); screens.menu(null, note); }
+function home(note = '') { leave(); setUrl(null); stage.orbit = 0; stage.look(0, 2, 150); stage.setTime(0.3); stage.setVision(null); play('menu'); screens.menu(null, note); }
 function menu() { if (!game || !link) return; if (screens.open) { screens.close(); link.paused = false; } else { if (link.solo) link.paused = true; screens.pause(link.solo); } }
 
 function receive(m: ServerMsg) {
@@ -66,18 +66,20 @@ function receive(m: ServerMsg) {
 }
 
 // ---------- tutorial ----------
-const GOAL = { x: -34, z: -21 }; let sawPrint = false;
+const GOAL = { x: -44, z: -46 }; let sawPrint = false;
 function lesson(i: number) {
   step = i; sawPrint = false; const s = STEPS[i]; hud.tutorial.hidden = false; hud.tutorial.replaceChildren(el('span', { class: 'who' }, `Lekcja ${i + 1} z ${STEPS.length}`), el('h3', {}, s.title), el('p', {}, s.body));
   if (!game) return; game.onHoverPrint = (deep) => { if (deep) sawPrint = true; };
-  game.mark(i === 0 ? GOAL : i === 1 ? { x: -24, z: -20 } : i === 3 ? HAMLETS[0] : i === 4 ? { x: 4, z: -5 } : null); if (i > 0) sfx.flag(true);
+  const at = [GOAL, SITES[0], HAMLETS[0], { x: -20, z: -44 }, null, { x: 5, z: -6 }][i]; game.mark(at); if (i > 0) sfx.flag(true);
+  if (at && i > 0) stage.look(i === 1 ? -76 : at.x, i === 1 ? -24 : at.z, i === 5 ? 60 : 72);
 }
 function teach() {
   const s = game?.snap; if (!s || step < 0) return; const u = (r: string) => s.units.find((q) => q.role === r);
-  if (step === 0 && u('knight') && dist(u('knight')!, GOAL) < 3) lesson(1);
-  else if (step === 1 && sawPrint) lesson(2);
-  else if (step === 2 && u('peasant')?.boots && u('peasant')!.mode === 'walk') lesson(3);
-  else if (step === 3 && s.hamlets[0].owner === 0) lesson(4);
+  if (step === 0 && u('knight') && dist(u('knight')!, GOAL) < 4) lesson(1);
+  else if (step === 1 && u('peasant')?.load) lesson(2);
+  else if (step === 2 && s.hamlets[0].owner === 0) lesson(3);
+  else if (step === 3 && sawPrint) lesson(4);
+  else if (step === 4 && s.units.some((q) => q.boots > 0)) lesson(5);
 }
 
 // ---------- wiring ----------
@@ -86,9 +88,9 @@ addEventListener('pointerdown', wake); addEventListener('keydown', wake); addEve
 addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !game) return; if (!screens.open && game.cancel()) return; if (['', 'pause', 'settings', 'rules'].includes(screens.open)) menu(); });
 ui.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.btn')) sfx.click(); });
 apply(prefs); stage.setQuality(prefs.quality); quality = prefs.quality;
-stage.look(0, 2, 118, true); stage.orbit = 0; stage.setVision(null); play('menu'); screens.menu(invite());
+stage.look(0, 2, 150, true); stage.setTime(0.3); stage.orbit = 0; stage.setVision(null); play('menu'); screens.menu(invite());
 // A refresh during a match goes straight back to the same seat.
 { const c = invite(); let seat: string | null = null; try { seat = c && sessionStorage.getItem(`seat:${c}`); } catch { /* private mode */ } if (c && seat) connect(c); }
 let last = performance.now(), heard = 0;
-stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game?.update(dt); stage.update(dt); if (game) hud.labels(game); stage.render(); if (now - heard > 400) { heard = now; sound.ambience(soundscape(stage.cam, stage.cam.d)); } });
+stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game?.update(dt); stage.update(dt); if (game) { hud.labels(game); hud.places(game); } stage.render(); if (now - heard > 400) { heard = now; sound.ambience(soundscape(stage.cam, stage.cam.d)); } });
 if (import.meta.env.DEV) Object.assign(window, { dbg: { stage, hud, screens, sound, sfx, get game() { return game; }, get link() { return link; } } });

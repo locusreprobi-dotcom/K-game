@@ -1,7 +1,7 @@
 /** Every balance number in the game. Distances in metres, times in seconds. */
 export const CFG = {
   tick: 10,
-  speed: 4,
+  speed: 5,
   chargeSpeed: 1.35,
   chargeRange: 10,
   chargeTime: 4,
@@ -9,23 +9,37 @@ export const CFG = {
   lock: 1.2,
   lockAmbush: 0.4,
   lockKing: 3,
+  /** Knights drag a king away faster than anyone else. */
+  lockKingKnight: 2,
+  /** Striking someone who is busy holding a king is quick. */
+  lockRescue: 0.6,
   attackCooldown: 3,
   rehood: 10,
 
-  visionUnit: 22,
-  visionCastle: 30,
-  visionHamlet: 20,
-  inspect: 12,
+  visionUnit: 25,
+  visionHome: 34,
+  visionHamlet: 24,
+  inspect: 13,
+  /** The witch reads tracks from afar and senses ambushes. */
+  inspectWitch: 25,
+  senseWitch: 14,
   ambushStill: 3,
   ambushReveal: 5,
 
   startGold: 20,
-  castleIncomeEvery: 6,
-  hamletIncomeEvery: 3,
-  maxUnits: 10,
+  castleIncomeEvery: 10,
+  hamletIncomeEvery: 4,
+  maxUnits: 12,
+  /** Gathering: one load per trip. Peasants carry a full load, everyone else half. */
+  gatherTime: 6,
+  load: 3,
+  loadRich: 8,
+  dropRadius: 7,
+  /** A thief empties the pockets of whoever it beats. */
+  thiefLoot: 15,
   spawnTime: 5,
-  cost: { peasant: 10, thief: 25, witch: 25, knight: 30 },
-  start: ['king', 'knight', 'knight', 'thief', 'witch', 'peasant', 'peasant'],
+  cost: { peasant: 15, thief: 25, witch: 25, knight: 30 },
+  start: ['king', 'knight', 'knight', 'thief', 'witch', 'peasant', 'peasant', 'peasant'],
 
   captureTime: 8,
   captureRadius: 3,
@@ -44,8 +58,8 @@ export const CFG = {
   zoneWarn: 570,
   zoneStart: 600,
   zoneEnd: 900,
-  zoneFrom: 95,
-  zoneTo: 25,
+  zoneFrom: 128,
+  zoneTo: 30,
   zoneGrace: 10,
   allUnmasked: 960,
   hardEnd: 1080,

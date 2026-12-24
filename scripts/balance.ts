@@ -2,14 +2,14 @@ import { Bot } from '../shared/bot.ts';
 import { CFG } from '../shared/config.ts';
 import { Sim } from '../shared/sim.ts';
 
-/** Bot against bot, many times. Usage: npm run balance -- 200 */
-const N = Number(process.argv[2] ?? 200);
+/** Bot against bot, many times. Usage: npm run balance -- 200 [first seed] */
+const N = Number(process.argv[2] ?? 200), FROM = Number(process.argv[3] ?? 0);
 const wins = [0, 0, 0], reasons: Record<string, number> = {}, times: number[] = [], tricks: Record<string, number> = {};
 let captures = 0, kills = 0;
 for (let g = 0; g < N; g++) {
-  let a = g * 7919 + 13;
+  let a = (g + FROM) * 7919 + 13;
   const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
-  const sim = new Sim(g + 1), bots = [new Bot(0, 'normal', rnd), new Bot(1, 'normal', rnd)];
+  const sim = new Sim(g + FROM + 1), bots = [new Bot(0, 'normal', rnd), new Bot(1, 'normal', rnd)];
   while (!sim.over) {
     sim.step(); if (sim.over) break;
     const order = sim.time * CFG.tick % 2 < 1 ? [0, 1] : [1, 0];

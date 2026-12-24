@@ -1,5 +1,5 @@
 import { CFG } from './config.ts';
-import { CASTLES, HAMLETS, LAMPS, dist, forestAt, fromCastle, gate, inCastle, onBridge } from './map.ts';
+import { HAMLETS, HOMES, LAMPS, SITES, dist, forestAt, fromCastle, inCastle, isHome, onBridge } from './map.ts';
 import { blocked, findPath, nearestFree } from './path.ts';
 import type { Buyable, EndReason, Foe, GameEvent, Mode, MyUnit, Order, P, Print, Role, Side, Snapshot, Summary, Trick } from './types.ts';
 
@@ -8,6 +8,8 @@ export interface Unit extends P {
   path: P[]; mode: Mode; masked: boolean; unseen: number; still: number;
   target: Unit | null; charge: number; cooldown: number; repath: number;
   flag: number | null;
+  /** Gathering: which site, how long the current load still takes, and what is in the sack. */
+  site: number | null; work: number; load: number;
   boots: number; felt: number; birds: number; stride: number; outside: number;
 }
 interface Lock { a: Unit; b: Unit; left: number }
@@ -44,14 +46,14 @@ export class Sim {
     let a = seed >>> 0;
     this.rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     for (const side of [0, 1] as Side[]) {
-      start.forEach((role, i) => this.add(side, role, fromCastle(side, { x: ((i % 4) - 1.5) * 3.2, z: 1.5 + Math.floor(i / 4) * 3 })));
+      start.forEach((role, i) => { const h = HOMES[side], a = Math.PI * (side ? 1 : 0), row = Math.floor(i / 4), x = ((i % 4) - 1.5) * 4.6 + (row - 0.5) * 2.3, z = (row - 0.5) * 7; this.add(side, role, { x: h.x + x * Math.cos(a), z: h.z + z * Math.cos(a) }); });
     }
   }
 
   add(side: Side, role: Role, p: P): Unit {
     const u: Unit = {
       ...nearestFree(p), id: this.nextId++, side, role, alive: true, lostAt: null, path: [], mode: 'idle', masked: true, unseen: 0, still: 0,
-      target: null, charge: 0, cooldown: 0, repath: 0, flag: null, boots: 0, felt: 0, birds: 0, stride: 0, outside: 0,
+      target: null, site: null, work: 0, load: 0, charge: 0, cooldown: 0, repath: 0, flag: null, boots: 0, felt: 0, birds: 0, stride: 0, outside: 0,
     };
     this.units.push(u);
     return u;
@@ -84,6 +86,9 @@ export class Sim {
     } else if (o.t === 'flag') {
       const h = HAMLETS[o.hamlet];
       us.forEach((u, i) => { u.path = findPath(u, i === 0 ? { x: h.x + 1.4, z: h.z + 1.2 } : { x: h.x + SLOTS[i % 10][1], z: h.z + 2 + SLOTS[i % 10][0] }); u.mode = 'walk'; if (i === 0) u.flag = o.hamlet; });
+    } else if (o.t === 'gather') {
+      const q = SITES[o.site];
+      us.forEach((u, i) => { u.site = o.site; u.mode = 'walk'; if (u.load) this.carry(u); else u.path = findPath(u, spot(q, u.id + i)); });
     } else {
       let t: Unit | null = null;
       for (const [u, id] of this.names[side]) if (id === o.target) t = u;
@@ -93,7 +98,7 @@ export class Sim {
   }
   /** Forget the current order. */
   private drop(u: Unit) {
-    u.path = []; u.target = null; u.flag = null; u.mode = 'idle';
+    u.path = []; u.target = null; u.flag = null; u.site = null; u.work = 0; u.mode = 'idle';
     this.captures.forEach((c, i) => { if (c?.u === u) this.captures[i] = null; });
   }
   private buy(side: Side, role: Buyable) {
@@ -137,15 +142,16 @@ export class Sim {
   // ---------- perception ----------
   /** Is this place in the side's sight? */
   sees(side: Side, p: P): boolean {
-    if (dist(CASTLES[side], p) < CFG.visionCastle) return true;
+    if (dist(HOMES[side], p) < CFG.visionHome) return true;
     if (HAMLETS.some((h, i) => this.owners[i] === side && dist(h, p) < CFG.visionHamlet)) return true;
     return this.units.some((u) => u.alive && u.side === side && dist(u, p) < CFG.visionUnit);
   }
-  /** Until the fog starts closing, nobody can be attacked inside their own castle. */
-  private safe(u: Unit) { return this.time < CFG.zoneStart && inCastle(u.side, u); }
+  private witchNear(side: Side, p: P, r: number) { return this.units.some((u) => u.alive && u.side === side && u.role === 'witch' && dist(u, p) < r); }
+  /** Until the fog starts closing, nobody can be attacked at home. */
+  private safe(u: Unit) { return this.time < CFG.zoneStart && isHome(u.side, u); }
   private near(side: Side, p: P, r: number) { return this.units.some((u) => u.alive && u.side === side && dist(u, p) < r); }
   hidden(u: Unit) { return u.still >= CFG.ambushStill && forestAt(u) >= 0 && !this.locked(u) && u.masked; }
-  private visibleTo(side: Side, u: Unit) { return this.sees(side, u) && (!this.hidden(u) || this.near(side, u, CFG.ambushReveal)); }
+  private visibleTo(side: Side, u: Unit) { return this.sees(side, u) && (!this.hidden(u) || this.near(side, u, CFG.ambushReveal) || this.witchNear(side, u, CFG.senseWitch)); }
 
   zone(): number | null {
     if (this.time < CFG.zoneStart) return null;
@@ -159,7 +165,7 @@ export class Sim {
     const dt = 1 / CFG.tick;
     this.n++; this.time = this.n / CFG.tick;
     this.economy(dt);
-    for (const u of this.units) if (u.alive) this.advance(u, dt);
+    for (const u of this.units) if (u.alive) { this.advance(u, dt); this.deliver(u); }
     this.spread();
     this.fights(dt);
     if (this.over) return;
@@ -181,7 +187,8 @@ export class Sim {
       while (this.queue[s][0]?.left <= 0) {
         const { role } = this.queue[s].shift()!;
         const u = this.add(s, role, fromCastle(s, { x: 0, z: 6 }));
-        u.path = findPath(u, { x: gate(s).x + (this.rnd() - 0.5) * 5, z: gate(s).z + (this.rnd() - 0.5) * 5 }); u.mode = 'walk';
+        if (role === 'peasant') this.order(s, { t: 'gather', ids: [u.id], site: s ? 2 : 0 });
+        else { u.path = findPath(u, { x: HOMES[s].x + (this.rnd() - 0.5) * 14, z: HOMES[s].z + (this.rnd() - 0.5) * 14 }); u.mode = 'walk'; }
         this.emit(s, { e: 'spawn', role });
       }
     }
@@ -212,6 +219,7 @@ export class Sim {
       if (d <= left) { u.x = p.x; u.z = p.z; u.path.shift(); left -= d; moved += d; }
       else { u.x += ((p.x - u.x) / d) * left; u.z += ((p.z - u.z) / d) * left; moved += left; left = 0; }
     }
+    if (u.site !== null) this.gather(u, dt);
     if (moved > 0) { u.still = 0; this.walked(u, moved); }
     else u.still += dt;
     if (!u.path.length && u.mode === 'walk' && !u.target) u.mode = 'idle';
@@ -219,7 +227,7 @@ export class Sim {
 
   /** Friends keep a little distance, so that a group never melts into one figure. */
   private spread() {
-    const us = this.units.filter((u) => u.alive && u.mode !== 'lock' && u.mode !== 'flag');
+    const us = this.units.filter((u) => u.alive && u.mode !== 'lock' && u.mode !== 'flag' && u.mode !== 'work');
     for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) {
       const a = us[i], b = us[j]; if (a.side !== b.side) continue;
       const d = dist(a, b); if (d >= 1.5) continue;
@@ -244,11 +252,32 @@ export class Sim {
     }
   }
 
+  /** Heads for the nearest place that takes gold: home or an own hamlet. */
+  private carry(u: Unit) {
+    const places = [HOMES[u.side], ...HAMLETS.filter((_, i) => this.owners[i] === u.side)].sort((a, b) => dist(a, u) - dist(b, u));
+    u.path = findPath(u, { x: places[0].x + ((u.id * 7) % 5) - 2, z: places[0].z + ((u.id * 3) % 5) + 0.5 }); u.mode = 'walk';
+  }
+  private gather(u: Unit, dt: number) {
+    const q = SITES[u.site!];
+    if (u.load || u.path.length) return;
+    if (dist(u, q) > q.r + 3) { u.path = findPath(u, spot(q, u.id)); u.mode = 'walk'; return; }
+    u.mode = 'work'; u.still = 0; u.work += dt;
+    if (u.work < CFG.gatherTime) return;
+    const full = q.rich ? CFG.loadRich : CFG.load; u.work = 0; u.load = u.role === 'peasant' ? full * 2 : full; this.carry(u);
+  }
+  /** Empties the sack when standing at home or in an own hamlet, then goes back to work. */
+  private deliver(u: Unit) {
+    if (!u.load || (dist(u, HOMES[u.side]) > CFG.dropRadius && !HAMLETS.some((h, i) => this.owners[i] === u.side && dist(u, h) < CFG.dropRadius))) return;
+    this.pay(u.side, u.load, u, false); u.load = 0;
+    if (u.site !== null) { u.path = findPath(u, spot(SITES[u.site], u.id)); u.mode = 'walk'; }
+  }
+  private pay(side: Side, n: number, p: P, loot: boolean) { this.gold[side] += n; this.earned[side] += n; this.emit(side, { e: 'gold', x: round(p.x), z: round(p.z), n, loot }); }
+
   private engage(a: Unit, b: Unit) {
     const ambush = a.still >= CFG.ambushStill && forestAt(a) >= 0;
     const king = b.role === 'king' && a.role !== 'peasant';
-    const dur = king ? CFG.lockKing : ambush ? CFG.lockAmbush : CFG.lock;
-    for (const u of [a, b]) { u.masked = false; u.unseen = 0; u.path = []; u.mode = 'lock'; u.flag = null; this.captures.forEach((c, i) => { if (c?.u === u) this.captures[i] = null; }); }
+    const dur = king ? (a.role === 'knight' ? CFG.lockKingKnight : CFG.lockKing) : this.locks.some((l) => l.a === b && l.b.role === 'king') ? CFG.lockRescue : ambush ? CFG.lockAmbush : CFG.lock;
+    for (const u of [a, b]) { u.masked = false; u.unseen = 0; u.path = []; u.mode = 'lock'; u.flag = null; u.site = null; u.work = 0; this.captures.forEach((c, i) => { if (c?.u === u) this.captures[i] = null; }); }
     a.target = null; b.target = null;
     this.locks.push({ a, b, left: dur });
     this.emit('both', { e: 'lock', x: round(b.x), z: round(b.z), dur, king });
@@ -274,7 +303,9 @@ export class Sim {
     if (taken.length) this.finish(taken.length > 1 && taken[0] !== taken[1] ? null : other(taken[0]), taken.length > 1 && taken[0] !== taken[1] ? 'draw' : 'king');
     for (const u of this.units) if (u.alive && u.mode === 'lock' && !this.locked(u)) u.mode = 'idle';
   }
-  private win(a: Unit, b: Unit, tired = true) { this.kill(b); if (tired) a.cooldown = CFG.attackCooldown; this.log.kills[a.side]++; }
+  private win(a: Unit, b: Unit, tired = true) {
+    const loot = b.load + (a.role === 'thief' ? CFG.thiefLoot : 0); if (loot) this.pay(a.side, loot, a, true);
+    this.kill(b); if (tired) a.cooldown = CFG.attackCooldown; this.log.kills[a.side]++; }
   private kill(u: Unit) {
     u.alive = false; u.lostAt = this.time; this.drop(u);
     for (const l of this.locks) if (l.a === u && l.b.role === 'king') this.emit('both', { e: 'saved', x: l.b.x, z: l.b.z });
@@ -339,7 +370,7 @@ export class Sim {
       const vis = u.alive && this.visibleTo(s, u);
       if (!vis) this.names[s].delete(u);
       else if (!this.names[s].has(u)) this.names[s].set(u, Math.floor(this.rnd() * 2 ** 40).toString(36));
-      if (inCastle(s, u) && u.alive) { u.masked = false; u.unseen = 0; }
+      if (isHome(s, u) && u.alive) { u.masked = false; u.unseen = 0; }
       if (vis) u.unseen = 0;
       else if (!u.masked && (u.unseen += dt) >= CFG.rehood) u.masked = true;
     }
@@ -359,11 +390,11 @@ export class Sim {
   view(side: Side): Snapshot {
     const units: MyUnit[] = this.alive(side).map((u) => ({
       id: u.id, role: u.role, x: round(u.x), z: round(u.z), mode: u.mode, masked: u.masked, boots: Math.ceil(u.boots), felt: Math.ceil(u.felt),
-      cooldown: round(u.cooldown), hidden: this.hidden(u), outside: round(u.outside), seen: this.names[other(side)].has(u),
+      cooldown: round(u.cooldown), hidden: this.hidden(u), outside: round(u.outside), seen: this.names[other(side)].has(u), site: u.site, load: u.load,
     }));
     const foes: Foe[] = [];
     for (const [u, id] of this.names[side]) if (u.alive) {
-      const f: Foe = { id, x: round(u.x), z: round(u.z), mode: u.mode, masked: u.masked };
+      const f: Foe = { id, x: round(u.x), z: round(u.z), mode: u.mode, masked: u.masked, load: u.load > 0 };
       if (!u.masked) f.role = u.role;
       foes.push(f);
     }
@@ -372,7 +403,7 @@ export class Sim {
     for (const t of this.traces) if (!t.known) {
       const own = t.side === side;
       if (own) { if (this.time - t.born < 0.15) prints.push({ x: t.x, z: t.z, a: t.a, deep: t.deep, age: 0, own }); }
-      else if (this.near(side, t, CFG.inspect)) { t.known = true; prints.push({ x: t.x, z: t.z, a: t.a, deep: t.deep, age: Math.round(this.time - t.born), own }); }
+      else if (this.near(side, t, CFG.inspect) || this.witchNear(side, t, CFG.inspectWitch)) { t.known = true; prints.push({ x: t.x, z: t.z, a: t.a, deep: t.deep, age: Math.round(this.time - t.born), own }); }
     }
     const lamps: [number, boolean][] = [];
     LAMPS.forEach((l, i) => { if (this.sees(side, l)) lamps.push([i, this.lampOut[i] < this.time]); });
@@ -389,6 +420,8 @@ export class Sim {
   }
 }
 
+/** A place to work at, different for every unit. */
+const spot = (q: { x: number; z: number; r: number; kind: string }, n: number): P => { const a = n * 2.4, d = q.kind === 'mine' ? q.r - 1 : q.r * (0.35 + ((n * 37) % 50) / 100); return { x: q.x + Math.cos(a) * d, z: q.z + Math.sin(a) * d }; };
 const round = (v: number) => Math.round(v * 100) / 100;
 /** Formation offsets: forward, right. The first unit walks in the middle. */
 const SLOTS: [number, number][] = [[0, 0], [1.9, 0], [-1.3, -1.7], [-1.3, 1.7], [1.2, 2.6], [1.2, -2.6], [-3.2, 0], [3.4, 1.4], [3.4, -1.4], [-3, 2.8]];

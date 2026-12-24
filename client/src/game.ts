@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CFG } from '../../shared/config.ts';
-import { CASTLES, FORESTS, HAMLETS, LAMPS, bank, dist, inCastle, onBridge, roadDist } from '../../shared/map.ts';
+import { CASTLES, FORESTS, HAMLETS, HOMES, LAMPS, SITES, bank, dist, inCastle, isHome, onBridge, roadDist } from '../../shared/map.ts';
 import type { Buyable, Foe, GameEvent, MyUnit, Order, P, Role, Side, Snapshot, Summary, Trick } from '../../shared/types.ts';
 import type { Music } from './music.ts';
 import type { Sfx, Surface } from './sfx.ts';
@@ -14,6 +14,8 @@ import { standY } from './world/terrain.ts';
 interface Actor { fig: Figure; buf: { t: number; x: number; z: number }[]; gone: number; ring: THREE.Mesh; mine: MyUnit | null; foe: Foe | null; step: number; x: number; z: number }
 const RING = new THREE.RingGeometry(0.98, 1.2, 28).rotateX(-Math.PI / 2);
 const DELAY = 0.14;
+/** What to do next, in one sentence, with a place to look at. */
+export interface Advice { icon: 'king' | 'gold' | 'flag' | 'eye' | 'knight' | 'peasant'; text: string; at: P | null; pick?: number[]; urgent?: boolean }
 
 const surface = (p: P): Surface => (onBridge(p) ? 'wood' : inCastle(0, p) || inCastle(1, p) ? 'stone' : roadDist(p) < 2 ? 'dirt' : bank(p) < 1.6 ? 'mud' : 'grass');
 /** What a listener at this point would hear, from 0 to 1. */
@@ -32,13 +34,13 @@ export class Game {
   private actors = new Map<string, Actor>(); private dying: Actor[] = [];
   private clock = 0; private side: Side; private alarm = 0; private chase = 0; private lastEvent: P | null = null; private keys = new Set<string>();
   private mouse = { x: innerWidth / 2, y: innerHeight / 2, in: false }; private drag: { x: number; y: number; on: boolean } | null = null; private pan: { x: number; y: number } | null = null;
-  private marker: THREE.Mesh; private ended: { t: number; at: P | null } | null = null; private off = new AbortController(); private goldWas = 0;
+  private marker: THREE.Mesh; private ended: { t: number; at: P | null } | null = null; private off = new AbortController(); 
   private stage: Stage; private hud: Hud; private sfx: Sfx; private music: Music; private send: (o: Order) => void;
   edgePan = true;
 
   constructor(side: Side, stage: Stage, hud: Hud, sfx: Sfx, music: Music, send: (o: Order) => void) {
     this.side = side; this.stage = stage; this.hud = hud; this.sfx = sfx; this.music = music; this.send = send;
-    stage.fx.clear(); stage.orbit = null; stage.look(CASTLES[side].x * 0.8, CASTLES[side].z * 0.8 + 2, 58, false);
+    stage.fx.clear(); stage.orbit = null; stage.look(HOMES[side].x * 0.97, HOMES[side].z * 0.97, 74, false); stage.setTime(0.12);
     this.marker = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.1, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd58a', transparent: true, depthTest: false, toneMapped: false })); this.marker.visible = false; this.marker.renderOrder = 9; stage.scene.add(this.marker);
     this.listen();
   }
@@ -47,8 +49,11 @@ export class Game {
   mark(p: P | null) { this.marker.visible = !!p; if (p) this.marker.position.set(p.x, standY(p.x, p.z) + 0.3, p.z); }
 
   // ---------- snapshots ----------
+  /** Where the rival king was last known to be. */
+  kingSeen: { at: P; time: number; name: string } | null = null; private scouted = false; private pops: { x: number; z: number; t: number; el: string }[] = []; private dayAt = -9;
   receive(s: Snapshot) {
-    if (!this.snap) { this.clock = s.time - DELAY; this.goldWas = s.gold; }
+    if (s.time - this.dayAt > 1) { this.dayAt = s.time; this.stage.setTime(0.12 + 0.88 * Math.min(1, s.time / 900) ** 1.4); }
+    if (!this.snap) { this.clock = s.time - DELAY; }
     this.snap = s;
     const seen = new Set<string>();
     const put = (key: string, side: Side, u: { x: number; z: number; mode: MyUnit['mode']; masked: boolean }, role: Role | null) => {
@@ -64,8 +69,8 @@ export class Game {
       a.fig.mode = u.mode; a.fig.masked = u.masked; if (role) a.fig.role = role;
       return a;
     };
-    for (const u of s.units) put(`m${u.id}`, s.side, u, u.role).mine = u;
-    for (const f of s.foes) put(`f${f.id}`, (1 - s.side) as Side, f, f.role ?? null).foe = f;
+    for (const u of s.units) { const a = put(`m${u.id}`, s.side, u, u.role); a.mine = u; a.fig.own = true; a.fig.load = u.load > 0; }
+    for (const f of s.foes) { const a = put(`f${f.id}`, (1 - s.side) as Side, f, f.role ?? null); a.foe = f; a.fig.load = f.load; }
     for (const [k, a] of this.actors) if (!seen.has(k)) {
       this.actors.delete(k); const id = a.mine?.id; if (id !== undefined) this.selected.delete(id); if (a.foe) this.notes.delete(a.foe.id);
       const fell = !!a.mine || s.events.some((e) => e.e === 'fight' && dist(e, a) < 5 && e.result !== 'lost'); if (fell) a.fig.fall = 0; this.dying.push(a);
@@ -74,10 +79,11 @@ export class Game {
     this.stage.fx.addPrints(s.prints);
     this.stage.setHamlets(s.hamlets);
     U.uZone.value = s.zone ?? 999;
-    const src: { x: number; z: number; r: number }[] = s.units.map((u) => ({ x: u.x, z: u.z, r: CFG.visionUnit })); src.push({ ...CASTLES[s.side], r: CFG.visionCastle }); s.hamlets.forEach((h, i) => { if (h.owner === s.side) src.push({ ...HAMLETS[i], r: CFG.visionHamlet }); }); this.stage.setVision(src);
+    const src: { x: number; z: number; r: number }[] = s.units.map((u) => ({ x: u.x, z: u.z, r: CFG.visionUnit })); src.push({ ...HOMES[s.side], r: CFG.visionHome }); s.hamlets.forEach((h, i) => { if (h.owner === s.side) src.push({ ...HAMLETS[i], r: CFG.visionHamlet }); }); this.stage.setVision(src);
     for (const e of s.events) this.event(e);
     if (s.foes.length || s.prints.some((p) => !p.own)) this.alarm = s.time + 10;
-    if (s.gold > this.goldWas + 8) this.sfx.coin(); this.goldWas = s.gold;
+    const kf = s.foes.find((f) => f.role === 'king'); if (kf) this.kingSeen = { at: { x: kf.x, z: kf.z }, time: s.time, name: 'w polu widzenia' };
+    if (s.units.some((u) => dist(u, HOMES[1 - s.side]) < 95 && dist(u, HOMES[s.side]) > 60)) this.scouted = true;
     this.music.setTension(s.time < this.chase ? 2 : s.time < this.alarm ? 1 : 0, s.zone !== null);
     this.hud.update(s, this);
   }
@@ -94,8 +100,9 @@ export class Game {
         fx.burst(e.x, e.z, '#ffe2a8'); this.sfx.clash(); const me = T.ROLE[e.role], foe = T.ROLE_ACC[e.foeRole];
         h.toast(e.result === 'won' ? `${me} pokonuje ${foe}.` : e.result === 'lost' ? `${me} przegrywa. To był ${T.ROLE[e.foeRole].toLowerCase()}.` : e.result === 'scout' ? `Chłop zdemaskował ${foe} i poległ.` : `${me} trafia na równego sobie. Obaj znikają.`.replace('Wiedźma trafia na równego sobie. Obaj znikają', 'Wiedźma trafia na równą sobie. Obie znikają'), e.result === 'won' ? 'good' : 'bad'); break;
       }
+      case 'gold': this.pops.push({ x: e.x, z: e.z, t: performance.now(), el: `+${e.n}` }); if (e.loot) { this.sfx.coin(); h.toast(`Zdobycz: ${e.n} złota.`, 'good'); } break;
       case 'saved': h.toast('Król uratowany w ostatniej chwili!', 'good'); break;
-      case 'captured': this.sfx.flag(e.side === this.side); this.lastEvent = HAMLETS[e.hamlet]; fx.pulse(HAMLETS[e.hamlet].x, HAMLETS[e.hamlet].z, 2, 12, 1.4, e.side ? '#ff6a70' : '#6fa3ff'); h.ping(HAMLETS[e.hamlet], '#ffd15c'); h.toast(e.side === this.side ? `${T.HAMLET[e.hamlet]} jest Twoja.` : `${T.HAMLET[e.hamlet]}: rywal wciągnął flagę. Jego król tam był!`, e.side === this.side ? 'good' : 'bad'); break;
+      case 'captured': if (e.side !== this.side) this.kingSeen = { at: HAMLETS[e.hamlet], time: this.snap!.time, name: T.HAMLET[e.hamlet] }; this.sfx.flag(e.side === this.side); this.lastEvent = HAMLETS[e.hamlet]; fx.pulse(HAMLETS[e.hamlet].x, HAMLETS[e.hamlet].z, 2, 12, 1.4, e.side ? '#ff6a70' : '#6fa3ff'); h.ping(HAMLETS[e.hamlet], '#ffd15c'); h.toast(e.side === this.side ? `${T.HAMLET[e.hamlet]} jest Twoja.` : `${T.HAMLET[e.hamlet]}: jego król jest tam teraz!`, e.side === this.side ? 'good' : 'bad'); break;
       case 'fake': this.sfx.fake(); h.toast(`${T.HAMLET[e.hamlet]}: flaga opadła. To był podstęp.`); break;
       case 'spawn': this.sfx.spawn(); h.toast(`${T.ROLE[e.role]} wychodzi z zamku.`); break;
       case 'zone': if (e.stage === 'unmask') this.sfx.unhood(); else this.sfx.horn(); if (e.stage === 'warn') h.big('Nadciąga mgła', 'Za pół minuty dolina zacznie się zamykać'); if (e.stage === 'start') h.big('Dolina się zamyka', 'Kieruj wszystkich ku wyspie'); if (e.stage === 'unmask') h.big('Kaptury opadają', 'Od teraz nikt się nie ukryje'); break;
@@ -127,7 +134,33 @@ export class Game {
     const vx = x - a.x, vz = z - a.z, sp = Math.hypot(vx, vz) / Math.max(dt, 0.001); f.moving += (sp - f.moving) * Math.min(1, dt * 12); if (sp > 0.6) f.heading = Math.atan2(vx, vz);
     a.x = x; a.z = z; const y = standY(x, z); f.root.position.set(x, y, z); f.update(dt);
     a.step += sp * dt; if (a.step > 2.1) { a.step = 0; this.sfx.step(this.near(a) * (this.stage.cam.d < 95 ? 1 : 0), surface(a)); }
-    const sel = !!a.mine && this.selected.has(a.mine.id), m = a.ring.material as THREE.MeshBasicMaterial; a.ring.position.set(x, y + 0.14, z); a.ring.scale.setScalar(sel ? 1.18 + Math.sin(performance.now() / 260) * 0.05 : 1); m.color.set(sel ? '#fff0c4' : f.side ? '#ff6a70' : '#6fa3ff'); m.opacity = sel ? 1 : a.mine ? 0.55 : 0.4;
+    const sel = !!a.mine && this.selected.has(a.mine.id), m = a.ring.material as THREE.MeshBasicMaterial; a.ring.position.set(x, y + 0.14, z); a.ring.scale.setScalar(sel ? 1.18 + Math.sin(performance.now() / 260) * 0.05 : 1); m.color.set(sel ? '#fff0c4' : f.side ? '#ff6a70' : '#6fa3ff'); m.opacity = sel || a === this.hot ? 1 : a.mine ? 0.7 : 0.6; if (a === this.hot && !sel) a.ring.scale.setScalar(1.25);
+  }
+  /** The single most useful thing to do now. */
+  advice(): Advice {
+    const s = this.snap!, us = s.units, seen = this.kingSeen && s.time - this.kingSeen.time < 40 ? this.kingSeen : null, king = us.find((u) => u.role === 'king'), n = (r: Role) => us.filter((u) => u.role === r), own = s.side ? 2 : 0;
+    if (king?.mode === 'lock') return { icon: 'king', text: 'Chwytają Twojego króla! Zaatakuj napastnika.', at: king, urgent: true };
+    if (king && s.foes.some((f) => dist(f, king) < 14 && f.role !== 'peasant') && !isHome(s.side, king)) return { icon: 'king', text: 'Obcy blisko króla! Schowaj go albo osłoń.', at: king, pick: [king.id], urgent: true };
+    if (seen && n('knight').some((u) => dist(u, seen.at) < 60)) return { icon: 'knight', text: 'Król rywala był tu przed chwilą. Wyślij rycerza!', at: seen.at, pick: n('knight').map((u) => u.id), urgent: true };
+    if (s.zone !== null && king && Math.hypot(king.x, king.z) > s.zone - 14) return { icon: 'king', text: 'Mgła dogania króla. Prowadź go ku wyspie.', at: king, pick: [king.id], urgent: true };
+    const idle = n('peasant').filter((u) => u.site === null && u.mode === 'idle'); if (idle.length && s.zone === null) return { icon: 'peasant', text: idle.length > 1 ? 'Chłopi stoją bezczynnie. Kliknij prawym pole pszenicy.' : 'Chłop stoi bezczynnie. Kliknij prawym pole pszenicy.', at: SITES[own], pick: idle.map((u) => u.id) };
+    if (s.hamlets[own].owner !== s.side && king?.mode !== 'flag') return { icon: 'flag', text: 'Przejmij królem najbliższą wioskę: kliknij prawym flagę.', at: HAMLETS[own], pick: king ? [king.id] : [] };
+    if (king?.mode === 'flag') return { icon: 'flag', text: 'Król wciąga flagę. Pilnuj, by nikt mu nie przeszkodził.', at: king };
+    if (seen) return { icon: 'eye', text: 'Złota korona na mapie to ostatni ślad króla rywala.', at: seen.at };
+    if (s.gold >= 30 && us.length + s.queue.length < CFG.maxUnits) return { icon: 'gold', text: 'Masz dość złota, by kogoś nająć. Sklep jest w prawym dolnym rogu.', at: null };
+    if (!this.scouted) return { icon: 'eye', text: 'Wyślij złodzieja lub wiedźmę na zwiad ku wyspie.', at: HAMLETS[1], pick: [...n('thief'), ...n('witch')].slice(0, 1).map((u) => u.id) };
+    if (s.hamlets[1].owner !== s.side) return { icon: 'flag', text: 'Wyspa daje złoto i dobry widok. Przejmij ją, ale z obstawą.', at: HAMLETS[1] };
+    return { icon: 'eye', text: 'Szukaj króla: kto się chowa, kto ma obstawę, kto wciąga flagi?', at: SITES[own ? 1 : 3] };
+  }
+  follow(a: Advice) { if (a.at) this.stage.look(a.at.x, a.at.z, Math.min(this.stage.goal.d, 90)); if (a.pick?.length) { this.selected = new Set(a.pick); this.refresh(); } }
+  /** Named places and passing numbers, drawn over the valley. */
+  places() {
+    const s = this.snap; if (!s) return []; const now = performance.now(), out: { key: string; x: number; y: number; cls: string; icon: keyof typeof import('./icons.ts').ICON | null; text: string }[] = [];
+    const add = (key: string, p: P, y: number, cls: string, icon: (typeof out)[0]['icon'], text: string) => { const q = this.stage.project(p.x, y, p.z); if (q.ok) out.push({ key, x: q.x, y: q.y, cls, icon, text }); };
+    if (this.stage.cam.d > 48) { HAMLETS.forEach((h, i) => { const o = s.hamlets[i].owner; add(`h${i}`, h, 11, `place ${o === null ? '' : o ? 'red' : 'blue'}`, 'flag', T.HAMLET[i]); }); SITES.forEach((q, i) => add(`s${i}`, q, q.kind === 'mine' ? 8 : 5, 'place gold', 'sack', T.SITE[q.kind][0])); }
+    if (this.kingSeen && s.time - this.kingSeen.time < 60) add('k', this.kingSeen.at, 15, 'place seen', 'king', `Król rywala, ${Math.round(s.time - this.kingSeen.time)} s temu`);
+    this.pops = this.pops.filter((p) => now - p.t < 1500); this.pops.forEach((p) => add(`p${p.t}${p.x}`, p, 5 + (now - p.t) / 450, 'pop', null, p.el));
+    return out;
   }
   /** Icons and notes that float above heads. */
   labels() {
@@ -135,7 +168,7 @@ export class Game {
     for (const [key, a] of this.actors) {
       const n = a.foe ? this.notes.get(a.foe.id) : undefined; if (a.foe && !n) continue;
       const p = this.stage.project(a.x, a.fig.root.position.y + 4.3, a.z); if (!p.ok) continue;
-      out.push({ key, x: p.x, y: p.y, role: a.mine ? a.mine.role : n!, mine: !!a.mine, sel: !!a.mine && this.selected.has(a.mine.id), sub: a.mine ? (a.mine.outside > 0 ? `mgła ${Math.ceil(CFG.zoneGrace - a.mine.outside)} s` : a.mine.hidden ? 'w zasadzce' : a.mine.mode === 'flag' ? 'przy fladze' : '') : '', warn: !!a.mine && (a.mine.seen || a.mine.outside > 0) });
+      out.push({ key, x: p.x, y: p.y, role: a.mine ? a.mine.role : n!, mine: !!a.mine, sel: !!a.mine && this.selected.has(a.mine.id), sub: a.mine ? (a.mine.outside > 0 ? `mgła ${Math.ceil(CFG.zoneGrace - a.mine.outside)} s` : a.mine.hidden ? 'w zasadzce' : a.mine.mode === 'flag' ? 'przy fladze' : !a.mine.masked ? 'bez kaptura!' : '') : '', warn: !!a.mine && (a.mine.seen || a.mine.outside > 0) });
     }
     return out;
   }
@@ -193,7 +226,7 @@ export class Game {
     const v = dt * (14 + this.stage.cam.d * 0.55); this.stage.goal.x += x * v; this.stage.goal.z += z * v;
   }
   private actorAt(px: number, py: number): Actor | null {
-    let best: Actor | null = null, bd = Infinity; const r = Math.max(20, 1400 / this.stage.cam.d);
+    let best: Actor | null = null, bd = Infinity; const r = Math.max(26, 2100 / this.stage.cam.d);
     for (const a of this.actors.values()) { const p = this.stage.project(a.x, a.fig.root.position.y + 1.5, a.z), d = Math.hypot(p.x - px, (p.y - py) * 0.75); if (p.ok && d < r && d < bd) { bd = d; best = a; } }
     return best;
   }
@@ -206,8 +239,9 @@ export class Game {
       this.send({ t: 'attack', ids: f, target: a.foe.id }); this.stage.fx.pulse(a.x, a.z, 2.4, 1.2, 0.5, '#ff8080'); this.sfx.order(); return;
     }
     if (!p) return;
-    const h = HAMLETS.findIndex((q) => dist(q, p) < 3.4);
-    if (h >= 0 && this.snap!.hamlets[h].owner !== this.side) {
+    const h = HAMLETS.findIndex((q) => dist(q, p) < 4.5), w = SITES.findIndex((q) => dist(q, p) < q.r + 1);
+    if (w >= 0) { this.send({ t: 'gather', ids, site: w }); this.stage.fx.pulse(SITES[w].x, SITES[w].z, 2, SITES[w].r + 1, 0.6, '#ffd35c'); }
+    else if (h >= 0 && this.snap!.hamlets[h].owner !== this.side) {
       const king = this.snap!.units.find((u) => u.role === 'king' && ids.includes(u.id));
       this.send({ t: 'flag', ids: king ? [king.id, ...ids.filter((i) => i !== king.id)] : ids, hamlet: h }); this.stage.fx.pulse(HAMLETS[h].x, HAMLETS[h].z, 1, 3.6, 0.6, '#ffd58a');
     } else { this.send({ t: 'move', ids, x: p.x, z: p.z }); this.stage.fx.pulse(p.x, p.z, 0.4, 1.7, 0.5, '#fff0c4'); }
@@ -226,19 +260,29 @@ export class Game {
   }
   private setAim(t: Trick | null) { this.aiming = t; document.body.classList.toggle('aiming', !!t); this.refresh(); }
   private aim(px: number, py: number) { const u = this.primary(), p = this.stage.pick(px, py); this.setAim(null); if (u && p) { this.send({ t: 'trick', id: u.id, trick: 'stone', x: p.x, z: p.z }); this.sfx.throwStone(); } }
-  private hoverAt = 0;
+  private hoverAt = 0; private hot: Actor | null = null;
+  /** Explains what is under the cursor and what a right click would do. */
   private hover() {
-    if (performance.now() - this.hoverAt < 90) return; this.hoverAt = performance.now();
-    if (!this.mouse.in || this.hud.modal() || this.drag?.on) { this.hud.tip(null); return; }
-    const top = document.elementFromPoint(this.mouse.x, this.mouse.y); if (top !== this.stage.renderer.domElement) { this.hud.tip(null); return; }
-    const a = this.actorAt(this.mouse.x, this.mouse.y), u = this.primary();
-    if (a?.mine) return this.hud.tip(`<b>${T.ROLE[a.mine.role]}</b>${T.ABOUT[a.mine.role]}`, this.mouse);
-    if (a?.foe) return this.hud.tip(a.foe.role ? `<b>${T.ROLE[a.foe.role]}</b>Bez kaptura. ${u && u.role !== 'king' ? `Twój ${T.ROLE[u.role].toLowerCase()}: ${T.RISK[u.role].toLowerCase()}`.replace('Twój wiedźma', 'Twoja wiedźma') : ''}` : `<b>Kto to?</b>${u ? `${T.ROLE[u.role]}: ${T.RISK[u.role].toLowerCase()}` : 'Kliknij, aby zapisać swój domysł.'}`, this.mouse);
-    const p = this.stage.pick(this.mouse.x, this.mouse.y); if (!p) return this.hud.tip(null);
+    if (performance.now() - this.hoverAt < 60) return; this.hoverAt = performance.now(); this.hot = null;
+    if (!this.mouse.in || this.hud.modal() || this.drag?.on || this.pan) return this.hud.tip(null);
+    if (document.elementFromPoint(this.mouse.x, this.mouse.y) !== this.stage.renderer.domElement) return this.hud.tip(null);
+    const a = this.actorAt(this.mouse.x, this.mouse.y), u = this.primary(), act = (t: string) => (u ? `<em>Prawy przycisk: ${t}</em>` : ''), m = this.mouse; this.hot = a;
+    if (this.aiming) return this.hud.tip('<b>Rzut kamieniem</b>Kliknij las w pobliżu postaci.', m);
+    if (a?.mine) return this.hud.tip(`<b>${T.ROLE[a.mine.role]}</b>${T.SKILL[a.mine.role]}`, m);
+    if (a?.foe) {
+      const r = a.foe.role, know = r ? `<b>${T.ROLE[r]} rywala</b>${T.SKILL[r]}` : `<b>Kto to?</b>${a.foe.load ? 'Niesie worek złota. Chłop, a może król w przebraniu?' : a.foe.mode === 'flag' ? 'Wciąga flagę. Tylko król zrobi to naprawdę.' : 'Obserwuj ślady i zachowanie. Lewy przycisk zapisuje domysł.'}`;
+      const out = !u ? '' : u.role === 'king' ? 'król nie walczy' : !r ? 'zaatakuj w ciemno' : r === 'king' ? (u.role === 'peasant' ? 'zdemaskuj' : 'pojmij króla!') : r === u.role ? 'zaatakuj, obaj zginą' : T.WINS[u.role].includes(r) ? 'zaatakuj, wygrasz' : 'zaatakuj, przegrasz';
+      return this.hud.tip(know + act(out), m);
+    }
+    const p = this.stage.pick(m.x, m.y); if (!p) return this.hud.tip(null);
+    const h = HAMLETS.findIndex((q) => dist(q, p) < 4.5), s = this.snap!;
+    if (h >= 0) return this.hud.tip(`<b>${T.HAMLET[h]}</b>${s.hamlets[h].owner === this.side ? 'Twoja. Daje 15 złota na minutę.' : 'Wciągnij flagę, by dostawać 15 złota na minutę.'}${s.hamlets[h].owner === this.side ? '' : act(u?.role === 'king' ? 'przejmij wioskę' : 'udawaj, że to król')}`, m);
+    const w = SITES.findIndex((q) => dist(q, p) < q.r + 1);
+    if (w >= 0) { const q = SITES[w], full = q.rich ? CFG.loadRich : CFG.load; return this.hud.tip(`<b>${T.SITE[q.kind][0]}</b>${T.SITE[q.kind][1]}. Worek chłopa: ${full * 2} złota, pozostałych: ${full}.${act(u?.role === 'peasant' ? 'zbieraj złoto' : 'zbieraj złoto, udając chłopa')}`, m); }
     const t = this.stage.fx.printNear(p.x, p.z);
-    if (t) { this.onHoverPrint?.(t.p.deep); return this.hud.tip(`<b>${t.p.deep ? 'Głębokie ślady' : 'Zwykłe ślady'}</b>Sprzed około ${Math.max(5, Math.round(t.age / 5) * 5)} s.`, this.mouse); }
-    const h = HAMLETS.findIndex((q) => dist(q, p) < 3.4); if (h >= 0) return this.hud.tip(`<b>${T.HAMLET[h]}</b>${this.snap!.hamlets[h].owner === this.side ? 'Twoja. Daje 20 złota na minutę.' : 'Kliknij prawym, aby wciągnąć flagę. Naprawdę przejmie ją tylko król.'}`, this.mouse);
-    const l = LAMPS.findIndex((q) => dist(q, p) < 1.5); if (l >= 0) return this.hud.tip('<b>Latarnia</b>Gaśnie, gdy obok przechodzi wiedźma.', this.mouse);
+    if (t) { this.onHoverPrint?.(t.p.deep); return this.hud.tip(`<b>${t.p.deep ? 'Głębokie ślady' : 'Zwykłe ślady'}</b>${t.p.deep ? 'Rycerz, albo ktoś w ciężkich butach.' : 'Każdy oprócz rycerza.'} Sprzed około ${Math.max(5, Math.round(t.age / 5) * 5)} s.`, m); }
+    const l = LAMPS.findIndex((q) => dist(q, p) < 2.6); if (l >= 0) return this.hud.tip('<b>Latarnia</b>Gaśnie, gdy przechodzi obok wiedźma.', m);
+    if (dist(HOMES[this.side], p) < 6) return this.hud.tip('<b>Plac przed zamkiem</b>Do nadejścia mgły nikt nie zaatakuje tu Twoich ludzi. Tu trafia zebrane złoto.', m);
     this.hud.tip(null);
   }
 }
