@@ -1,6 +1,7 @@
 export type Side = 0 | 1;
-export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower';
-export type Buyable = Exclude<Role, 'king' | 'tower'>;
+export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower' | 'wall' | 'trap' | 'wolf' | 'troll';
+export type Boon = 'might' | 'swift' | 'sight';
+export type Buyable = 'peasant' | 'knight' | 'thief' | 'witch';
 export type Goods = 'food' | 'wood';
 export type Stock = Record<Goods, number>;
 export type Mode = 'idle' | 'walk' | 'fight' | 'work';
@@ -16,21 +17,25 @@ export type Order =
   | { t: 'stop'; ids: number[] }
   | { t: 'buy'; role: Buyable }
   | { t: 'crown'; id: number }
-  | { t: 'build'; ids: number[]; x: number; z: number }
-  /** Finish or repair an own tower. */
+  | { t: 'build'; ids: number[]; x: number; z: number; what: 'tower' | 'trap' }
+  /** A line of wall from a to b. */
+  | { t: 'wall'; ids: number[]; ax: number; az: number; bx: number; bz: number }
+  /** Strengthen the castle. */
+  | { t: 'fort' }
+  /** Finish or repair an own building. */
   | { t: 'help'; ids: number[]; id: number }
   | { t: 'upgrade'; id: number };
 
 export interface MyUnit extends P {
-  id: number; role: Role; mode: Mode; hp: number; masked: boolean; guard: boolean; shield: boolean;
+  id: number; role: Role; mode: Mode; hp: number; masked: boolean; guard: boolean; shield: boolean; vet: boolean;
   crown: number; hidden: boolean; outside: number; seen: boolean; site: number | null; load: Goods | null;
   /** Where this unit is heading, or whom it fights. */
   aim: { x: number; z: number; foe: boolean } | null;
 }
 /** What a player may know about a rival unit. `role` and `hp` exist only while it is unmasked. */
-export interface Foe extends P { id: string; mode: Mode; masked: boolean; load: Goods | null; role?: Role; hp?: number }
+export interface Foe extends P { id: string; mode: Mode; masked: boolean; load: Goods | null; role?: Role; hp?: number; vet?: boolean }
 /** `key` is what an attack order names. `built` and `up` run from 0 to 1; `up` is null unless an upgrade is under way. */
-export interface TowerView extends P { key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null }
+export interface TowerView extends P { kind: 'tower' | 'wall' | 'trap'; rot: number; key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null }
 /** A rival footprint. Golden ones belong to a king, or to someone who pretends. */
 export interface Print extends P { a: number; king: boolean; age: number }
 
@@ -50,9 +55,14 @@ export type GameEvent =
   | { e: 'spawn'; role: Role }
   | { e: 'zone'; stage: 'warn' | 'start' | 'unmask' }
   | { e: 'zoneLoss'; role: Role }
-  | { e: 'built'; x: number; z: number; level: number }
+  | { e: 'built'; x: number; z: number; level: number; kind: 'tower' | 'wall' | 'trap' }
+  | { e: 'fort'; level: number }
+  | { e: 'trap'; x: number; z: number }
+  | { e: 'chest'; x: number; z: number; gift: Goods | 'knight' | 'wolves' | 'boon'; n: number }
+  | { e: 'boon'; kind: Boon; mine: boolean }
+  | { e: 'vet'; x: number; z: number; role: Role }
   | { e: 'weather'; kind: Weather }
-  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'towers' };
+  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' };
 
 export interface HamletView { owner: Side | null; flag: { side: Side; k: number; paused: boolean } | null; visible: boolean }
 
@@ -60,6 +70,13 @@ export interface Snapshot {
   time: number; side: Side;
   stock: Stock; queue: { role: Role; left: number }[];
   units: MyUnit[]; foes: Foe[]; towers: TowerView[]; weather: Weather;
+  /** Chests in sight. */
+  chests: P[];
+  /** Shrines: seconds until ready (0 means now) and, in sight, how far someone has prayed. */
+  shrines: { rest: number; k: number }[];
+  boon: { kind: Boon; left: number } | null;
+  /** Level of the own castle, and of the rival's while it is in sight. */
+  castle: number; foeCastle: number | null; limit: number;
   hamlets: HamletView[];
   /** Forests in sight only: [index, trees felled]. */
   forests: [number, number][];

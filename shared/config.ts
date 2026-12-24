@@ -8,12 +8,12 @@ export const CFG = {
    * Knight: each fourth blow sweeps everyone around the target. Witch: fire falls on a spot and burns all who stand there.
    * Spy: double damage to anyone who is busy with somebody else.
    */
-  strike: { king: 1.3, knight: 1.3, thief: 0.95, witch: 2.8, peasant: 1.4, tower: 1 },
-  wind: { king: 0.4, knight: 0.4, thief: 0.25, witch: 0.9, peasant: 0.4, tower: 0 },
+  strike: { king: 1.3, knight: 1.3, thief: 0.95, witch: 2.8, peasant: 1.4, tower: 1, wall: 1, trap: 1, wolf: 1.1, troll: 2.6 },
+  wind: { king: 0.4, knight: 0.4, thief: 0.25, witch: 0.9, peasant: 0.4, tower: 0.8, wall: 0, trap: 0, wolf: 0.3, troll: 0.8 },
   sweepEvery: 4, sweepRadius: 4.4, sweepPush: 2.2, fireRadius: 3.4, stab: 2,
-  hp: { king: 320, knight: 175, thief: 110, witch: 95, peasant: 55, tower: 0 },
-  dmg: { king: 17, knight: 20, thief: 10, witch: 24, peasant: 5, tower: 0 },
-  reach: { king: 3.3, knight: 3.3, thief: 3.1, witch: 13, peasant: 3.3, tower: 0 },
+  hp: { king: 320, knight: 175, thief: 110, witch: 95, peasant: 55, tower: 0, wall: 0, trap: 1, wolf: 65, troll: 620 },
+  dmg: { king: 17, knight: 20, thief: 10, witch: 24, peasant: 5, tower: 0, wall: 0, trap: 0, wolf: 8, troll: 34 },
+  reach: { king: 3.3, knight: 3.3, thief: 3.1, witch: 13, peasant: 3.3, tower: 0, wall: 0, trap: 0, wolf: 3, troll: 4.4 },
   /** Idle fighters attack rivals this close, and give up this far from their post. */
   aggro: 12,
   leash: 20,
@@ -24,9 +24,22 @@ export const CFG = {
   towerDmg: 13,
   /** Watchtowers, level by level. */
   tower: {
-    cost: [{ food: 0, wood: 25 }, { food: 15, wood: 25 }, { food: 25, wood: 40 }], hp: [220, 330, 460], dmg: [8, 11, 15], range: [17, 19, 22],
-    buildTime: 10, upgradeTime: 8, repair: 14, max: 6, spacing: 9, vision: 24, keepOut: 48,
+    cost: [{ food: 0, wood: 25 }, { food: 15, wood: 25 }, { food: 25, wood: 40 }, { food: 45, wood: 60 }], hp: [220, 330, 460, 640], dmg: [8, 11, 15, 22], range: [17, 19, 22, 24],
+    buildTime: 10, upgradeTime: 8, repair: 14, max: 8, spacing: 9, vision: 24, keepOut: 48,
   },
+  /** Walls let their owner through and stop everyone else. One piece is `len` metres long. */
+  wall: { len: 4, cost: 4, stone: 7, hp: [150, 380], buildTime: 2.5, max: 60, line: 40 },
+  /** A pit nobody sees, unless a spy is near. */
+  trap: { cost: 8, dmg: 70, max: 8, buildTime: 4, radius: 1.7 },
+  /** Castle: every level adds archers, sight, income and room for more people. */
+  fort: { cost: [{ food: 35, wood: 45 }, { food: 60, wood: 80 }, { food: 100, wood: 120 }], dmg: [13, 19, 26, 34], range: [24, 26, 28, 31], units: 3, income: 0.5 },
+  /** Surprises. */
+  wild: { aggro: 10, leash: 19, packBack: 130, trollBack: 260, packGift: 10, trollGift: 25 },
+  chest: { first: 35, every: 50, max: 6, goods: 14 },
+  shrine: { radius: 7.5, time: 5, rest: 150 },
+  boon: { might: 70, swift: 70, sight: 14, dmg: 1.4, speed: 1.3 },
+  /** Three wins make a veteran, who strikes harder. */
+  vetKills: 3, vetDmg: 1.3,
   /** Wounds close at home, a few seconds after the last blow. */
   heal: 4,
   healAfter: 5,

@@ -46,7 +46,7 @@ export function hood(s: Skin) {
 }
 export const logs = () => { const g = new Geo(9); for (const [x, y] of [[-0.2, 0], [0.2, 0], [0, 0.32]]) { g.cyl(0.19, 0.19, 1.9, 7, '#7a553c', x, y, 0, [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) g.cyl(0.15, 0.15, 0.04, 7, '#dcb98a', x, y, s * 0.96, [Math.PI / 2, 0, 0]); } return g.build(); };
 const sack = () => new Geo(9).lump(0.56, '#d8b36a', 0, 0, 0, 0.1, 1, 0.95, 0.06, true).cyl(0.16, 0.24, 0.24, 6, '#b98f4c', 0, 0.55, 0).box(0.1, 0.1, 0.9, '#8a6a42', -0.18, 0.5, 0.45, [0.3, 0, 0]).build();
-type Who = Exclude<Role, 'tower'>;
+type Who = 'king' | 'knight' | 'thief' | 'witch' | 'peasant';
 /** Boot and trouser leg; under a cloak only the dark boot shows. */
 function leg(role: Who | null) {
   const g = new Geo(3), [boot, cloth] = { king: ['#4a2f2a', '#efe6d6'], knight: ['#8b92a6', '#a9b0c2'], thief: ['#2a2530', '#37323e'], witch: ['#2a2036', '#3a2a4a'], peasant: ['#5a4030', '#8a7154'], none: ['#2a2028', '#2a2028'] }[role ?? 'none'];
@@ -116,9 +116,9 @@ export function arm(role: Who, s: Skin) {
 
 const cache = new Map<string, THREE.BufferGeometry>(), rims = [0, 1].map((s) => new THREE.Color(TEAM[s]));
 const geo = (k: string, f: () => THREE.BufferGeometry) => { let g = cache.get(k); if (!g) cache.set(k, (g = f())); return g; };
-const mats = [0, 1].map((s) => duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { rim: rims[s] }));
+const mats: THREE.Material[] = [0, 1].map((s) => duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { rim: rims[s] })); mats.push(duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 /** Drawn only where scenery is in the way, so that nobody is lost behind a tree. */
-const ghosts = [0, 1].map((s) => new THREE.MeshBasicMaterial({ color: TEAM[s], blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0.32, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false }));
+const ghosts = [0, 1, 2].map((s) => new THREE.MeshBasicMaterial({ color: TEAM[s] ?? '#e8c890', blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0.32, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false }));
 crowd.setup(mats, ghosts);
 /** Call after the skins change. */
 export function tintFigures() { for (const s of [0, 1]) { rims[s].set(TEAM[s]).multiplyScalar(0.8); ghosts[s].color.set(TEAM[s]).multiplyScalar(0.8); } crowd.clear(); }

@@ -154,6 +154,14 @@ const L: P[] = [];
 for (const road of roads) for (let i = 9; i < road.length - 3; i += 11) { const a = road[i], b = road[i + 1], d = dist(a, b) || 1, s = i % 2 ? 3.3 : -3.3, p = { x: a.x + ((b.z - a.z) / d) * s, z: a.z - ((b.x - a.x) / d) * s }; if (bank(p) > 2 && dist(p, HOMES[0]) > 9 && !FIELDS.some((q) => inSite(q, p, 1)) && GATES.every((g) => dist(g, p) > 5) && roadDist(p) > 2.6 && [...L, ...L.map(mirror)].every((l) => dist(l, p) > 9)) L.push(p); }
 export const LAMPS: P[] = [...L, ...L.map(mirror)];
 
+/** Places with a story. The first two are shrines, the last two are dens of trolls. */
+export type Wonder = 'oak' | 'pyramid' | 'hut' | 'ice';
+export const WONDERS: (P & { kind: Wonder })[] = [{ x: -76, z: -36, kind: 'oak' }, { x: 76, z: 36, kind: 'pyramid' }, { x: -104, z: 56, kind: 'hut' }, { x: 104, z: -56, kind: 'ice' }];
+export const SHRINES: P[] = WONDERS.slice(0, 2);
+export const DENS: P[] = [{ x: -96, z: 60 }, { x: 96, z: -60 }];
+/** Wolves live here, three to a pack. */
+export const PACKS: P[] = [{ x: 6, z: -97 }, { x: -6, z: 97 }, { x: -130, z: -2 }, { x: 130, z: 2 }];
+
 export function solid(p: P): boolean {
   if (Math.abs(p.x) > W / 2 - 4 || Math.abs(p.z) > H / 2 - 4) return true;
   if (onBridge(p, 0.2)) return !onBridge(p, -0.4) && bank(p) < 0.8;
@@ -164,6 +172,7 @@ export function solid(p: P): boolean {
     if (ax < 4.8 && l.z < -1.5 && l.z > -9) return true;
   }
   if (wall(p)) return true;
+  for (const q of WONDERS) if (dist(q, p) < 4.6) return true;
   for (const q of RUINS) if (dist(q, p) > 5 && dist(q, p) < 7 && Math.sin(Math.atan2(p.z - q.z, p.x - q.x) * 8) > 0.35) return true;
   for (const h of HOUSES) {
     const dx = p.x - h.x, dz = p.z - h.z, s = Math.sin(h.rot), k = Math.cos(h.rot);

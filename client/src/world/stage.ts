@@ -7,6 +7,9 @@ import { Effects } from './effects.ts';
 import { tintFigures } from './figure.ts';
 import { C, Geo, TEAM, U, duskify, solidMat, wear } from './geo.ts';
 import { buildNature, type Woods } from './nature.ts';
+import { Fauna } from './beasts.ts';
+import { buildForts } from './fort.ts';
+import { Wonders } from './wonders.ts';
 import { crowd } from './crowd.ts';
 import { drawIcons } from './portraits.ts';
 import { Post } from './post.ts';
@@ -47,10 +50,13 @@ export class Stage {
     this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.12; s.add(this.sun, this.sun.target);
     const fill = new THREE.DirectionalLight('#a9c4ff', 0.35); fill.position.set(60, 40, -50); s.add(fill);
     s.add(this.sky(), buildTerrain()); this.sun.shadow.radius = 3; this.sun.shadow.intensity = 0.62;
-    const b = buildBuildings(); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
+    const b = buildBuildings(); const forts = buildForts(); this.forts = forts.tiers; this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); s.add(forts.group, this.wonders.group); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
     this.fx = new Effects(b, b.glows, gameTime); s.add(this.fx.group);
     s.add(crowd.group); this.buildFlags(); this.post = new Post(this.renderer, s, this.camera); this.setQuality('medium'); this.setTime(0); this.fx.warm();
   }
+  wonders!: Wonders; private fauna!: Fauna; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
+  /** Shows the additions of a castle up to its level. */
+  setFort(side: Side, level: number) { this.forts[side].forEach((t, i) => { t.visible = i < level; }); }
   private sky() {
     this.skyMat = new THREE.ShaderMaterial({ uniforms: { uDusk: U.uDusk }, side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying float h; void main() { h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float h; uniform float uDusk; void main() { vec3 a = mix(vec3(0.98, 0.80, 0.56), vec3(0.62, 0.38, 0.46), uDusk), b = mix(vec3(0.62, 0.74, 0.86), vec3(0.45, 0.30, 0.56), uDusk), c = mix(vec3(0.26, 0.46, 0.74), vec3(0.13, 0.09, 0.27), uDusk); gl_FragColor = vec4(h < 0.12 ? mix(a, b, smoothstep(-0.05, 0.12, h)) : mix(b, c, smoothstep(0.12, 0.6, h)), 1.0); }' });
     const m = new THREE.Mesh(new THREE.SphereGeometry(600, 24, 12), this.skyMat);
@@ -164,7 +170,7 @@ export class Stage {
     });
     this.sky2.update(dt, this.weather); const gl = U.uGloom.value; this.sun.intensity = (2.75 - this.day * 0.85) * (1 - gl * 0.3);
     this.thick += ((this.weather === 'fog' ? 1 : this.weather === 'sun' ? 0 : 0.3) - this.thick) * Math.min(1, dt * 0.7); this.haze.copy(HAZE[0]).lerp(HAZE[1], this.day).lerp(HAZE[2], gl * 0.75);
-    this.fx.update(dt, c.d); this.woods.update(dt);
+    this.fx.update(dt, c.d); this.woods.update(dt); this.wonders.update(dt); this.fauna.update(dt, this.folk, c);
   }
   private odd = false;
   render() { crowd.draw(); this.odd = !this.odd; this.renderer.shadowMap.needsUpdate = this.odd; if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render({ dusk: this.day, focus: this.cam.d, haze: this.haze, thick: this.thick, gloom: U.uGloom.value }); }

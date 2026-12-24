@@ -93,7 +93,7 @@ function teach() {
   else if (step === 2 && s.units.some((q) => q.load === 'wood')) lesson(3);
   else if (step === 3 && (s.queue.length || s.units.filter((q) => q.role === 'knight').length > 1)) lesson(4);
   else if (step === 4 && s.hamlets[0].owner === 0) lesson(5);
-  else if (step === 5 && s.towers.some((t) => t.side === 0)) lesson(6);
+  else if (step === 5 && s.towers.some((t) => t.side === 0 && t.kind === 'tower')) lesson(6);
   else if (step === 6 && sawPrint) lesson(7);
 }
 

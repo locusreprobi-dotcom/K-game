@@ -31,6 +31,7 @@ export class Sfx {
   coin() { this.play('coin', 0.35); }
   buy() { this.play('buy', 0.4); }
   spawn() { this.play('spawn', 0.35); }
+  chest() { this.play('spawn', 0.5, 0.85); this.play('coin', 0.5, 1, 0.05, 0.25); }
   trick() { this.play('cloth', 0.4); }
   /** Every role steps alike: only the ground makes a difference. */
   step(vol: number, on: Surface) { this.play(on, vol * 0.13, 1, 0.08); }

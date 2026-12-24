@@ -2,7 +2,7 @@ import { SITES } from './map.ts';
 import type { ClientMsg, Order } from './types.ts';
 
 const num = (v: unknown, m = 200): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
-const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 18 && v.every((n) => Number.isInteger(n) && n > 0);
+const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 30 && v.every((n) => Number.isInteger(n) && n > 0);
 const name = (v: unknown) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').trim().slice(0, 16) : '');
 
 function order(o: any): Order | null {
@@ -14,7 +14,9 @@ function order(o: any): Order | null {
     case 'guard': return ids(o.ids) ? { t: 'guard', ids: o.ids } : null;
     case 'stop': return ids(o.ids) ? { t: 'stop', ids: o.ids } : null;
     case 'buy': return ['peasant', 'thief', 'witch', 'knight'].includes(o.role) ? { t: 'buy', role: o.role } : null;
-    case 'build': return ids(o.ids) && num(o.x) && num(o.z) ? { t: 'build', ids: o.ids, x: o.x, z: o.z } : null;
+    case 'build': return ids(o.ids) && num(o.x) && num(o.z) && (o.what === 'tower' || o.what === 'trap') ? { t: 'build', ids: o.ids, x: o.x, z: o.z, what: o.what } : null;
+    case 'wall': return ids(o.ids) && num(o.ax) && num(o.az) && num(o.bx) && num(o.bz) ? { t: 'wall', ids: o.ids, ax: o.ax, az: o.az, bx: o.bx, bz: o.bz } : null;
+    case 'fort': return { t: 'fort' };
     case 'help': return ids(o.ids) && ids([o.id]) ? { t: 'help', ids: o.ids, id: o.id } : null;
     case 'upgrade': return ids([o.id]) ? { t: 'upgrade', id: o.id } : null;
     case 'crown': return ids([o.id]) ? { t: 'crown', id: o.id } : null;

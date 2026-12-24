@@ -10,7 +10,7 @@ export const C = {
 export const WORN: [Skin, Skin] = [SKINS[0], SKINS[1]];
 export const TEAM = [SKINS[0].main, SKINS[1].main];
 /** Bright team colour for rings, dots and labels. */
-export const uiOf = (side: number) => WORN[side].ui;
+export const uiOf = (side: number) => WORN[side]?.ui ?? '#f0dcb0';
 /** Placeholders for scenery that is repainted whenever the skins change. */
 export const ROOF = ['@0', '@1'];
 const PAINTED: { col: THREE.BufferAttribute; base: Float32Array; marks: [number, number, number][] }[] = [];

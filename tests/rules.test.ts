@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CFG } from '../shared/config.ts';
-import { FIELDS, FORESTS, GATES, HAMLETS, HOMES, SITES, dist, solid } from '../shared/map.ts';
+import { FIELDS, FORESTS, GATES, HAMLETS, HOMES, SITES, dist, solid, SHRINES } from '../shared/map.ts';
 import { findPath } from '../shared/path.ts';
 import { Sim, type Unit } from '../shared/sim.ts';
 import type { Role } from '../shared/types.ts';
@@ -89,18 +89,46 @@ test('every match ends, even if nobody moves', () => { const s = new Sim(3); run
 
 const field = { x: -88, z: -34 };
 test('a peasant builds a tower, it shoots, grows stronger and can be razed', () => {
-  const s = world(), p = s.add(0, 'peasant', field); s.stock[0] = { food: 100, wood: 100 }; s.order(0, { t: 'build', ids: [p.id], x: field.x + 5, z: field.z }); assert.equal(s.towers(0).length, 1); assert.equal(s.stock[0].wood, 100 - CFG.tower.cost[0].wood);
+  const s = world(), p = s.add(0, 'peasant', field); s.stock[0] = { food: 100, wood: 100 }; s.order(0, { t: 'build', what: 'tower', ids: [p.id], x: field.x + 5, z: field.z }); assert.equal(s.towers(0).length, 1); assert.equal(s.stock[0].wood, 100 - CFG.tower.cost[0].wood);
   const t = s.towers(0)[0]; run(s, 4); assert.ok(t.built < 1); run(s, 10); assert.equal(t.built, 1);
   s.order(0, { t: 'upgrade', id: t.id }); run(s, CFG.tower.upgradeTime + 0.5); assert.equal(t.level, 1);
   const k = s.add(1, 'knight', { x: t.x, z: t.z + 14 }); run(s, 3); assert.ok(k.hp < CFG.hp.knight); k.hp = 9999; run(s, 0.2);
   s.order(1, { t: 'attack', ids: [k.id], target: s.view(1).towers.find((q) => q.side === 0)!.key }); run(s, 40); assert.equal(t.alive, false); assert.equal(s.over, null);
 });
 test('towers need free ground, away from roads, fields and the rival castle', () => {
-  const s = world(), p = s.add(0, 'peasant', HOMES[0]); s.stock[0].wood = 500; for (const at of [HOMES[0], FIELDS[0], HOMES[1], HAMLETS[0]]) s.order(0, { t: 'build', ids: [p.id], ...at }); assert.equal(s.towers(0).length, 0); assert.equal(s.stock[0].wood, 500);
+  const s = world(), p = s.add(0, 'peasant', HOMES[0]); s.stock[0].wood = 500; for (const at of [HOMES[0], FIELDS[0], HOMES[1], HAMLETS[0]]) s.order(0, { t: 'build', what: 'tower', ids: [p.id], ...at }); assert.equal(s.towers(0).length, 0); assert.equal(s.stock[0].wood, 500);
 });
 test('fire burns everyone near the spot, and nobody who left in time', () => {
   const s = world(), w = s.add(0, 'witch', { x: -88, z: -34 }), a = s.add(1, 'peasant', { x: -79, z: -34 }), b = s.add(1, 'peasant', { x: -78, z: -35 }); run(s, 0.3); s.order(0, { t: 'attack', ids: [w.id], target: name(s, a) }); run(s, 0.7); b.x = -70; b.z = -26; run(s, 0.8); assert.ok(a.hp < CFG.hp.peasant); assert.equal(b.hp, CFG.hp.peasant);
 });
 test('a spy stabs whoever is busy with someone else', () => {
   const s = world(), k = s.add(1, 'knight', { x: -86, z: -34 }), f = s.add(0, 'knight', { x: -88, z: -34 }), t = s.add(0, 'thief', { x: -86, z: -31.8 }); k.target = f; const seen: string[] = []; for (let i = 0; i < 30; i++) { s.step(); for (const e of s.view(0).events) if (e.e === 'hit') seen.push(`${e.kind}${e.n}`); } assert.ok(t.alive); assert.ok(seen.includes(`stab${CFG.dmg.thief * CFG.stab}`), seen.join());
+});
+const g0 = { x: -88, z: -34 };
+test('a wall lets its owner through and stops the rival, who has to break it', () => {
+  const s = world(), p = s.add(0, 'peasant', { x: g0.x, z: g0.z - 6 }); s.stock[0].wood = 200; s.order(0, { t: 'wall', ids: [p.id], ax: g0.x - 14, az: g0.z, bx: g0.x + 14, bz: g0.z });
+  const ws = s.works(0).filter((u) => u.role === 'wall'); assert.ok(ws.length >= 5, String(ws.length)); assert.equal(s.stock[0].wood, 200 - ws.length * CFG.wall.cost); run(s, 45); assert.ok(ws.every((w) => w.built === 1), 'one builder finishes the whole line');
+  s.order(0, { t: 'move', ids: [p.id], x: g0.x, z: g0.z + 8 }); run(s, 4); assert.ok(p.z > g0.z + 6, 'own people walk through'); assert.ok(ws.every((w) => w.alive)); p.x = -110; p.z = -70; p.path = [];
+  s.stock[0].wood = 200; s.order(0, { t: 'upgrade', id: ws[0].id }); run(s, 5); assert.ok(ws.every((w) => w.level === 1), 'the connected wall turns to stone');
+  // A fully walled-in rival has to chop its way out.
+  const q = s.add(1, 'knight', { x: g0.x, z: g0.z + 5 }); s.order(1, { t: 'move', ids: [q.id], x: g0.x, z: g0.z - 7 }); run(s, 1.5); assert.ok(q.z > g0.z - 1 || Math.abs(q.x - g0.x) > 10, 'no walking through');
+});
+test('someone behind a closed ring breaks one piece and goes on', () => {
+  const s = world(), q = s.add(1, 'knight', g0); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, w = s.add(0, 'wall', { x: 0, z: 0 }); w.x = g0.x + Math.sin(a) * 7; w.z = g0.z + Math.cos(a) * 7; w.rot = a + 1.5708; } s['refence']();
+  s.order(1, { t: 'move', ids: [q.id], x: g0.x - 14, z: g0.z }); run(s, 20); assert.equal(s.works(0).length, 11); assert.ok(dist(q, { x: g0.x - 14, z: g0.z }) < 2, `${q.x} ${q.z} ${q.mode}`);
+});
+test('a pit is invisible until it bites, unless a spy is near', () => {
+  const s = world(), t = s.add(0, 'trap', g0), k = s.add(1, 'knight', { x: g0.x + 8, z: g0.z }); run(s, 0.3); assert.equal(s.view(1).towers.length, 0); const spy = s.add(1, 'thief', { x: g0.x + 5, z: g0.z + 4 }); run(s, 0.3); assert.equal(s.view(1).towers.length, 1); spy.x = -110; spy.z = -70;
+  s.order(1, { t: 'move', ids: [k.id], x: g0.x - 8, z: g0.z }); run(s, 3); assert.equal(t.alive, false); assert.equal(k.hp, CFG.hp.knight - CFG.trap.dmg);
+});
+test('a stronger castle gives room and sharper archers', () => {
+  const s = world(); s.stock[0] = { food: 500, wood: 500 }; s.order(0, { t: 'fort' }); assert.equal(s.view(0).castle, 1); assert.equal(s.view(0).limit, CFG.maxUnits + CFG.fort.units); assert.equal(s.view(1).foeCastle, null); for (let i = 0; i < 5; i++) s.order(0, { t: 'fort' }); assert.equal(s.forts[0], 3);
+});
+test('beasts guard their den, give goods and never win', () => {
+  const s = new Sim(5); run(s, 1); const pack = s.units.filter((u) => u.role === 'wolf' && u.den === 0), at = { ...pack[0] }; assert.equal(pack.length, 3);
+  for (let i = 0; i < 5; i++) s.add(0, 'knight', { x: at.x + 8, z: at.z + i * 2 }); const wood = s.stock[0].wood; run(s, 25); assert.ok(pack.every((w) => !w.alive)); assert.ok(s.stock[0].wood >= wood + CFG.wild.packGift); assert.ok(s.units.some((u) => u.kills > 0)); assert.equal(s.over, null);
+});
+test('a chest opens for whoever comes first, a shrine blesses whoever stands there alone', () => {
+  const s = world(); s.chests = [{ x: g0.x, z: g0.z }]; s.add(0, 'peasant', g0); s.step(); assert.equal(s.chests.length, 0); assert.ok(s.view(0).events.some((e) => e.e === 'chest')); assert.ok(!s.view(1).events.some((e) => e.e === 'chest'));
+  const q = SHRINES[0]; s.boons = [null, null]; s.add(0, 'peasant', { x: q.x, z: q.z + 5 }); run(s, CFG.shrine.time + 0.5); assert.ok(s.view(0).boon); assert.ok(s.view(0).shrines[0].rest > 100); assert.ok(s.view(1).events.some((e) => e.e === 'boon' && !e.mine));
 });

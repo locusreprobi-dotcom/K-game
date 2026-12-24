@@ -26,17 +26,20 @@ export function nearestFree(p: P): P {
   return { x: 0, z: 0 };
 }
 
-export function clear(a: P, b: P): boolean {
+/** Walls built during a match: a bit for each side. Whoever is not the owner has to break through. */
+export const newFence = () => new Uint8Array(N);
+export const cell = (p: P) => cj(p.z) * W + ci(p.x);
+export function clear(a: P, b: P, fence?: Uint8Array, bit = 0): boolean {
   const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.35);
-  for (let k = 1; k <= n; k++) if (blocked({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n })) return false;
+  for (let k = 1; k <= n; k++) { const c = cell({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n }); if (grid[c] || (fence && fence[c] & bit)) return false; }
   return true;
 }
 
 const g = new Float32Array(N), from = new Int32Array(N), mark = new Uint32Array(N), shut = new Uint32Array(N);
 let stamp = 0;
-export function findPath(a: P, goal: P): P[] {
+export function findPath(a: P, goal: P, fence?: Uint8Array, bit = 0): P[] {
   const b = nearestFree(goal), s = nearestFree(a);
-  if (clear(s, b)) return [b];
+  if (clear(s, b, fence, bit)) return [b];
   stamp++;
   const S = cj(s.z) * W + ci(s.x), T = cj(b.z) * W + ci(b.x), ti = T % W, tj = (T / W) | 0;
   const hk: number[] = [], hv: number[] = [];
@@ -68,7 +71,7 @@ export function findPath(a: P, goal: P): P[] {
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
       const n = y * W + x;
       if (grid[n] || shut[n] === stamp || (di && dj && (grid[j * W + x] || grid[y * W + i]))) continue;
-      const ng = g[c] + (di && dj ? 1.414 : 1);
+      const ng = g[c] + (di && dj ? 1.414 : 1) + (fence && fence[n] & bit ? 16 : 0);
       if (mark[n] !== stamp || ng < g[n]) { mark[n] = stamp; g[n] = ng; from[n] = c; push(ng + h(n), n); }
     }
   }
@@ -80,7 +83,7 @@ export function findPath(a: P, goal: P): P[] {
   let cur = s, k = 0;
   while (k < raw.length) {
     let n = Math.min(raw.length - 1, k + 60);
-    while (n > k && !clear(cur, raw[n])) n--;
+    while (n > k && !clear(cur, raw[n], fence, bit)) n--;
     out.push(raw[n]); cur = raw[n]; k = n + 1;
   }
   return out;
