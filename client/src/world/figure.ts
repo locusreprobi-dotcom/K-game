@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Skin } from '../skins.ts';
 import type { Blow, Goods, Mode, Role, Side } from '../../../shared/types.ts';
+import { crowd } from './crowd.ts';
 import { C, Geo, TEAM, WORN, duskify } from './geo.ts';
 
 /*
@@ -24,7 +25,7 @@ function band(g: Geo, s: Skin) {
     if (s.band === 'patches' && i % 3 === 0) at(a + 0.2, 0.6 + (i % 2) * 0.35, 0.83 - (i % 2) * 0.09, () => { g.box(0.3, 0.3, 0.04, s.main, 0, 0, 0, [-0.2, 0, 0.15]); g.box(0.3, 0.035, 0.05, s.trim, 0, 0.15, 0.01, [-0.2, 0, 0.15]); });
   }
 }
-function cloak(s: Skin) {
+export function cloak(s: Skin) {
   const g = new Geo(1), n = 12, c = s.cloak;
   body(g, [[0.12, 0.92, 0.88, 0.09], [0.3, 0.88, 0.84, 0.08], [0.95, 0.72, 0.68, 0.06], [1.45, 0.58, 0.52, 0.04], [1.85, 0.6, 0.48, 0.02], [2.2, 0.27, 0.25, 0]], [s.trim, c], n);
   skin(g, ring(n, 1.5, 0.77, 0.65, 0.06), ring(n, 1.6, 0.75, 0.63, 0.05), s.trim); skin(g, ring(n, 1.6, 0.75, 0.63, 0.05), ring(n, 2.02, 0.5, 0.42, 0.02), s.main, 1.02); skin(g, ring(n, 2.02, 0.5, 0.42, 0.02), ring(n, 2.26, 0.26, 0.24, 0), s.main, 1.1);
@@ -32,7 +33,7 @@ function cloak(s: Skin) {
   g.box(0.06, 1.25, 0.05, s.dark, 0, 0.84, 0.72, [0.23, 0, 0]); g.ball(0.11, s.trim, 0, 1.98, 0.47); band(g, s); return g.build();
 }
 /** Origin at the neck, opening towards +z. */
-function hood(s: Skin) {
+export function hood(s: Skin) {
   const g = new Geo(2), c = s.cloak;
   const arch = (w: number, top: number, bot: number, z: number, lean = 0): Ring => [[0, top, z + lean], [w * 0.62, top * 0.72, z + lean * 0.7], [w, top * 0.3, z], [w * 0.94, bot * 0.35, z - 0.02], [w * 0.55, bot, z - 0.05], [-w * 0.55, bot, z - 0.05], [-w * 0.94, bot * 0.35, z - 0.02], [-w, top * 0.3, z], [-w * 0.62, top * 0.72, z + lean * 0.7]];
   const up = (r: Ring, y: number) => r.map(([x, b, z]) => [x, b + y, z]);
@@ -43,7 +44,7 @@ function hood(s: Skin) {
   S(inner, rim, '#15131f'); for (let i = 1; i < inner.length - 1; i++) g.tri(inner[0], inner[i + 1], inner[i], '#07060c');
   for (const k of [-1, 1]) g.ball(0.045, '#ffe9b0', k * 0.13, 0.36, 0.3); return g.build();
 }
-const logs = () => { const g = new Geo(9); for (const [x, y] of [[-0.2, 0], [0.2, 0], [0, 0.32]]) { g.cyl(0.19, 0.19, 1.9, 7, '#7a553c', x, y, 0, [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) g.cyl(0.15, 0.15, 0.04, 7, '#dcb98a', x, y, s * 0.96, [Math.PI / 2, 0, 0]); } return g.build(); };
+export const logs = () => { const g = new Geo(9); for (const [x, y] of [[-0.2, 0], [0.2, 0], [0, 0.32]]) { g.cyl(0.19, 0.19, 1.9, 7, '#7a553c', x, y, 0, [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) g.cyl(0.15, 0.15, 0.04, 7, '#dcb98a', x, y, s * 0.96, [Math.PI / 2, 0, 0]); } return g.build(); };
 const sack = () => new Geo(9).lump(0.56, '#d8b36a', 0, 0, 0, 0.1, 1, 0.95, 0.06, true).cyl(0.16, 0.24, 0.24, 6, '#b98f4c', 0, 0.55, 0).box(0.1, 0.1, 0.9, '#8a6a42', -0.18, 0.5, 0.45, [0.3, 0, 0]).build();
 type Who = Exclude<Role, 'tower'>;
 /** Boot and trouser leg; under a cloak only the dark boot shows. */
@@ -54,7 +55,7 @@ function leg(role: Who | null) {
 
 const HAIR: Record<Who, string> = { king: '#8c7a66', knight: '#5a3d2b', thief: '#2a2430', witch: '#b9b4c8', peasant: '#b0793f' };
 /** Costume without the right arm. Feet at zero, neck at 2.12. */
-function costume(role: Who, s: Skin) {
+export function costume(role: Who, s: Skin) {
   const g = new Geo(7), hair = HAIR[role], Y = 2.12, sleeve = (c: string, cuff: string, w = 0.15) => { g.cyl(w, w * 1.05, 0.55, 7, c, -0.6, 1.62, 0.02, [0.1, 0, -0.32]); g.cyl(w * 0.95, w * 0.85, 0.42, 7, cuff, -0.68, 1.22, 0.14, [-0.55, 0, -0.05]); g.ball(0.115, C.skin, -0.69, 1.03, 0.27); };
   if (role === 'king') {
     body(g, [[0.3, 0.62, 0.58, 0.07], [0.42, 0.6, 0.56, 0.06], [1.2, 0.42, 0.37, 0.03], [1.75, 0.53, 0.4, 0.02], [2.12, 0.22, 0.2, 0]], [s.trim, s.main]);
@@ -100,7 +101,7 @@ function costume(role: Who, s: Skin) {
   return g.build();
 }
 /** Right arm with its tool. The shoulder is the origin. */
-function arm(role: Who, s: Skin) {
+export function arm(role: Who, s: Skin) {
   const g = new Geo(8), c = { king: s.main, knight: '#9aa1b5', thief: '#4a4250', witch: '#57438a', peasant: '#f1e6cd' }[role];
   g.cyl(0.155, 0.16, 0.55, 7, c, 0.05, -0.26, 0.02, [0.1, 0, 0.18]); g.cyl(0.14, 0.13, 0.44, 7, role === 'peasant' ? C.skin : role === 'knight' ? C.steel : c, 0.12, -0.62, 0.16, [-0.7, 0, 0]); g.ball(0.12, role === 'knight' ? C.steel : C.skin, 0.13, -0.8, 0.33);
   g.at(0.13, -0.8, 0.36, 0, () => {
@@ -117,27 +118,28 @@ const cache = new Map<string, THREE.BufferGeometry>(), rims = [0, 1].map((s) => 
 const geo = (k: string, f: () => THREE.BufferGeometry) => { let g = cache.get(k); if (!g) cache.set(k, (g = f())); return g; };
 const mats = [0, 1].map((s) => duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { rim: rims[s] }));
 /** Drawn only where scenery is in the way, so that nobody is lost behind a tree. */
-const ghosts = [0, 1].map((s) => new THREE.MeshBasicMaterial({ color: new THREE.Color(TEAM[s]).multiplyScalar(0.16), blending: THREE.AdditiveBlending, depthFunc: THREE.GreaterDepth, depthWrite: false }));
-const FLASH = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.1, 1.9), side: THREE.DoubleSide });
+const ghosts = [0, 1].map((s) => new THREE.MeshBasicMaterial({ color: TEAM[s], blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0.32, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false }));
+crowd.setup(mats, ghosts);
 /** Call after the skins change. */
-export function tintFigures() { for (const s of [0, 1]) { rims[s].set(TEAM[s]).multiplyScalar(0.8); ghosts[s].color.set(TEAM[s]).multiplyScalar(0.2); } }
+export function tintFigures() { for (const s of [0, 1]) { rims[s].set(TEAM[s]).multiplyScalar(0.8); ghosts[s].color.set(TEAM[s]).multiplyScalar(0.8); } crowd.clear(); }
 
 export class Figure {
   root = new THREE.Group();
   private hull = new THREE.Group(); private hooded = new THREE.Group(); private dress = new THREE.Group();
-  private legs: THREE.Mesh[] = []; private hand: THREE.Mesh | null = null; private shown: Who | null = null;
+  private legs: THREE.Object3D[] = []; private hand: THREE.Object3D | null = null; private shown: Who | null = null;
   private phase = Math.random() * 6; private open = 0; private lean = 0;
   heading = 0; moving = 0; mode: Mode = 'idle'; masked = true; role: Role | null = null; fall = -1;
   /** The owner always sees faces; the rival sees only hoods. */
   own = false;
   load: Goods | null = null;
-  private sack: THREE.Mesh | null = null; private carries: Goods | null = null;
-  private blow: { kind: Blow; wind: number; t: number } | null = null; private hurt = 0; private back = new THREE.Vector2(); private white = false;
+  private sack: THREE.Object3D | null = null; private carries: Goods | null = null;
+  private blow: { kind: Blow; wind: number; t: number } | null = null; private hurt = 0; private back = new THREE.Vector2(); tint = 0; ring: { size: number; color: THREE.Color } | null = null;
   /** Begins a blow that lands after `wind` seconds. */
   strike(kind: Blow, wind: number) { this.blow = { kind, wind: Math.max(0.12, wind), t: 0 }; }
   /** Flashes and staggers away from (fx, fz). */
   flinch(fx: number, fz: number, hard: number) { this.hurt = 1; const dx = this.root.position.x - fx, dz = this.root.position.z - fz, d = Math.hypot(dx, dz) || 1; this.back.set((dx / d) * hard, (dz / d) * hard); }
-  private blink(on: boolean) { if (on === this.white) return; this.white = on; this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.renderOrder === 3) m.material = on ? FLASH : mats[this.side]; }); }
+  show() { crowd.people.add(this); }
+  hide() { crowd.people.delete(this); }
   readonly side: Side; private skin: Skin;
 
   constructor(side: Side, skin = WORN[side]) {
@@ -146,7 +148,7 @@ export class Figure {
     for (const s of [-1, 1]) { const f = this.part(geo('leg', () => leg(null)), this.root); f.position.x = s * 0.22; this.legs.push(f); }
     this.hull.add(this.hooded, this.dress); this.dress.visible = false; this.root.add(this.hull); this.root.scale.setScalar(1.12);
   }
-  private part(g: THREE.BufferGeometry, to: THREE.Object3D) { const m = new THREE.Mesh(g, mats[this.side]); m.castShadow = true; m.renderOrder = 3; to.add(m); const x = new THREE.Mesh(g, ghosts[this.side]); x.renderOrder = 1; m.add(x); return m; }
+  private part(g: THREE.BufferGeometry, to: THREE.Object3D) { const m = new THREE.Object3D(); m.userData.geo = g; to.add(m); return m; }
   private clothe(role: Who) {
     this.shown = role; this.dress.clear(); const k = `${this.skin.name}${role}`; this.part(geo(`d${k}`, () => costume(role, this.skin)), this.dress);
     this.hand = this.part(geo(`a${k}`, () => arm(role, this.skin)), this.dress); this.hand.position.set(0.56, 1.86, 0);
@@ -158,7 +160,7 @@ export class Figure {
     const s = Math.sin(this.phase), c = Math.cos(this.phase), b = this.blow;
     // Raise slowly, strike in a blink, recover. `up` lifts the arm, `out` throws the weight forward.
     let up = 0, out = 0, spin = 0; if (b) { b.t += dt; const k = b.t / b.wind; if (k < 1) { up = 1 - (1 - k) ** 2; out = -0.35 * up; } else { const a = (b.t - b.wind) / 0.1, z = Math.max(0, 1 - (b.t - b.wind) / 0.42); up = a < 1 ? 1 - a * 1.9 : -0.9 * z; out = a < 1 ? a : z; if (b.kind === 'sweep') spin = Math.min(1, (b.t - b.wind) / 0.32) * Math.PI * 2; if (z <= 0) this.blow = null; } }
-    this.hurt = Math.max(0, this.hurt - dt * 4.5); this.blink(this.hurt > 0.62);
+    this.hurt = Math.max(0, this.hurt - dt * 4.5); this.tint = Math.max(0, this.hurt * 1.4 - 0.4);
     this.hull.position.y = target ? Math.abs(s) * 0.09 : s * 0.02; this.hull.rotation.set(this.lean + out * 0.3 - this.hurt * 0.3, 0, target ? c * 0.045 : 0); this.hull.rotation.y = spin; this.hull.position.z = out * (b?.kind === 'magic' ? 0.1 : 0.55);
     let d = this.heading - this.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); this.root.rotation.y += d * Math.min(1, dt * 9);
 
@@ -166,10 +168,10 @@ export class Figure {
     if (role && bare && this.shown !== role) this.clothe(role);
     this.open += ((bare && role ? 1 : 0) - this.open) * Math.min(1, dt * 9); const o = this.own ? 1 : this.open, face = o > 0.5;
     this.dress.visible = face; this.hooded.visible = !face; const pop = 1 - Math.sin(Math.min(1, Math.max(0, o)) * Math.PI) * 0.35; this.hull.scale.set(pop, 1, pop);
-    this.legs.forEach((f, i) => { const k = i ? 1 : -1, g = geo(face && role ? `leg${role}` : 'leg', () => leg(face ? role : null)); if (f.geometry !== g) { f.geometry = g; (f.children[0] as THREE.Mesh).geometry = g; } f.position.z = target ? s * k * 0.36 : 0.05; f.position.y = target ? Math.max(0, c * k) * 0.18 : 0; f.rotation.x = target ? -s * k * 0.25 : 0; });
+    this.legs.forEach((f, i) => { const k = i ? 1 : -1, g = geo(face && role ? `leg${role}` : 'leg', () => leg(face ? role : null)); f.userData.geo = g; f.position.z = target ? s * k * 0.36 : 0.05; f.position.y = target ? Math.max(0, c * k) * 0.18 : 0; f.rotation.x = target ? -s * k * 0.25 : 0; });
     if (this.hand) { const w = this.mode === 'work' ? Math.sin(this.phase * 2.8) : 0; this.hand.rotation.z = b?.kind === 'sweep' ? -1.2 : 0; this.hand.rotation.x = b ? (b.kind === 'sweep' ? -1.3 : b.kind === 'stab' ? -1.5 + up * 0.7 : -2.5 * Math.max(0, up) + 0.55 * Math.max(0, -up)) : this.mode === 'work' ? -0.9 + w * 0.75 : target ? s * 0.35 : s * 0.04; }
 
-    if (this.load && this.load !== this.carries) { if (this.sack) this.hull.remove(this.sack); this.carries = this.load; const wood = this.load === 'wood'; this.sack = new THREE.Mesh(geo(wood ? 'logs' : 'sack', wood ? logs : sack), mats[this.side]); this.sack.castShadow = true; this.sack.renderOrder = 3; this.sack.position.set(wood ? 0 : 0.1, wood ? 1.9 : 1.55, -0.76); if (wood) this.sack.rotation.y = Math.PI / 2; this.hull.add(this.sack); }
+    if (this.load && this.load !== this.carries) { if (this.sack) this.hull.remove(this.sack); this.carries = this.load; const wood = this.load === 'wood'; this.sack = this.part(geo(wood ? 'logs' : 'sack', wood ? logs : sack), this.hull); this.sack.position.set(wood ? 0 : 0.1, wood ? 1.9 : 1.55, -0.76); if (wood) this.sack.rotation.y = Math.PI / 2; }
     if (this.sack) this.sack.visible = !!this.load;
     if (this.mode === 'work') this.hull.rotation.x = 0.14 + Math.max(0, Math.sin(this.phase * 2.8)) * 0.3;
     if (this.hurt > 0) { this.root.position.x += this.back.x * this.hurt * 0.5; this.root.position.z += this.back.y * this.hurt * 0.5; }

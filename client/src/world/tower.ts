@@ -4,7 +4,7 @@ import { C, Geo, TEAM, WORN, glowMat, rng, solidMat } from './geo.ts';
 
 const mat = solidMat(), glow = glowMat(); mat.side = THREE.DoubleSide;
 /** Timber lookout, stone tower, roofed keep: every level is taller and sturdier. */
-function shape(side: Side, level: number) {
+export function shape(side: Side, level: number) {
   const g = new Geo(60 + level), l = new Geo(1), r = rng(9 + level), s = WORN[side], H = [4.6, 5.6, 6.8][level], w = [1.5, 1.7, 1.95][level];
   if (level === 0) {
     for (const x of [-1, 1]) for (const z of [-1, 1]) { g.box(0.34, H, 0.34, C.timber, x * w * 0.8, H / 2, z * w * 0.8, [z * 0.05, 0, x * -0.05]); g.cyl(0.42, 0.5, 0.5, 6, C.stone, x * w * 0.92, 0.2, z * w * 0.92); }

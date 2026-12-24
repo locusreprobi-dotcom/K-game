@@ -1,0 +1,34 @@
+import * as THREE from 'three';
+import type { Side } from '../../../shared/types.ts';
+
+const CAP = 64;
+/**
+ * Draws everybody at once. A figure is a skeleton of plain objects; each frame the visible parts are sorted into
+ * instanced meshes by shape, so forty people cost about as many draw calls as three did before.
+ */
+class Crowd {
+  group = new THREE.Group();
+  readonly people = new Set<{ root: THREE.Object3D; side: Side; tint: number; ring: { size: number; color: THREE.Color } | null }>();
+  private sets = new Map<string, { m: THREE.InstancedMesh; ghost: THREE.InstancedMesh | null; n: number }>(); private mats: THREE.Material[] = []; private ghosts: THREE.Material[] = [];
+  private rings = new THREE.InstancedMesh(new THREE.RingGeometry(0.98, 1.2, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), CAP);
+  private c = new THREE.Color(); private m = new THREE.Matrix4();
+  setup(mats: THREE.Material[], ghosts: THREE.Material[]) { this.mats = mats; this.ghosts = ghosts; this.rings.frustumCulled = false; this.rings.renderOrder = 2; this.rings.count = 0; this.group.add(this.rings); }
+  /** Forgets shapes of skins that nobody wears any more. */
+  clear() { for (const q of this.sets.values()) { this.group.remove(q.m); q.m.dispose(); if (q.ghost) { this.group.remove(q.ghost); q.ghost.dispose(); } } this.sets.clear(); }
+  private set(geo: THREE.BufferGeometry, side: Side) {
+    const key = `${geo.uuid}${side}`; let q = this.sets.get(key); if (q) return q;
+    const m = new THREE.InstancedMesh(geo, this.mats[side], CAP), ghost = new THREE.InstancedMesh(geo, this.ghosts[side], CAP); for (const v of [m, ghost]) v.frustumCulled = false; m.castShadow = true; m.renderOrder = 3; ghost.renderOrder = 1; ghost.instanceMatrix = m.instanceMatrix;
+    m.setColorAt(0, this.c.set('#ffffff')); this.group.add(m, ghost); this.sets.set(key, (q = { m, ghost, n: 0 })); return q;
+  }
+  draw() {
+    for (const q of this.sets.values()) q.n = 0; let rings = 0;
+    for (const p of this.people) {
+      p.root.updateMatrixWorld(true); const t = p.tint; this.c.setRGB(1 + t * 0.5, 1 - t * 0.35, 1 - t * 0.4);
+      const visit = (o: THREE.Object3D) => { if (!o.visible) return; const g = o.userData.geo as THREE.BufferGeometry | undefined; if (g) { const q = this.set(g, p.side); if (q.n < CAP) { q.m.setMatrixAt(q.n, o.matrixWorld); q.m.setColorAt(q.n, this.c); q.n++; } } for (const k of o.children) visit(k); }; visit(p.root);
+      if (p.ring && rings < CAP) { const e = p.root.position; this.m.makeScale(p.ring.size, 1, p.ring.size).setPosition(e.x, e.y + 0.14, e.z); this.rings.setMatrixAt(rings, this.m); this.rings.setColorAt(rings, p.ring.color); rings++; }
+    }
+    for (const q of this.sets.values()) { q.m.visible = q.n > 0; q.m.count = q.n; if (q.ghost) { q.ghost.visible = q.n > 0; q.ghost.count = q.n; } if (q.n) { q.m.instanceMatrix.needsUpdate = true; if (q.m.instanceColor) q.m.instanceColor.needsUpdate = true; } }
+    this.rings.count = rings; this.rings.instanceMatrix.needsUpdate = true; if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
+  }
+}
+export const crowd = new Crowd();

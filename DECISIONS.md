@@ -24,5 +24,11 @@
 - **Weather is drawn from the match seed** and is the same for both: fog shortens sight, rain and storms wash footprints away.
 - **One depth buffer feeds the post-processing**: contact shadows, haze, soft focus (high quality only). Low quality skips all of it.
 
+- **Icons are renders of the models** (`world/portraits.ts`), redrawn in the chosen skins, so an icon looks like the thing on the map. Pictures come first in the interface; words appear only where a picture cannot do.
+- **The bottom panel shows only who is selected**, one chip per kind, and the chips filter. An order lets people go; Shift keeps them.
+- **Mouse as in Stronghold:** right drag always moves the map, a right click without movement is an order, and the screen edges scroll.
+- **Nothing falls from the sky.** Rain and snow particles looked wrong when zoomed out and hid the fight. Weather is light, haze and sound.
+- **People are drawn as instances** (`world/crowd.ts`) and effects are pooled, because creating and dropping materials in a fight stalled the picture. `Stage.pace` lowers the resolution when frames take longer than 23 ms.
+
 ## Balance, bot against bot, 100 matches
 Blue 45%, red 55%, within the noise of this sample. Median between 14 and 15 minutes. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.

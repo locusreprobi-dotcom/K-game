@@ -14,7 +14,12 @@ export class Effects {
   private prints: THREE.InstancedMesh; private pInfo: THREE.InstancedBufferAttribute; private list: { p: Print; born: number }[] = [];
   private birds: { m: THREE.Mesh; v: THREE.Vector3; t: number; w: number }[] = [];
   private birdMat = new THREE.MeshBasicMaterial({ color: '#d9d4ea', side: THREE.DoubleSide });
-  private bits: { m: THREE.Mesh; v: THREE.Vector3; t: number; life: number; spin: number }[] = [];
+  /** Finished effects are kept and used again: making and dropping materials in a fight stalls the picture. */
+  private pool = new Map<string, THREE.Mesh[]>();
+  private take(kind: string, make: () => THREE.Mesh) { const m = this.pool.get(kind)?.pop() ?? make(); if (!m.parent) this.group.add(m); m.visible = true; m.userData.kind = kind; return m; }
+  private put(m: THREE.Mesh) { m.visible = false; const k = m.userData.kind as string; if (!this.pool.has(k)) this.pool.set(k, []); this.pool.get(k)!.push(m); return false; }
+  private chips = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.19), new THREE.MeshBasicMaterial({ toneMapped: false }), 220);
+  private bits: { p: THREE.Vector3; c: THREE.Color; v: THREE.Vector3; t: number; life: number; spin: number }[] = [];
   private rings: { m: THREE.Mesh; t: number; life: number; from: number; to: number }[] = [];
   private built: Built;
   private d = new THREE.Object3D(); private c = new THREE.Color();
@@ -48,6 +53,7 @@ export class Effects {
       }`,
     }), MAXP);
     this.prints.count = 0; this.prints.frustumCulled = false; this.prints.renderOrder = 2; this.group.add(this.prints);
+    this.chips.frustumCulled = false; this.chips.renderOrder = 8; this.chips.setColorAt(0, this.c.set('#ffffff')); this.chips.count = 0; this.group.add(this.chips);
     // Fireflies.
     const n = 200, fp = new Float32Array(n * 3), fs = new Float32Array(n);
     for (let i = 0; i < n; i++) { const f = FORESTS[i % FORESTS.length], a = r() * 6.28, q = f.r * (0.5 + r() * 1.1), x = f.x + Math.cos(a) * q, z = f.z + Math.sin(a) * q; fp.set([x, height(x, z) + 0.7 + r() * 2.6, z], i * 3); fs[i] = r() * 50; }
@@ -70,40 +76,45 @@ export class Effects {
   printNear(x: number, z: number) { let best: { p: Print; age: number } | null = null, d = 2.8; for (const q of this.list) { const k = Math.hypot(q.p.x - x, q.p.z - z); if (k < d) { d = k; best = { p: q.p, age: this.time() - q.born }; } } return best; }
 
   private slashes: { m: THREE.Mesh; t: number; life: number; turn: number; grow: number }[] = []; private marks: { m: THREE.Mesh; t: number; life: number }[] = []; private blasts: { m: THREE.Mesh; t: number }[] = []; private souls: { m: THREE.Mesh; t: number }[] = [];
+  /** Makes one of each effect up front, so that the first fight does not wait for shaders. */
+  warm() { this.slash(0, 0, 1, 0, '#ffffff'); this.slash(0, 0, 1, 0, '#ffffff', true); this.target(0, 0, 1, 0.01, '#ffffff'); this.blast(0, 0, 1); this.soul(0, 0, '#ffffff'); this.shot(0, 0, 1, 1, true, false); this.shot(0, 0, 1, 1, false, true); }
   /** A crescent of light along the path of a blade. */
   slash(fx: number, fz: number, x: number, z: number, color: string, full = false) {
-    const g = new THREE.RingGeometry(full ? 2.6 : 1.5, full ? 4.4 : 3, 40, 1, 0, full ? 5.6 : 2.3).rotateX(-Math.PI / 2), n = g.attributes.position.count, a = new Float32Array(n * 3), arc = 41; for (let i = 0; i < n; i++) { const k = ((i % arc) / (arc - 1)) ** 1.6 * (i < arc ? 0.35 : 1); a.fill(k, i * 3, i * 3 + 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.35), vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })), ang = Math.atan2(z - fz, x - fx);
-    m.position.set(fx, standY(fx, fz) + 1.45, fz); m.rotation.set(full ? 0 : 0.25, -ang - (full ? 0 : 1.15), 0, 'YXZ'); m.renderOrder = 8; this.group.add(m); this.slashes.push({ m, t: 0, life: full ? 0.42 : 0.24, turn: full ? 7 : 5, grow: full ? 0.25 : 0.12 });
+    const m = this.take(full ? 'sweep' : 'slash', () => {
+      const g = new THREE.RingGeometry(full ? 2.8 : 1.7, full ? 4.4 : 2.9, 36, 1, 0, full ? 5.6 : 2.3).rotateX(-Math.PI / 2), n = g.attributes.position.count, a = new Float32Array(n), arc = 37; for (let i = 0; i < n; i++) a[i] = ((i % arc) / (arc - 1)) ** 1.6 * (i < arc ? 0.15 : 1); g.setAttribute('aK', new THREE.BufferAttribute(a, 1));
+      return new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color() }, uK: { value: 1 } }, vertexShader: 'attribute float aK; varying float k; void main() { k = aK; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float k; uniform vec3 uC; uniform float uK; void main() { gl_FragColor = vec4(uC, k * uK * 0.7); }' }));
+    }), ang = Math.atan2(z - fz, x - fx); (m.material as THREE.ShaderMaterial).uniforms.uC.value.set(color).multiplyScalar(0.85); m.scale.setScalar(1);
+    m.position.set(fx, standY(fx, fz) + 1.45, fz); m.rotation.set(full ? 0 : 0.25, -ang - (full ? 0 : 1.15), 0, 'YXZ'); m.renderOrder = 8; this.slashes.push({ m, t: 0, life: full ? 0.42 : 0.24, turn: full ? 7 : 5, grow: full ? 0.25 : 0.12 });
   }
   /** Warns where fire is about to fall. */
   target(x: number, z: number, r: number, life: number, color: string) {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { uC: { value: new THREE.Color(color) }, uK: { value: 0 } }, vertexShader: 'varying vec2 v; void main() { v = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 v; uniform vec3 uC; uniform float uK; void main() { float d = length(v); gl_FragColor = vec4(uC, smoothstep(0.86, 0.94, d) * 0.95 + step(d, uK) * 0.42 + 0.1); }' }));
-    m.position.set(x, standY(x, z) + 0.3, z); m.scale.setScalar(r); m.renderOrder = 7; this.group.add(m); this.marks.push({ m, t: 0, life });
+    const m = this.take('target', () => new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { uC: { value: new THREE.Color() }, uK: { value: 0 } }, vertexShader: 'varying vec2 v; void main() { v = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 v; uniform vec3 uC; uniform float uK; void main() { float d = length(v); gl_FragColor = vec4(uC, smoothstep(0.88, 0.94, d) * 0.7 + step(d, uK) * 0.16 + 0.03); }' })));
+    const u = (m.material as THREE.ShaderMaterial).uniforms; u.uC.value.set(color).multiplyScalar(0.7); u.uK.value = 0;
+    m.position.set(x, standY(x, z) + 0.3, z); m.scale.setScalar(r); m.renderOrder = 7; this.marks.push({ m, t: 0, life });
   }
   /** Fire falls. */
   blast(x: number, z: number, r: number) {
-    for (const [c, k] of [['#ff6a1e', 1], ['#ffb43c', 0.62]] as const) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r * k, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.15), transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false })); m.position.set(x, standY(x, z) + 0.5, z); m.renderOrder = 8; this.group.add(m); this.blasts.push({ m, t: 0 }); }
-    this.burst(x, z, '#ff8a3a', 20, 9); this.burst(x, z, '#5a4a48', 10, 6); this.pulse(x, z, 0.6, r * 1.7, 0.5, '#ffd08a');
+    const m = this.take('blast', () => new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#c8561c', transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }))); m.position.set(x, standY(x, z) + 0.3, z); m.userData.r = r; m.renderOrder = 8; this.blasts.push({ m, t: 0 });
+    this.burst(x, z, '#d9682a', 9, 7); this.burst(x, z, '#4a3e3c', 5, 5);
   }
   /** What is left of someone rises in their colour. */
-  soul(x: number, z: number, color: string) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2), transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false })); m.position.set(x, standY(x, z) + 1, z); m.renderOrder = 8; this.group.add(m); this.souls.push({ m, t: 0 }); }
+  soul(x: number, z: number, color: string) { const m = this.take('soul', () => new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }))); (m.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(0.8); m.position.set(x, standY(x, z) + 1, z); m.renderOrder = 8; this.souls.push({ m, t: 0 }); }
   /** A bolt of magic or an arrow on its way. */
   shot(fx: number, fz: number, x: number, z: number, magic: boolean, high: boolean, sec = 0) {
-    const m = new THREE.Mesh(magic ? new THREE.IcosahedronGeometry(0.5, 1) : new THREE.BoxGeometry(0.09, 0.09, 1.3), new THREE.MeshBasicMaterial({ color: magic ? new THREE.Color(1.7, 0.75, 0.2) : '#3a2a20', toneMapped: false })), a = new THREE.Vector3(fx, standY(fx, fz) + (high ? 8.5 : 3), fz), b = new THREE.Vector3(x, standY(x, z) + 1.4, z);
-    m.position.copy(a); m.renderOrder = 8; this.group.add(m); this.shots.push({ m, a, b, t: 0, life: sec || 0.12 + a.distanceTo(b) / 42, arc: magic ? 4.5 : 2 });
+    const m = this.take(magic ? 'fire' : 'arrow', () => new THREE.Mesh(magic ? new THREE.IcosahedronGeometry(0.42, 1) : new THREE.BoxGeometry(0.09, 0.09, 1.3), new THREE.MeshBasicMaterial({ color: magic ? '#e88a34' : '#3a2a20', toneMapped: false }))), a = new THREE.Vector3(fx, standY(fx, fz) + (high ? 8.5 : 3), fz), b = new THREE.Vector3(x, standY(x, z) + 1.4, z);
+    m.position.copy(a); m.renderOrder = 8; this.shots.push({ m, a, b, t: 0, life: sec || 0.12 + a.distanceTo(b) / 42, arc: magic ? 4.5 : 2 });
   }
   flock(x: number, z: number, n = 13) {
     const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.3, 0.75, 0.12, -0.12, 0, 0, -0.18, 0, 0, 0.3, 0, 0, -0.18, -0.75, 0.12, -0.12], 3));
     for (let i = 0; i < n; i++) { const m = new THREE.Mesh(wing, this.birdMat), a = Math.random() * 6.28; m.position.set(x + (Math.random() - 0.5) * 5, 3 + Math.random() * 2, z + (Math.random() - 0.5) * 5); const v = new THREE.Vector3(Math.cos(a) * 4, 4.5 + Math.random() * 3, Math.sin(a) * 4 - 2); m.rotation.y = Math.atan2(v.x, v.z); m.renderOrder = 8; this.group.add(m); this.birds.push({ m, v, t: -i * 0.05, w: 14 + Math.random() * 6 }); }
   }
   burst(x: number, z: number, color: string, n = 16, up = 5) {
-    const mat = new THREE.MeshBasicMaterial({ color, toneMapped: false }), g = new THREE.TetrahedronGeometry(0.2), y = standY(x, z) + 1.4;
-    for (let i = 0; i < n; i++) { const m = new THREE.Mesh(g, mat), a = Math.random() * 6.28, s = 2 + Math.random() * 4; m.position.set(x, y, z); this.group.add(m); this.bits.push({ m, v: new THREE.Vector3(Math.cos(a) * s, up * (0.4 + Math.random()), Math.sin(a) * s), t: 0, life: 0.7 + Math.random() * 0.5, spin: Math.random() * 9 }); }
+    const y = standY(x, z) + 1.4, c = new THREE.Color(color).multiplyScalar(0.9);
+    for (let i = 0; i < n && this.bits.length < 220; i++) { const a = Math.random() * 6.28, s = 2 + Math.random() * 4; this.bits.push({ p: new THREE.Vector3(x, y, z), c, v: new THREE.Vector3(Math.cos(a) * s, up * (0.4 + Math.random()), Math.sin(a) * s), t: 0, life: 0.5 + Math.random() * 0.4, spin: Math.random() * 9 }); }
   }
   pulse(x: number, z: number, from: number, to: number, life: number, color: string) {
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
-    m.position.set(x, standY(x, z) + 0.25, z); m.renderOrder = 9; this.group.add(m); this.rings.push({ m, t: 0, life, from, to });
+    const m = this.take('pulse', () => new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false }))); (m.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(0.85);
+    m.position.set(x, standY(x, z) + 0.25, z); m.renderOrder = 9; this.rings.push({ m, t: 0, life, from, to });
   }
 
   update(dt: number, zoom: number) {
@@ -123,14 +134,14 @@ export class Effects {
     this.list.forEach((q, i) => { d.position.set(q.p.x, height(q.p.x, q.p.z) + 0.1, q.p.z); d.rotation.set(0, q.p.a, 0); const s = (q.p.king ? 1.75 : 1.45) * big; d.scale.set(s, 1, s); d.updateMatrix(); this.prints.setMatrixAt(i, d.matrix); const f = 1 - (now - q.born) / 60; this.pInfo.setXY(i, (q.p.king ? 0.95 : 0.62) * Math.min(1, f * 1.5 + 0.1), q.p.king ? 1 : 0); });
     this.prints.count = this.list.length; this.prints.instanceMatrix.needsUpdate = true; this.pInfo.needsUpdate = true;
 
-    this.shots = this.shots.filter((q) => { q.t += dt; const k = Math.min(1, q.t / q.life), y = q.m.position.y; q.m.position.lerpVectors(q.a, q.b, k); q.m.position.y += Math.sin(k * Math.PI) * q.arc; if (k < 0.98) q.m.lookAt(q.b.x, q.b.y + (q.m.position.y - y) * 2, q.b.z); if (k >= 1) { this.group.remove(q.m); q.m.geometry.dispose(); return false; } return true; });
-    const gone = (m: THREE.Mesh) => { this.group.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); return false; };
-    this.slashes = this.slashes.filter((q) => { q.t += dt; const k = q.t / q.life; if (k >= 1) return gone(q.m); q.m.rotation.y -= q.turn * dt; q.m.scale.setScalar(1 + k * q.grow); (q.m.material as THREE.MeshBasicMaterial).opacity = 1 - k * k; return true; });
+    this.shots = this.shots.filter((q) => { q.t += dt; const k = Math.min(1, q.t / q.life), y = q.m.position.y; q.m.position.lerpVectors(q.a, q.b, k); q.m.position.y += Math.sin(k * Math.PI) * q.arc; if (k < 0.98) q.m.lookAt(q.b.x, q.b.y + (q.m.position.y - y) * 2, q.b.z); if (k >= 1) return this.put(q.m); return true; });
+    const gone = (m: THREE.Mesh) => this.put(m);
+    this.slashes = this.slashes.filter((q) => { q.t += dt; const k = q.t / q.life; if (k >= 1) return gone(q.m); q.m.rotation.y -= q.turn * dt; q.m.scale.setScalar(1 + k * q.grow); (q.m.material as THREE.ShaderMaterial).uniforms.uK.value = 1 - k * k; return true; });
     this.marks = this.marks.filter((q) => { q.t += dt; if (q.t >= q.life) return gone(q.m); (q.m.material as THREE.ShaderMaterial).uniforms.uK.value = q.t / q.life; return true; });
-    this.blasts = this.blasts.filter((q) => { q.t += dt; const k = q.t / 0.4; if (k >= 1) return gone(q.m); q.m.scale.setScalar(0.35 + 0.75 * (1 - (1 - k) ** 3)); (q.m.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - k) ** 1.5; return true; });
+    this.blasts = this.blasts.filter((q) => { q.t += dt; const k = q.t / 0.4; if (k >= 1) return gone(q.m); q.m.scale.setScalar(q.m.userData.r * (0.35 + 0.65 * (1 - (1 - k) ** 3))); (q.m.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - k) ** 1.5; return true; });
     this.souls = this.souls.filter((q) => { q.t += dt; if (q.t > 1.7) return gone(q.m); q.m.position.y += dt * 2.6; q.m.rotation.y += dt * 4; q.m.scale.setScalar(1 - q.t * 0.35); (q.m.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - q.t / 1.7); return true; });
     this.birds = this.birds.filter((b) => { b.t += dt; if (b.t < 0) return true; b.m.position.addScaledVector(b.v, dt); b.v.x *= 1 + dt * 0.35; b.v.z *= 1 + dt * 0.35; b.m.scale.set(1, 1 + Math.sin(b.t * b.w) * 7, 1).multiplyScalar(0.9 * big); if (b.t > 3.6) { this.group.remove(b.m); return false; } return true; });
-    this.bits = this.bits.filter((b) => { b.t += dt; b.v.y -= 12 * dt; b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += b.spin * dt; b.m.scale.setScalar(Math.max(0.01, 1 - b.t / b.life) * 1.3); if (b.t > b.life) { this.group.remove(b.m); return false; } return true; });
-    this.rings = this.rings.filter((b) => { b.t += dt; const k = Math.min(1, b.t / b.life), s = b.from + (b.to - b.from) * (1 - (1 - k) ** 2); b.m.scale.set(s, 1, s); (b.m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85; if (k >= 1) { this.group.remove(b.m); b.m.geometry.dispose(); return false; } return true; });
+    this.bits = this.bits.filter((b) => { b.t += dt; b.v.y -= 12 * dt; b.p.addScaledVector(b.v, dt); return b.t < b.life; }); this.bits.forEach((b, i) => { d.position.copy(b.p); d.rotation.set(b.t * b.spin, b.spin, 0); d.scale.setScalar(Math.max(0.01, 1 - b.t / b.life) * 1.3); d.updateMatrix(); this.chips.setMatrixAt(i, d.matrix); this.chips.setColorAt(i, b.c); }); this.chips.count = this.bits.length; this.chips.instanceMatrix.needsUpdate = true; if (this.chips.instanceColor) this.chips.instanceColor.needsUpdate = true;
+    this.rings = this.rings.filter((b) => { b.t += dt; const k = Math.min(1, b.t / b.life), s = b.from + (b.to - b.from) * (1 - (1 - k) ** 2); b.m.scale.set(s, 1, s); (b.m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85; return k < 1 || this.put(b.m); });
   }
 }

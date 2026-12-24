@@ -38,13 +38,13 @@ const screens = new Screens(ui, prefs, {
   resume() { screens.close(); if (link) link.paused = false; }, prefs: apply,
 });
 /** Colours of the interface follow the skins on the field. */
-function paint(a: number, b: number) { stage.wear(a, b); const st = document.documentElement.style; [a, b].forEach((n, i) => { const k = i ? 'red' : 'blue'; st.setProperty(`--${k}`, SKINS[n].ui); st.setProperty(`--${k}-bg`, `color-mix(in srgb, ${SKINS[n].cloak} 58%, #14102a)`); }); }
+function paint(a: number, b: number, mine: 0 | 1 = 0) { stage.wear(a, b, mine); const st = document.documentElement.style; [a, b].forEach((n, i) => { const k = i ? 'red' : 'blue'; st.setProperty(`--${k}`, SKINS[n].ui); st.setProperty(`--${k}-bg`, `color-mix(in srgb, ${SKINS[n].cloak} 58%, #14102a)`); }); }
 let line: Figure[] = [];
 /** Shows the whole team in front of the castle. */
-function parade(on: boolean) { for (const f of line) stage.scene.remove(f.root); line = []; if (on) { stage.orbit = null; stage.look(HOMES[0].x - 4.6, HOMES[0].z + 0.5, 25); dress(prefs.skin); } else { stage.orbit = 0; stage.look(0, 2, 190); } }
+function parade(on: boolean) { for (const f of line) f.hide(); line = []; if (on) { stage.orbit = null; stage.look(HOMES[0].x - 4.6, HOMES[0].z + 0.5, 25); dress(prefs.skin); } else { stage.orbit = 0; stage.look(0, 2, 190); } }
 function dress(n: number) {
-  if (game) return; paint(n, (n + 1) % SKINS.length); if (screens.open !== 'skins' && !line.length && stage.orbit !== null) return; for (const f of line) stage.scene.remove(f.root);
-  line = ([null, 'king', 'knight', 'witch', 'thief', 'peasant'] as const).map((role, i) => { const f = new Figure(0), x = HOMES[0].x - 1.9 + (i % 3) * 3.4 + Math.floor(i / 3) * 1.7, z = HOMES[0].z - 2.2 + Math.floor(i / 3) * 4; f.role = role; f.own = !!role; f.root.position.set(x, standY(x, z), z); f.heading = -0.15 + (1 - (i % 3)) * 0.16; f.root.rotation.y = f.heading; stage.scene.add(f.root); return f; });
+  if (game) return; paint(n, (n + 1) % SKINS.length); if (screens.open !== 'skins' && !line.length && stage.orbit !== null) return; for (const f of line) f.hide();
+  line = ([null, 'king', 'knight', 'witch', 'thief', 'peasant'] as const).map((role, i) => { const f = new Figure(0), x = HOMES[0].x - 1.9 + (i % 3) * 3.4 + Math.floor(i / 3) * 1.7, z = HOMES[0].z - 2.2 + Math.floor(i / 3) * 4; f.role = role; f.own = !!role; f.root.position.set(x, standY(x, z), z); f.heading = -0.15 + (1 - (i % 3)) * 0.16; f.root.rotation.y = f.heading; f.show(); return f; });
 }
 hud.modal = () => screens.open !== '';
 
@@ -63,9 +63,9 @@ function receive(m: ServerMsg) {
   switch (m.m) {
     case 'room': if (!m.bot && !room) link?.send({ m: 'skin', n: prefs.skin }); room = m; if (!m.bot) { setUrl(m.code); if (m.phase === 'lobby') screens.room(m); if (m.phase === 'end') screens.rematch(m); } break;
     case 'start':
-      screens.close(); parade(false); stage.orbit = null; game?.dispose(); paint(m.skins[0], m.skins[1]); hud.show(true);
+      screens.close(); parade(false); stage.orbit = null; game?.dispose(); paint(m.skins[0], m.skins[1], m.side); hud.show(true);
       game = new Game(m.side, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; hud.bind(game); music = ''; play('match');
-      if (kind === 'tutorial') lesson(0); else hud.big(`Twój strój: ${SKINS[m.skins[m.side]].name}`, 'Chroń swojego króla. Znajdź i pokonaj króla rywala.'); break;
+      if (kind === 'tutorial') lesson(0); else hud.big(`Twój strój: ${SKINS[m.skins[m.side]].name}`, 'Znajdź i pokonaj króla rywala'); break;
     case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
     case 'pause': veil.textContent = m.left === null ? '' : `Rywal stracił połączenie. Czekamy jeszcze ${m.left} s.`; veil.classList.toggle('on', m.left !== null); break;
     case 'end': {

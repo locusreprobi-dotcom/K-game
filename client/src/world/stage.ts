@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { CFG } from '../../../shared/config.ts';
-import { H, HAMLETS, W, biomeAt } from '../../../shared/map.ts';
+import { H, HAMLETS, W } from '../../../shared/map.ts';
 import type { HamletView, P, Side, Weather } from '../../../shared/types.ts';
 import { buildBuildings, buildVillages } from './buildings.ts';
 import { Effects } from './effects.ts';
 import { tintFigures } from './figure.ts';
 import { C, Geo, TEAM, U, duskify, solidMat, wear } from './geo.ts';
 import { buildNature, type Woods } from './nature.ts';
+import { crowd } from './crowd.ts';
+import { drawIcons } from './portraits.ts';
 import { Post } from './post.ts';
 import { Sky } from './weather.ts';
 import { buildTerrain, height, standY } from './terrain.ts';
@@ -32,13 +34,13 @@ export class Stage {
   private vis = new Float32Array(VW * VH); private visTex: THREE.DataTexture; private visGoal = new Float32Array(VW * VH);
   private flags: { cloth: THREE.Mesh; base: THREE.Mesh; mats: THREE.MeshLambertMaterial; y: number }[] = [];
   private quality: Quality = 'medium'; woods!: Woods; private cloth!: THREE.MeshLambertMaterial[];
-  sky2 = new Sky(); weather: Weather = 'sun'; private thick = 0; private flash = 0; private haze = new THREE.Color('#dfe3e0');
+  sky2 = new Sky(); weather: Weather = 'sun'; private thick = 0; private haze = new THREE.Color('#dfe3e0');
   private ray = new THREE.Raycaster(); private v = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, gameTime: () => number) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NoToneMapping;
-    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.visTex = new THREE.DataTexture(new Uint8Array(VW * VH), VW, VH, THREE.RedFormat); this.visTex.magFilter = this.visTex.minFilter = THREE.LinearFilter; this.visTex.needsUpdate = true; U.uVis.value = this.visTex;
     const s = this.scene; s.background = new THREE.Color('#c8d3dc'); s.fog = new THREE.Fog('#d9d3c8', 200, 420);
     s.add(this.hemi);
@@ -47,7 +49,7 @@ export class Stage {
     s.add(this.sky(), buildTerrain()); this.sun.shadow.radius = 3; this.sun.shadow.intensity = 0.62;
     const b = buildBuildings(); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
     this.fx = new Effects(b, b.glows, gameTime); s.add(this.fx.group);
-    s.add(this.sky2.group); this.buildFlags(); this.post = new Post(this.renderer, s, this.camera); this.setQuality('medium'); this.setTime(0);
+    s.add(crowd.group); this.buildFlags(); this.post = new Post(this.renderer, s, this.camera); this.setQuality('medium'); this.setTime(0); this.fx.warm();
   }
   private sky() {
     this.skyMat = new THREE.ShaderMaterial({ uniforms: { uDusk: U.uDusk }, side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying float h; void main() { h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float h; uniform float uDusk; void main() { vec3 a = mix(vec3(0.98, 0.80, 0.56), vec3(0.62, 0.38, 0.46), uDusk), b = mix(vec3(0.62, 0.74, 0.86), vec3(0.45, 0.30, 0.56), uDusk), c = mix(vec3(0.26, 0.46, 0.74), vec3(0.13, 0.09, 0.27), uDusk); gl_FragColor = vec4(h < 0.12 ? mix(a, b, smoothstep(-0.05, 0.12, h)) : mix(b, c, smoothstep(0.12, 0.6, h)), 1.0); }' });
@@ -65,7 +67,7 @@ export class Stage {
     });
   }
   /** Dresses both sides. Scenery is repainted, people are dressed anew. */
-  wear(a: number, b: number) { wear(a, b); tintFigures(); }
+  wear(a: number, b: number, mine: Side = 0) { wear(a, b); tintFigures(); drawIcons(this.renderer, mine); }
   private jolt = 0; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   shake(v: number) { if (!this.calm) this.jolt = Math.min(1, Math.max(this.jolt, v)); }
   /** Moves the sun: 0 is a golden afternoon, 1 is dusk. */
@@ -86,21 +88,27 @@ export class Stage {
   setVision(src: { x: number; z: number; r: number }[] | null) {
     U.uFull.value = src ? 0 : 1;
     if (!src) return;
-    for (let j = 0; j < VH; j++) for (let i = 0; i < VW; i++) {
-      const x = (i + 0.5) * (W / VW) - W / 2, z = (j + 0.5) * (H / VH) - H / 2; let v = 0;
-      for (const s of src) { const d = Math.hypot(s.x - x, s.z - z); if (d < s.r) { v = Math.max(v, Math.min(1, (s.r - d) / 3.2)); if (v >= 1) break; } }
-      this.visGoal[j * VW + i] = v;
+    this.visGoal.fill(0); const sx = W / VW, sz = H / VH;
+    for (const s of src) {
+      const i0 = Math.max(0, Math.floor((s.x - s.r + W / 2) / sx)), i1 = Math.min(VW - 1, Math.ceil((s.x + s.r + W / 2) / sx)), j0 = Math.max(0, Math.floor((s.z - s.r + H / 2) / sz)), j1 = Math.min(VH - 1, Math.ceil((s.z + s.r + H / 2) / sz));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * VW + i; if (this.visGoal[k] >= 1) continue; const x = (i + 0.5) * sx - W / 2 - s.x, z = (j + 0.5) * sz - H / 2 - s.z, v = (s.r - Math.sqrt(x * x + z * z)) / 3.2; if (v > this.visGoal[k]) this.visGoal[k] = Math.min(1, v); }
     }
   }
 
-  setQuality(q: Quality) {
+  /** Steps down on its own when frames take too long: first sharpness, then contact shadows. */
+  private slow = 0; private frames = 0; private spent = 0; private step = 0;
+  private pace(dt: number) {
+    if (document.hidden || dt > 0.09 && this.clock < 4) return; this.frames++; this.spent += dt; if (this.spent < 1.5) return; const ms = (this.spent / this.frames) * 1000; this.frames = 0; this.spent = 0;
+    this.slow = ms > 23 ? this.slow + 1 : 0; if (this.slow >= 2 && this.step < 4 && this.clock > 5) { this.step++; this.slow = 0; this.resize(); }
+  }
+  setQuality(q: Quality) { this.step = 0;
     this.quality = q; if (this.post) this.post.fine = q === 'high'; const size = { low: 0, medium: 2048, high: 4096 }[q];
     this.sun.castShadow = size > 0; if (size) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     this.fx?.mists.forEach((m) => { m.visible = q !== 'low'; }); this.resize();
   }
   resize() {
-    const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, { low: 0.8, medium: 1, high: 2 }[this.quality]));
-    this.renderer.setSize(w, h, false); this.post?.size(w, h, this.renderer.getPixelRatio()); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, { low: 0.8, medium: 1, high: 2 }[this.quality]) * [1, 0.85, 0.72, 0.62, 0.55][this.step]);
+    this.renderer.setSize(w, h, false); if (this.post) { this.post.fine = this.quality === 'high' && this.step < 1; this.post.plain = this.step > 1; } this.post?.size(w, h, this.renderer.getPixelRatio()); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
   look(x: number, z: number, d?: number, now = false) { this.goal.x = x; this.goal.z = z; if (d) this.goal.d = d; if (now) Object.assign(this.cam, this.goal); }
@@ -136,7 +144,7 @@ export class Stage {
   }
 
   update(dt: number) {
-    U.uTime.value += dt; this.clock += dt;
+    U.uTime.value += dt; this.clock += dt; this.pace(dt);
     const g = this.goal, c = this.cam, k = 1 - Math.exp(-dt * 9);
     g.x = clamp(g.x, W / 2 - 8); g.z = clamp(g.z, H / 2 - 7);
     c.x += (g.x - c.x) * k; c.z += (g.z - c.z) * k; c.d += (g.d - c.d) * k;
@@ -154,9 +162,10 @@ export class Stage {
       const y = fl.cloth.userData.y ?? fl.y; fl.cloth.position.y += (y - fl.cloth.position.y) * Math.min(1, dt * 7);
       const p = fl.cloth.geometry.attributes.position; for (let n = 0; n < p.count; n++) { const px = p.getX(n); p.setZ(n, Math.sin(px * 1.9 - U.uTime.value * 4 + i) * 0.13 * px); } p.needsUpdate = true;
     });
-    this.flash = this.sky2.update(dt, x, z, biomeAt({ x, z }), this.weather, this.quality !== 'low'); const gl = U.uGloom.value; this.sun.intensity = (2.75 - this.day * 0.85) * (1 - gl * 0.3) + this.flash * 5;
+    this.sky2.update(dt, this.weather); const gl = U.uGloom.value; this.sun.intensity = (2.75 - this.day * 0.85) * (1 - gl * 0.3);
     this.thick += ((this.weather === 'fog' ? 1 : this.weather === 'sun' ? 0 : 0.3) - this.thick) * Math.min(1, dt * 0.7); this.haze.copy(HAZE[0]).lerp(HAZE[1], this.day).lerp(HAZE[2], gl * 0.75);
     this.fx.update(dt, c.d); this.woods.update(dt);
   }
-  render() { if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render({ dusk: this.day, focus: this.cam.d, haze: this.haze, thick: this.thick, flash: this.flash, gloom: U.uGloom.value }); }
+  private odd = false;
+  render() { crowd.draw(); this.odd = !this.odd; this.renderer.shadowMap.needsUpdate = this.odd; if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render({ dusk: this.day, focus: this.cam.d, haze: this.haze, thick: this.thick, gloom: U.uGloom.value }); }
 }
