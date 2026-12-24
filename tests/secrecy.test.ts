@@ -7,7 +7,7 @@ import type { Side, Snapshot } from '../shared/types.ts';
 
 const TOP = ['time', 'side', 'stock', 'queue', 'towers', 'weather', 'units', 'foes', 'hamlets', 'forests', 'prints', 'events', 'zone', 'chests', 'shrines', 'boon', 'castle', 'foeCastle', 'limit'].sort();
 const PUBLIC: Record<string, string[]> = {
-  wind: ['x', 'z', 'fx', 'fz', 'kind', 't', 'side'], hit: ['x', 'z', 'fx', 'fz', 'kind', 'n', 'side', 'king'], built: ['x', 'z', 'level', 'kind'], fort: ['level'], trap: ['x', 'z'], chest: ['x', 'z', 'gift', 'n'], boon: ['kind', 'mine'], vet: ['x', 'z', 'role'], weather: ['kind'], slain: ['x', 'z', 'mine', 'role'], found: ['x', 'z'], alarm: ['x', 'z', 'king'], gain: ['x', 'z', 'n', 'kind', 'loot'], tree: ['x', 'z', 'forest'],
+  blast: ['x', 'z'], wind: ['x', 'z', 'fx', 'fz', 'kind', 't', 'side'], hit: ['x', 'z', 'fx', 'fz', 'kind', 'n', 'side', 'king'], built: ['x', 'z', 'level', 'kind'], fort: ['level'], trap: ['x', 'z'], chest: ['x', 'z', 'gift', 'n'], boon: ['kind', 'mine'], vet: ['x', 'z', 'role'], weather: ['kind'], slain: ['x', 'z', 'mine', 'role'], found: ['x', 'z'], alarm: ['x', 'z', 'king'], gain: ['x', 'z', 'n', 'kind', 'loot'], tree: ['x', 'z', 'forest'],
   raid: ['hamlet'], captured: ['hamlet', 'side'], spawn: ['role'], zone: ['stage'], zoneLoss: ['role'], denied: ['why'],
 };
 
@@ -80,4 +80,10 @@ test('a false crown is identical to a real one on the wire', () => {
     s.order(0, { t: 'move', ids: [u.id], x: 30, z: -44 }); for (let i = 0; i < 90; i++) s.step(); u.x = 60; u.z = -20; const eye = s.add(1, 'peasant', { x: 0, z: -40 }); s.step(); assert.ok(eye); return s.view(1).prints;
   };
   assert.ok(see('king').length > 2); assert.deepEqual(see('king'), see('peasant'));
+});
+
+test('falling fire is told only to those who see the spot, and only as a place', () => {
+  const s = new Sim(4, ['king']), w = s.add(0, 'witch', { x: -8, z: -44 }), t = s.add(1, 'knight', { x: 0, z: -44 }); s.order(0, { t: 'attack', ids: [w.id], target: s.view(0).foes[0]?.id ?? t.id }); let seen = 0;
+  for (let i = 0; i < 120; i++) { s.step(); for (const side of [0, 1] as const) for (const e of s.view(side).events) if (e.e === 'blast') { seen++; assert.deepEqual(Object.keys(e).sort(), ['e', 'x', 'z']); assert.ok(s.sees(side, e)); } }
+  assert.ok(seen > 0);
 });

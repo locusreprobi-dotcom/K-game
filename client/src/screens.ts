@@ -1,4 +1,4 @@
-import type { ServerMsg, Side, Summary } from '../../shared/types.ts';
+import type { Level, ServerMsg, Side, Summary } from '../../shared/types.ts';
 import { HAMLETS } from '../../shared/map.ts';
 import { btn, el } from './dom.ts';
 import { ICON } from './icons.ts';
@@ -10,11 +10,11 @@ import { uiOf } from './world/geo.ts';
 /** The preview without a server offers solo play only. */
 const SOLO = import.meta.env.VITE_SOLO === '1';
 
-export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high' | 'ultra'; edge: boolean; skin: number }
-export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true, skin: 0 }; try { return { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; } catch { return d; } };
+export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high' | 'ultra'; edge: boolean; skin: number; level: Level }
+export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true, skin: 0, level: 'even' }; try { return { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; } catch { return d; } };
 export const savePrefs = (p: Prefs) => { try { localStorage.setItem('kaptury', JSON.stringify(p)); } catch { /* private mode */ } };
 
-export interface Actions { solo(k: 'easy' | 'normal' | 'tutorial'): void; host(): void; join(code: string): void; quit(): void; ready(on: boolean): void; surrender(): void; resume(): void; prefs(p: Prefs): void; skin(n: number): void; show(on: boolean): void }
+export interface Actions { solo(k: 'easy' | 'normal' | 'tutorial'): void; host(): void; join(code: string): void; quit(): void; ready(on: boolean): void; surrender(): void; resume(): void; prefs(p: Prefs): void; skin(n: number): void; level(seat: Side, l: Level): void; show(on: boolean): void }
 
 /** Full screen views: menu, room, settings, end of match. */
 export class Screens {
@@ -30,6 +30,12 @@ export class Screens {
     const row = el('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Strój' }, ...SKINS.map((q, i) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(i === this.p.skin), 'aria-label': q.name, title: q.name, class: i === this.p.skin ? 'on' : '', style: `--a:${q.main};--b:${q.trim};--c:${q.cloak}`, onclick: () => { this.p.skin = i; this.a.prefs(this.p); this.a.skin(i); [...row.children].forEach((c, k) => { c.classList.toggle('on', k === i); c.setAttribute('aria-checked', String(k === i)); }); done?.(); } })));
     return row;
   }
+  /** Easier, even or harder. Without `pick` the choice is only shown. */
+  private levels(now: Level, who: string, pick?: (l: Level) => void) {
+    const all = ['light', 'even', 'heavy'] as const, row = el('div', { class: 'levels', role: 'radiogroup', 'aria-label': `Trudność: ${who}` }); let at = now;
+    const draw = () => row.replaceChildren(...all.map((l) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(l === at), class: `${l}${l === at ? ' on' : ''}`, title: T.LEVEL_INFO[l], ...(pick ? { onclick: () => { if (l !== at) { at = l; draw(); pick(l); } } } : { disabled: '' }) }, T.LEVEL[l])));
+    draw(); return row;
+  }
   /** Dressing room: the whole team stands in front of the castle. */
   skins(back: () => void) {
     const name = el('p', { class: 'lead' }, SKINS[this.p.skin].name); this.a.show(true);
@@ -39,7 +45,7 @@ export class Screens {
     this.show('menu', 'left', el('div', { class: 'hero' }, el('h1', {}, 'Kaptury'), el('p', { class: 'lead' }, 'Znajdź króla ukrytego wśród kapturów.'), this.nameField(), note ? el('p', { class: 'warnline', role: 'alert' }, note) : null,
       el('nav', {}, SOLO ? null : invite ? btn('Dołącz do pojedynku', () => this.a.join(invite), 'main') : btn('Zagraj z kimś', () => this.a.host(), 'main'), btn('Samouczek', () => this.a.solo('tutorial')), btn('Trening z botem', () => this.bot(invite), SOLO ? 'main' : ''), btn(`Strój: ${SKINS[this.p.skin].name}`, () => this.skins(() => this.menu(invite))), btn('Jak grać', () => this.rules(() => this.menu(invite))), btn('Ustawienia', () => this.settings(() => this.menu(invite))))));
   }
-  private bot(invite: string | null) { this.show('bot', 'left', el('div', { class: 'hero' }, el('h2', {}, 'Trening z botem'), el('p', { class: 'lead' }, 'Bot widzi tylko to, co widziałby człowiek.'), el('nav', {}, btn('Łatwy', () => this.a.solo('easy'), 'main'), btn('Normalny', () => this.a.solo('normal'), 'main'), btn('Wróć', () => this.menu(invite)))), this.brief()); }
+  private bot(invite: string | null) { const say = (l: Level) => T.LEVEL_INFO[l][0].toUpperCase() + T.LEVEL_INFO[l].slice(1), info = el('p', { class: 'fine' }, say(this.p.level)); this.show('bot', 'left', el('div', { class: 'hero' }, el('h2', {}, 'Trening z botem'), el('p', { class: 'lead' }, 'Bot widzi tylko to, co widziałby człowiek.'), el('div', { class: 'field' }, el('span', {}, 'Tobie ma być'), this.levels(this.p.level, 'ty', (l) => { this.p.level = l; this.a.prefs(this.p); info.textContent = say(l); })), info, el('nav', {}, btn('Łatwy bot', () => this.a.solo('easy'), 'main'), btn('Normalny bot', () => this.a.solo('normal'), 'main'), btn('Wróć', () => this.menu(invite)))), this.brief()); }
   /** The whole game in three pictures. */
   private brief() {
     const card = (icon: keyof typeof ICON, text: string) => el('div', { class: 'bcard' }, el('i', { html: ICON[icon] }), el('b', {}, text));
@@ -51,8 +57,8 @@ export class Screens {
     const me = m.side, foe = 1 - me, url = `${location.href.split(/[?#]/)[0]}?r=${m.code}`, full = !!m.names[foe];
     const link = el('input', { readonly: '', 'aria-label': 'Link do pokoju' }); link.value = url; link.addEventListener('focus', () => link.select());
     const copy = btn('Skopiuj link', async () => { try { await navigator.clipboard.writeText(url); } catch { link.focus(); document.execCommand('copy'); } copy.textContent = 'Skopiowano'; setTimeout(() => { copy.textContent = 'Skopiuj link'; }, 1800); }, 'main');
-    const seat = (i: number) => el('div', { class: `seat ${i ? 'red' : 'blue'}` }, el('i', { html: ICON.unknown, class: m.names[i] ? '' : 'empty' }), el('b', {}, m.names[i] || 'Wolne miejsce'), el('span', {}, !m.names[i] ? 'czekamy' : !m.online[i] ? 'rozłączony' : m.ready[i] ? 'gotowy' : 'jeszcze się przygotowuje'));
-    this.show('room', 'mid', el('div', { class: 'panel sheet' }, el('h2', {}, full ? 'Zaraz zaczynamy' : 'Zaproś rywala'), full ? null : el('p', {}, 'Wyślij ten link drugiej osobie. Wystarczy, że otworzy go w przeglądarce.'), full ? null : el('div', { class: 'copy' }, link, copy), el('div', { class: 'seats' }, seat(0), el('span', { class: 'vs' }, 'kontra'), seat(1)), el('div', { class: 'line' }, el('span', {}, 'Twój strój'), this.colours()), this.brief(),
+    const seat = (i: number) => el('div', { class: `seat ${i ? 'red' : 'blue'}` }, el('i', { html: ICON.unknown, class: m.names[i] ? '' : 'empty' }), el('b', {}, m.names[i] || 'Wolne miejsce'), el('span', {}, !m.names[i] ? 'czekamy' : !m.online[i] ? 'rozłączony' : m.ready[i] ? 'gotowy' : 'jeszcze się przygotowuje'), this.levels(m.levels[i], m.names[i] || 'drugi gracz', me === 0 || i === me ? (l) => this.a.level(i as Side, l) : undefined));
+    this.show('room', 'mid', el('div', { class: 'panel sheet' }, el('h2', {}, full ? 'Zaraz zaczynamy' : 'Zaproś rywala'), full ? null : el('p', {}, 'Wyślij ten link drugiej osobie. Wystarczy, że otworzy go w przeglądarce.'), full ? null : el('div', { class: 'copy' }, link, copy), el('div', { class: 'seats' }, seat(0), el('span', { class: 'vs' }, 'kontra'), seat(1)), el('p', { class: 'fine odds' }, m.levels[0] === m.levels[1] ? 'Macie równe szanse. Jeśli ktoś gra lepiej, ustawcie mu „Trudniej”, a drugiej osobie „Łatwiej”.' : `${T.LEVEL[m.levels[me]]} dla ciebie: ${T.LEVEL_INFO[m.levels[me]]}`), el('div', { class: 'line' }, el('span', {}, 'Twój strój'), this.colours()), this.brief(),
       el('div', { class: 'row' }, btn('Wyjdź', () => this.a.quit()), full ? btn(m.ready[me] ? 'Czekam na rywala' : 'Gotowe, grajmy', () => this.a.ready(!m.ready[me]), 'main') : null)));
   }
 

@@ -2,7 +2,7 @@ import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/latin-ext-600.css';
 import '@fontsource-variable/plus-jakarta-sans';
 import './style.css';
-import type { ServerMsg } from '../../shared/types.ts';
+import type { Level, ServerMsg } from '../../shared/types.ts';
 import { HAMLETS, HOMES, NEAR_WOOD, SITES, dist } from '../../shared/map.ts';
 import { el } from './dom.ts';
 import { Game, soundscape } from './game.ts';
@@ -12,7 +12,7 @@ import { Local, Online, type Link } from './net.ts';
 import { Screens, loadPrefs, savePrefs, type Prefs } from './screens.ts';
 import { Sfx } from './sfx.ts';
 import { SKINS } from './skins.ts';
-import { STEPS } from './text.ts';
+import { LEVEL, STEPS } from './text.ts';
 import { Figure } from './world/figure.ts';
 import { standY } from './world/terrain.ts';
 import { Stage } from './world/stage.ts';
@@ -31,10 +31,10 @@ let quality: Prefs['quality'] = 'medium';
 const play = (what: 'menu' | 'match') => { if (music === what) return; music = what; if (what === 'menu') sound.menu(); else sound.match(); };
 
 const screens = new Screens(ui, prefs, {
-  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || 'Ty', receive); const l = link; queueMicrotask(() => l.send({ m: 'skin', n: prefs.skin })); },
+  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || 'Ty', receive, k === 'tutorial' ? 'even' : prefs.level); const l = link; queueMicrotask(() => l.send({ m: 'skin', n: prefs.skin })); },
   host() { connect(null); }, join(code) { connect(code); }, quit() { home(); },
   ready(on) { link?.send({ m: 'ready', on }); }, surrender() { link?.send({ m: 'surrender' }); screens.close(); },
-  skin(n) { dress(n); link?.send({ m: 'skin', n }); }, show: parade,
+  skin(n) { dress(n); link?.send({ m: 'skin', n }); }, level(seat, level) { link?.send({ m: 'level', seat, level }); }, show: parade,
   resume() { screens.close(); if (link) link.paused = false; }, prefs: apply,
 });
 /** Colours of the interface follow the skins on the field. */
@@ -59,13 +59,14 @@ function leave() { link?.close(); link = null; room = null; step = -1; veil.clas
 function home(note = '') { leave(); setUrl(null); stage.orbit = 0; stage.look(0, 2, 215); stage.setTime(0.3); stage.setVision(null); play('menu'); screens.menu(null, note); }
 function menu() { if (!game || !link) return; if (screens.open) { screens.close(); link.paused = false; } else { if (link.solo) link.paused = true; screens.pause(link.solo); } }
 
+const odds = (me: Level, foe: Level) => (me === foe ? 'Macie równe szanse' : `Tobie: ${LEVEL[me].toLowerCase()}, rywalowi: ${LEVEL[foe].toLowerCase()}`);
 function receive(m: ServerMsg) {
   switch (m.m) {
     case 'room': if (!m.bot && !room) link?.send({ m: 'skin', n: prefs.skin }); room = m; if (!m.bot) { setUrl(m.code); if (m.phase === 'lobby') screens.room(m); if (m.phase === 'end') screens.rematch(m); } break;
     case 'start':
       screens.close(); parade(false); stage.orbit = null; game?.dispose(); paint(m.skins[0], m.skins[1], m.side); hud.show(true);
-      game = new Game(m.side, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; hud.bind(game); music = ''; play('match');
-      if (kind === 'tutorial') lesson(0); else hud.big(`Twój strój: ${SKINS[m.skins[m.side]].name}`, 'Znajdź i pokonaj króla rywala'); break;
+      game = new Game(m.side, m.levels, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; hud.bind(game); music = ''; play('match');
+      if (kind === 'tutorial') lesson(0); else hud.big('Znajdź króla rywala', odds(m.levels[m.side], m.levels[1 - m.side])); break;
     case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
     case 'pause': veil.textContent = m.left === null ? '' : `Rywal stracił połączenie. Czekamy jeszcze ${m.left} s.`; veil.classList.toggle('on', m.left !== null); break;
     case 'end': {

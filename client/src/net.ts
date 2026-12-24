@@ -1,6 +1,6 @@
 import { CFG } from '../../shared/config.ts';
 import { Room, type RoomKind } from '../../shared/room.ts';
-import type { ClientMsg, ServerMsg } from '../../shared/types.ts';
+import type { ClientMsg, Level, ServerMsg } from '../../shared/types.ts';
 
 export interface Link { send(m: ClientMsg): void; close(): void; paused: boolean; readonly solo: boolean }
 type Get = (m: ServerMsg) => void;
@@ -9,8 +9,8 @@ type Get = (m: ServerMsg) => void;
 export class Local implements Link {
   paused = false; readonly solo = true;
   private room: Room; private timer: number; private last = performance.now();
-  constructor(kind: Exclude<RoomKind, 'duel'>, name: string, get: Get) {
-    this.room = new Room('solo', kind);
+  constructor(kind: Exclude<RoomKind, 'duel'>, name: string, get: Get, level: Level = 'even') {
+    this.room = new Room('solo', kind); this.room.levels[0] = level;
     queueMicrotask(() => this.room.join(name, (m) => get(structuredClone(m)), 'me'));
     this.timer = window.setInterval(() => {
       const now = performance.now(), step = 1000 / CFG.tick;

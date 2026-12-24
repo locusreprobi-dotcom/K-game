@@ -418,6 +418,7 @@ export class Sim {
     const now = this.swings.filter((q) => q.at <= this.time); if (!now.length) return; this.swings = this.swings.filter((q) => q.at > this.time);
     for (const { by, to, spot, kind } of now) {
       if (!by.alive || by.mode !== 'fight') continue; const from = { x: by.x, z: by.z }, dmg = (by.role === 'tower' ? T.dmg[by.level] : CFG.dmg[by.role]) * (kind === 'stab' ? CFG.stab : 1) * (by.kills >= CFG.vetKills ? CFG.vetDmg : 1) * (this.blessed(by.side, 'might') ? CFG.boon.dmg : 1), foes = (p: P, r: number) => this.units.filter((q) => q.alive && q.side !== by.side && dist(q, p) < r + (BUILT.has(q.role) ? 1.4 : 0) && q.role !== 'trap');
+      if (kind === 'magic') this.show(spot, { e: 'blast', x: round(spot.x), z: round(spot.z) });
       if (kind === 'magic') for (const q of foes(spot, CFG.fireRadius)) this.hits.push({ by, from, to: q, dmg, kind });
       else if (kind === 'sweep') for (const q of foes(to.alive ? to : spot, CFG.sweepRadius)) { this.hits.push({ by, from, to: q, dmg, kind }); if (!BUILT.has(q.role) && q.role !== 'troll') { const d = dist(q, by) || 1; q.push = { x: ((q.x - by.x) / d) * CFG.sweepPush, z: ((q.z - by.z) / d) * CFG.sweepPush }; } }
       else if (to.alive && dist(by, to) < CFG.reach[by.role] + 1.6) this.hits.push({ by, from, to, dmg, kind });

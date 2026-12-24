@@ -35,5 +35,12 @@
 - **Surprises are fair.** Dens, shrines and landmarks mirror each other, chests appear in mirrored pairs, and only their content is random. Beasts are a third side that never gets a view.
 - **Built for 70 a side.** Sight is a list of circles rebuilt twice a step, at most two people a step search for a way around while chasing, a group shares the leader's path, people off screen are not drawn, and snapshots are compressed.
 
-## Balance, bot against bot, 92 matches
-Blue 47%, red 53%, within the noise of this sample. Median about 14:30. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.
+- **A handicap, open to both.** Each seat plays easier, even or harder; the host sets both, the guest only their own, and any change cancels "ready". It scales income, work, damage given and taken, and the stock at the start. It never touches speed, sight or hoods, so it reveals nothing.
+- **Fire that lands is an event of its own** (`blast`), sent to whoever sees the spot. Clients used to guess it from the wind-up, so a witch who fell still burned the grass.
+- **Muted light.** Greens and blues are toned down in the last pass, shade is cold and firelight warm, close to the reference. Low quality tones its colours in the material shader.
+- **Ultra** adds depth of field with real bokeh, light shafts cut by the shadow map, reflections in the water, short contact shadows and thicker grass. The extra grass hides nobody; it is a matter of looks. A slow machine steps down on its own and later tries once to step back up.
+- **Animals move by distance.** A gait advances with the ground covered, so a slow frame never makes a deer leap.
+- **A gallery for models:** `gallery.html` under `npm run dev` shows every model on its own.
+
+## Balance, bot against bot
+Even against even, 40 matches: blue 55%, red 45%, within the noise of this sample. Median about 15 minutes. One step of handicap wins about 70% of matches for the favoured side (light against even 67% of 40, even against heavy 72% of 32), two steps about 88% of 16. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.

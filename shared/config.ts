@@ -64,7 +64,7 @@ export const CFG = {
   handicap: {
     light: { gain: 1.25, deal: 1.12, take: 0.88, stock: 15 },
     even: { gain: 1, deal: 1, take: 1, stock: 0 },
-    heavy: { gain: 0.82, deal: 0.92, take: 1.1, stock: 0 },
+    heavy: { gain: 0.75, deal: 0.9, take: 1.15, stock: 0 },
   },
   castleEvery: 10,
   hamletEvery: 8,

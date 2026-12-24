@@ -37,3 +37,6 @@ export const STEPS = [
   { title: 'Atak', body: 'Zaznacz obu rycerzy ramką i kliknij prawym kogoś na wyspie.' },
 ];
 export const time = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+export const LEVEL = { light: 'Łatwiej', even: 'Równo', heavy: 'Trudniej' } as const;
+export const LEVEL_INFO = { light: 'szybciej zbierasz, mocniej bijesz, więcej wytrzymujesz i masz większy zapas na start.', even: 'zwykłe zasady, bez ułatwień i utrudnień.', heavy: 'wolniej zbierasz, słabiej bijesz i mniej wytrzymujesz.' } as const;

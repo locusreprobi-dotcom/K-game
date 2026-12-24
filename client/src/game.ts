@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CFG } from '../../shared/config.ts';
 import { CASTLES, SHRINES, FORESTS, HAMLETS, HOMES, FIELDS, NEAR_WOOD, SITES, VILLAGE_R, inSite, bank, dist, inCastle, onBridge, roadDist } from '../../shared/map.ts';
-import type { Buyable, Foe, GameEvent, MyUnit, Order, P, Role, Side, Snapshot, Summary, TowerView } from '../../shared/types.ts';
+import type { Buyable, Foe, GameEvent, Level, MyUnit, Order, P, Role, Side, Snapshot, Summary, TowerView } from '../../shared/types.ts';
 import type { Music } from './music.ts';
 import type { Sfx, Surface } from './sfx.ts';
 import * as T from './text.ts';
@@ -19,7 +19,7 @@ type Place = 'tower' | 'wall' | 'trap';
 const isBeast = (r?: Role | null) => r === 'wolf' || r === 'troll';
 /** `tower` holds this value while the own castle is selected. */
 export const CASTLE = -1;
-interface Actor { fig: Figure | Beast; buf: { t: number; x: number; z: number }[]; gone: number; mine: MyUnit | null; foe: Foe | null; step: number; chop: number; x: number; z: number }
+interface Actor { fig: Figure | Beast; buf: { t: number; x: number; z: number }[]; gone: number; mine: MyUnit | null; foe: Foe | null; step: number; chop: number; hold: number; wait: number; nap: number; x: number; z: number }
 const DELAY = 0.14, s0 = (t: number) => t.toFixed(1);
 /** What to do next, in one sentence, with a place to look at. */
 export interface Advice { icon: 'king' | 'food' | 'wood' | 'flag' | 'eye' | 'knight' | 'peasant' | 'shield' | 'tower' | 'fight' | 'chest' | 'fort' | 'might'; text: string; at: P | null; pick?: number[]; urgent?: boolean }
@@ -46,8 +46,9 @@ export class Game {
   private stage: Stage; private hud: Hud; private sfx: Sfx; private music: Music; private send: (o: Order) => void;
   edgePan = true;
 
-  constructor(side: Side, stage: Stage, hud: Hud, sfx: Sfx, music: Music, send: (o: Order) => void) {
-    this.side = side; this.stage = stage; this.hud = hud; this.sfx = sfx; this.music = music;
+  private levels: [Level, Level];
+  constructor(side: Side, levels: [Level, Level], stage: Stage, hud: Hud, sfx: Sfx, music: Music, send: (o: Order) => void) {
+    this.side = side; this.levels = levels; this.stage = stage; this.hud = hud; this.sfx = sfx; this.music = music;
     this.send = (o) => { send(o); if (!('ids' in o) && o.t !== 'crown') return; const ids = 'ids' in o ? o.ids : [o.id]; this.told = { ids: new Set(ids), t: performance.now() }; };
     stage.fx.clear(); stage.woods.reset(); stage.wonders.clear(); stage.setFort(0, 0); stage.setFort(1, 0); stage.folk = this.actors.values(); stage.fx.setFoe((1 - side) as Side); stage.orbit = null; stage.look(HOMES[side].x * 0.97, HOMES[side].z * 0.97, 74, false); stage.setTime(0.12);
     this.marker = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.1, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd58a', transparent: true, depthTest: false, toneMapped: false })); this.marker.visible = false; this.marker.renderOrder = 9; stage.scene.add(this.marker);
@@ -70,7 +71,7 @@ export class Game {
       seen.add(key);
       let a = this.actors.get(key);
       if (!a) {
-        a = { fig: role === 'wolf' || role === 'troll' ? new Beast(role, u) : new Figure(side), buf: [], gone: 0, mine: null, foe: null, step: 0, chop: 0, x: u.x, z: u.z }; a.fig.root.position.set(u.x, standY(u.x, u.z), u.z); a.fig.heading = Math.atan2(-u.x, -u.z); a.fig.root.rotation.y = a.fig.heading;
+        a = { fig: role === 'wolf' || role === 'troll' ? new Beast(role, u) : new Figure(side), buf: [], gone: 0, mine: null, foe: null, step: 0, chop: 0, hold: 0, wait: 0, nap: this.actors.size % 3, x: u.x, z: u.z }; a.fig.root.position.set(u.x, standY(u.x, u.z), u.z); a.fig.heading = Math.atan2(-u.x, -u.z); a.fig.root.rotation.y = a.fig.heading;
         this.actors.set(key, a); a.fig.ring = { size: role === 'troll' ? 1.9 : 1, color: new THREE.Color(isBeast(role) ? '#f0dcb0' : uiOf(side)) }; a.fig.show();
       }
       if (a.fig.masked && !u.masked) this.sfx.hood();
@@ -113,13 +114,16 @@ export class Game {
     const fx = this.stage.fx, h = this.hud;
     if ('x' in e) this.lastEvent = { x: e.x, z: e.z };
     switch (e.e) {
-      case 'wind': { const a = this.actorNear(e.fx, e.fz); if (a) { a.fig.strike(e.kind, e.t); a.fig.heading = Math.atan2(e.x - e.fx, e.z - e.fz); } if (e.kind === 'magic') { fx.target(e.x, e.z, CFG.fireRadius, e.t, uiOf(e.side)); fx.shot(e.fx, e.fz, e.x, e.z, true, false, e.t); this.sfx.shot(this.near(e), true); setTimeout(() => { if (!this.off.signal.aborted) { fx.blast(e.x, e.z, CFG.fireRadius); this.sfx.blast(this.near(e)); this.stage.shake(0.16 * this.near(e)); } }, e.t * 1000); } break; }
+      case 'wind': { const a = this.actorNear(e.fx, e.fz); if (a) { a.fig.strike(e.kind, e.t); a.fig.heading = Math.atan2(e.x - e.fx, e.z - e.fz); } if (e.kind === 'magic') { fx.target(e.x, e.z, CFG.fireRadius, e.t, uiOf(e.side)); fx.shot(e.fx, e.fz, e.x, e.z, true, false, e.t); this.sfx.shot(this.near(e), true); } break; }
+      case 'blast': fx.blast(e.x, e.z, CFG.fireRadius); this.sfx.blast(this.near(e)); this.stage.shake(0.16 * this.near(e)); break;
       case 'hit': {
         const own = e.side === this.side, hit = this.actorNear(e.x, e.z), near = this.near(e), key = `${e.fx},${e.fz},${s0(this.snap!.time)}`; this.chase = this.snap!.time + 7; hit?.fig.flinch(e.fx, e.fz, e.kind === 'sweep' ? 1.1 : e.kind === 'arrow' ? 0.35 : 0.6);
+        // Both figures freeze for a blink when steel meets its target, so a blow has weight.
+        if (e.kind !== 'arrow' && e.kind !== 'magic') { const stop = e.kind === 'blade' ? 0.05 : 0.085, by = this.actorNear(e.fx, e.fz); if (hit) hit.hold = stop; if (by) by.hold = stop; }
         if (this.pops.length > 12) this.pops.splice(0, this.pops.length - 12);
         this.pops.push({ x: e.x + (Math.random() - 0.5) * 1.2, z: e.z, t: performance.now(), el: String(e.n), kind: `dmg ${own ? 'ours' : 'theirs'} ${e.kind === 'stab' || e.kind === 'sweep' ? 'big' : ''}` });
         if (e.kind === 'arrow') { fx.shot(e.fx, e.fz, e.x, e.z, false, true); this.sfx.shot(near, false); break; }
-        if (e.kind === 'magic') break; fx.burst(e.x, e.z, e.king ? '#e0a83c' : '#d8c49a', e.kind === 'blade' ? 3 : 6, 4);
+        if (e.kind === 'magic') break; fx.sparks(e.fx, e.fz, e.x, e.z, e.king ? '#ffc65a' : '#ffe0a8', e.kind === 'blade' ? 4 : 8);
         if (e.kind === 'sweep') { if (this.swept !== key) { this.swept = key; fx.slash(e.fx, e.fz, e.x, e.z, uiOf(1 - e.side), true); this.sfx.sweep(near); this.stage.shake(0.2 * near); } }
         else { fx.slash(e.fx, e.fz, e.x, e.z, e.kind === 'stab' ? '#b48ae0' : '#e8dcc0'); if (e.kind === 'stab') this.sfx.stab(near); else this.sfx.hit(near); }
         break;
@@ -168,7 +172,9 @@ export class Game {
     const b = a.buf, t = this.clock; let i = b.length - 1; while (i > 0 && b[i - 1].t > t) i--;
     const q = b[i], p = b[Math.max(0, i - 1)], k = q.t > p.t ? Math.max(0, Math.min(1, (t - p.t) / (q.t - p.t))) : 1, x = p.x + (q.x - p.x) * k, z = p.z + (q.z - p.z) * k, f = a.fig;
     const vx = x - a.x, vz = z - a.z, sp = Math.hypot(vx, vz) / Math.max(dt, 0.001); f.moving += (sp - f.moving) * Math.min(1, dt * 12); if (sp > 0.6) f.heading = Math.atan2(vx, vz);
-    a.x = x; a.z = z; const y = standY(x, z); f.root.position.set(x, y, z); f.update(dt);
+    a.x = x; a.z = z; const y = standY(x, z); f.root.position.set(x, y, z); a.hold = Math.max(0, a.hold - dt); a.wait += a.hold > 0 ? dt * 0.12 : dt;
+    // From high up, or outside the picture, a figure moves its limbs every third frame. Nobody can tell, and big battles cost a third as much.
+    const c = this.stage.cam, far = c.d > 150 || Math.hypot(x - c.x, z - c.z) > c.d * 1.1 + 15; if (!far || ++a.nap > 2) { f.update(a.wait); a.wait = 0; a.nap = 0; }
     if (f.mode === 'work' && (a.chop += dt) > 1.1) { a.chop = 0; if (FORESTS.some((q) => dist(q, a) < q.r + 1)) this.sfx.chop(this.near(a)); }
     a.step += sp * dt; if (a.step > 2.1) { a.step = 0; this.sfx.step(this.near(a) * (this.stage.cam.d < 95 ? 1 : 0), surface(a)); }
     const sel = !!a.mine && this.selected.has(a.mine.id), ring = a.fig.ring; if (ring) { const k = f.role === 'troll' ? 1.9 : 1; ring.size = (sel ? 1.2 : a === this.hot ? 1.25 : 1) * k; ring.color.set(sel ? '#fff0c4' : uiOf(f.side)); }
@@ -220,7 +226,8 @@ export class Game {
     if (!this.battleOn) return null;
     const here = (q: P) => dist(q, this.battleAt) < 22, us = s.units.filter((u) => here(u) && u.role !== 'peasant'), them = s.foes.filter((f) => here(f) && f.role !== 'peasant'), power = (r: Role | undefined, hp: number) => hp * CFG.hp[r ?? 'thief'] * (CFG.dmg[r ?? 'thief'] / CFG.strike[r ?? 'thief']) * (r === 'witch' ? 2 : 1);
     if (!them.length) return null;
-    const a = us.reduce((n, u) => n + power(u.role, u.hp), 0) ** 0.5 * us.length ** 0.5, b = them.reduce((n, f) => n + power(f.role, f.hp ?? 1), 0) ** 0.5 * them.length ** 0.5 + s.towers.filter((t) => t.kind === 'tower' && t.side !== s.side && dist(t, this.battleAt) < CFG.tower.range[t.level]).length * 45;
+    const edge = (side: number) => (CFG.handicap[this.levels[side]].deal / CFG.handicap[this.levels[side]].take) ** 0.5;
+    const a = us.reduce((n, u) => n + power(u.role, u.hp), 0) ** 0.5 * edge(this.side) * us.length ** 0.5, b = them.reduce((n, f) => n + power(f.role, f.hp ?? 1), 0) ** 0.5 * (them.every((f) => isBeast(f.role)) ? 1 : edge(1 - this.side)) * them.length ** 0.5 + s.towers.filter((t) => t.kind === 'tower' && t.side !== s.side && dist(t, this.battleAt) < CFG.tower.range[t.level]).length * 45;
     return { at: this.battleAt, ours: us.length, theirs: them.length, share: a / (a + b || 1), ids: s.units.filter((u) => here(u)).map((u) => u.id), beast: them.every((f) => isBeast(f.role)) ? (them.some((f) => f.role === 'troll') ? 'troll' : 'wolf') : null };
   }
   retreat() { const b = this.battle(); if (!b?.ids.length) return; this.send({ t: 'move', ids: b.ids, ...HOMES[this.side] }); this.sfx.order(); }
@@ -242,7 +249,8 @@ export class Game {
     for (const [k, { t, v }] of this.keeps) if ((v.hp < 1 && v.built === 1) || (v.id !== null && v.id === this.tower)) { const p = this.stage.project(v.x, t.root.position.y + t.top + 4, v.z); if (p.ok) out.push({ key: `w${k}`, x: p.x, y: p.y, role: 'tower', cls: v.side === this.side ? 'ours' : 'foe', hp: v.hp, icon: false }); }
     return out;
   }
-  private actorNear(x: number, z: number) { for (const a of this.actors.values()) if (Math.hypot(a.x - x, a.z - z) < 1.6) return a; return null; }
+  /** Who stands on this spot. Events speak of the newest snapshot, while figures are drawn a moment late, so the newest position counts. */
+  private actorNear(x: number, z: number) { let best: Actor | null = null, d = 1.8; for (const a of this.actors.values()) { const p = a.buf[a.buf.length - 1] ?? a, k = Math.hypot(p.x - x, p.z - z); if (k < d) { d = k; best = a; } } return best; }
 
   // ---------- input ----------
   private listen() {
@@ -279,7 +287,7 @@ export class Game {
     el.addEventListener('wheel', (e) => { e.preventDefault(); this.stage.zoomAt(e.clientX, e.clientY, Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0016)); }, { ...o, passive: false });
     document.addEventListener('pointerleave', () => { this.mouse.in = false; this.leftAt = performance.now(); }, o); addEventListener('pointercancel', () => this.endPan(), o); addEventListener('blur', () => { this.endPan(); this.keys.clear(); this.mouse.in = false; }, o);
     addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement || this.ended || this.hud.modal()) return;
+      if (e.target instanceof HTMLInputElement || this.ended || this.hud.modal() || e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+R reloads, it is not a retreat
       this.keys.add(e.code);
       const n = /^Digit([1-9])$/.exec(e.code), quick = ({ KeyZ: 'food', KeyC: 'wood', KeyG: 'guard', KeyV: 'crown', KeyB: 'tower', KeyN: 'wall', KeyM: 'trap' } as const)[e.code as 'KeyZ'];
       if (n) this.group(Number(n[1]), e.shiftKey);

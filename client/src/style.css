@@ -81,3 +81,8 @@ input:not([type]), select { background: rgba(10, 7, 22, .6); border: 1px solid v
 @media (max-width: 900px) { .left .brief { display: none; } }
 @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.levels { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: rgba(10, 7, 22, .5); } .levels button { border: 0; background: none; padding: 7px 12px; font-size: 13px; color: #b9b0d8; cursor: pointer; transition: background .15s, color .15s; } .levels button + button { border-left: 1px solid var(--line); }
+.levels button:not(:disabled):hover { background: rgba(255, 255, 255, .08); color: #fff; } .levels button:focus-visible { outline: 2px solid #ffd15c; outline-offset: -2px; } .levels button.on { color: #17142a; background: #e8dfd0; font-weight: 700; } .levels .light.on { background: #9ccf8d; } .levels .heavy.on { background: #e59a77; } .levels button:disabled { cursor: default; } .seat .levels { margin-top: 8px; } .levels button { white-space: nowrap; }
+@media (max-width: 560px) { .levels button { padding: 7px 7px; font-size: 12px; } }
+.levels button { flex: 1; } .odds { margin-top: 14px; max-width: none; }

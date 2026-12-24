@@ -44,6 +44,8 @@ export interface Print extends P { a: number; king: boolean; age: number }
 export type Blow = 'blade' | 'sweep' | 'stab' | 'magic' | 'arrow';
 export type GameEvent =
   /** A blow begins at (fx, fz), aimed at (x, z), and lands `t` seconds later. */
+  /** Fire lands on a spot this player sees. */
+  | { e: 'blast'; x: number; z: number }
   | { e: 'wind'; x: number; z: number; fx: number; fz: number; kind: Blow; t: number; side: Side }
   /** Someone of `side` is hurt by `n`. */
   | { e: 'hit'; x: number; z: number; fx: number; fz: number; kind: Blow; n: number; side: Side; king: boolean }
