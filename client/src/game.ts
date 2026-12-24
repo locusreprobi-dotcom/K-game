@@ -8,6 +8,7 @@ import * as T from './text.ts';
 import type { Hud } from './hud.ts';
 import { Figure } from './world/figure.ts';
 import type { Stage } from './world/stage.ts';
+import { U } from './world/geo.ts';
 import { standY } from './world/terrain.ts';
 
 interface Actor { fig: Figure; buf: { t: number; x: number; z: number }[]; gone: number; ring: THREE.Mesh; mine: MyUnit | null; foe: Foe | null; step: number; x: number; z: number }
@@ -34,7 +35,7 @@ export class Game {
     this.marker = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.1, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd58a', transparent: true, depthTest: false, toneMapped: false })); this.marker.visible = false; this.marker.renderOrder = 9; stage.scene.add(this.marker);
     this.listen();
   }
-  dispose() { this.off.abort(); for (const a of [...this.actors.values(), ...this.dying]) this.remove(a); this.stage.scene.remove(this.marker); this.stage.setVision(null); this.stage.setHamlets(null); }
+  dispose() { this.off.abort(); for (const a of [...this.actors.values(), ...this.dying]) this.remove(a); this.stage.scene.remove(this.marker); U.uZone.value = 999; this.stage.setVision(null); this.stage.setHamlets(null); }
   private remove(a: Actor) { this.stage.scene.remove(a.fig.root, a.ring); }
   mark(p: P | null) { this.marker.visible = !!p; if (p) this.marker.position.set(p.x, standY(p.x, p.z) + 0.3, p.z); }
 
@@ -65,6 +66,7 @@ export class Game {
     for (const [i, on] of s.lamps) this.stage.fx.setLamp(i, on);
     this.stage.fx.addPrints(s.prints);
     this.stage.setHamlets(s.hamlets);
+    U.uZone.value = s.zone ?? 999;
     const src: { x: number; z: number; r: number }[] = s.units.map((u) => ({ x: u.x, z: u.z, r: CFG.visionUnit })); src.push({ ...CASTLES[s.side], r: CFG.visionCastle }); s.hamlets.forEach((h, i) => { if (h.owner === s.side) src.push({ ...HAMLETS[i], r: CFG.visionHamlet }); }); this.stage.setVision(src);
     for (const e of s.events) this.event(e);
     if (s.foes.length || s.prints.some((p) => !p.own)) this.alarm = s.time + 10;

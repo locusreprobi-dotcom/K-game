@@ -1,0 +1,47 @@
+# Kaptury
+
+Gra 1v1 w przeglądarce. Oboje macie króla ukrytego wśród ludzi w jednakowych kapturach. Czytaj tropy, podrzucaj fałszywe i pierwszy pojmij króla rywala. Partia trwa zwykle 6–12 minut.
+
+![Dolina](reference/gra.jpg)
+
+## Uruchomienie
+
+Potrzebny jest [Node.js](https://nodejs.org) 22.18 lub nowszy.
+
+```sh
+npm install
+npm run play
+```
+
+Otwórz http://localhost:3000. Na Windowsie wystarczy dwukrotnie kliknąć `graj.bat`.
+
+## Gra przez internet
+
+**Najprościej, dziś wieczorem.** Jedna osoba uruchamia grę u siebie i wystawia ją tunelem Cloudflare, bez konta:
+
+```sh
+winget install --id Cloudflare.cloudflared
+cloudflared tunnel --url http://localhost:3000
+```
+
+Cloudflared wypisze adres `https://….trycloudflare.com`. **Oboje otwórzcie grę pod tym adresem**, potem jedno wybiera „Zagraj z kimś” i wysyła link z pokoju. `graj-online.bat` robi to jednym kliknięciem. Adres działa, dopóki okno jest otwarte.
+
+**Na stałe.** Jeden proces Node obsługuje stronę i WebSocket na porcie z `PORT`, więc wystarczy dowolny hosting z Dockerem lub Node. W repozytorium jest `Dockerfile` i `render.yaml`. Pokoje żyją w pamięci: używaj jednej instancji, a restart serwera kończy trwające partie.
+
+## Dla programisty
+
+| Polecenie | Działanie |
+| --- | --- |
+| `npm run dev` | serwer (3000) i klient z odświeżaniem na żywo (5173) |
+| `npm test` | zasady, tajność i połączenia |
+| `npm run balance -- 200` | 200 meczów bota z botem i statystyki |
+| `npm run build` | kontrola typów i wersja produkcyjna w `dist/` |
+
+- `shared/` – zasady, mapa, bot i pokój. Czysta logika, bez grafiki i sieci.
+- `shared/config.ts` – **wszystkie liczby decydujące o balansie**.
+- `server/` – strona i WebSocket.
+- `client/` – Three.js, interfejs i dźwięk. Teksty są w `client/src/text.ts` i `screens.ts`.
+
+Muzyka: `client/public/audio/`. Aby dodać wokal do menu, podmień `menu.ogg` na plik o tej samej nazwie.
+
+Decyzje projektowe opisuje [DECISIONS.md](DECISIONS.md), źródła dźwięków [CREDITS.md](CREDITS.md).

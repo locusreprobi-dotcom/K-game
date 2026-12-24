@@ -87,6 +87,8 @@ addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !game) return; i
 ui.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.btn')) sfx.click(); });
 apply(prefs); stage.setQuality(prefs.quality); quality = prefs.quality;
 stage.look(0, 2, 118, true); stage.orbit = 0; stage.setVision(null); play('menu'); screens.menu(invite());
+// A refresh during a match goes straight back to the same seat.
+{ const c = invite(); let seat: string | null = null; try { seat = c && sessionStorage.getItem(`seat:${c}`); } catch { /* private mode */ } if (c && seat) connect(c); }
 let last = performance.now();
 stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game?.update(dt); stage.update(dt); if (game) hud.labels(game); stage.render(); });
 if (import.meta.env.DEV) Object.assign(window, { dbg: { stage, hud, screens, sound, sfx, get game() { return game; }, get link() { return link; } } });

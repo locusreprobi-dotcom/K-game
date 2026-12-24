@@ -5,6 +5,9 @@ import { ICON } from './icons.ts';
 import { drawValley } from './minimap.ts';
 import * as T from './text.ts';
 
+/** The preview without a server offers solo play only. */
+const SOLO = import.meta.env.VITE_SOLO === '1';
+
 export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high'; edge: boolean }
 export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true }; try { return { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; } catch { return d; } };
 export const savePrefs = (p: Prefs) => { try { localStorage.setItem('kaptury', JSON.stringify(p)); } catch { /* private mode */ } };
@@ -22,7 +25,7 @@ export class Screens {
 
   menu(invite: string | null, note = '') {
     this.show('menu', 'left', el('div', { class: 'hero' }, el('h1', {}, 'Kaptury'), el('p', { class: 'lead' }, 'Ukryj swojego króla. Wytrop cudzego.'), this.nameField(), note ? el('p', { class: 'warnline', role: 'alert' }, note) : null,
-      el('nav', {}, invite ? btn('Dołącz do pojedynku', () => this.a.join(invite), 'main') : btn('Zagraj z kimś', () => this.a.host(), 'main'), btn('Samouczek', () => this.a.solo('tutorial')), btn('Trening z botem', () => this.bot(invite)), btn('Jak grać', () => this.rules(() => this.menu(invite))), btn('Ustawienia', () => this.settings(() => this.menu(invite))))));
+      el('nav', {}, SOLO ? null : invite ? btn('Dołącz do pojedynku', () => this.a.join(invite), 'main') : btn('Zagraj z kimś', () => this.a.host(), 'main'), btn('Samouczek', () => this.a.solo('tutorial')), btn('Trening z botem', () => this.bot(invite), SOLO ? 'main' : ''), btn('Jak grać', () => this.rules(() => this.menu(invite))), btn('Ustawienia', () => this.settings(() => this.menu(invite))))));
   }
   private bot(invite: string | null) { this.show('bot', 'left', el('div', { class: 'hero' }, el('h2', {}, 'Trening z botem'), el('p', { class: 'lead' }, 'Bot widzi tylko to, co widziałby człowiek na jego miejscu.'), el('nav', {}, btn('Łatwy', () => this.a.solo('easy'), 'main'), btn('Normalny', () => this.a.solo('normal'), 'main'), btn('Wróć', () => this.menu(invite))))); }
   wait(text: string) { this.show('wait', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, text), btn('Wróć do menu', () => this.a.quit()))); }
