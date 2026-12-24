@@ -1,0 +1,122 @@
+import { Bot } from './bot.ts';
+import { fromCastle } from './map.ts';
+import { Sim } from './sim.ts';
+import type { ClientMsg, ServerMsg, Side } from './types.ts';
+
+export type RoomKind = 'duel' | 'easy' | 'normal' | 'tutorial';
+interface Seat { name: string; token: string; ready: boolean; send: ((m: ServerMsg) => void) | null; goneAt: number }
+
+/** One table with two seats. Runs on the server, and in the browser for solo play. */
+export class Room {
+  seats: [Seat | null, Seat | null] = [null, null];
+  phase: 'lobby' | 'play' | 'end' = 'lobby';
+  sim: Sim | null = null;
+  /** Which simulation side each seat plays. Swapped on rematch. */
+  private sideOf: [Side, Side] = [0, 1];
+  private bot: Bot | null = null;
+  private pausedLeft: number | null = null;
+  emptySince = 0;
+  readonly code: string;
+  readonly kind: RoomKind;
+  private now: () => number;
+  static readonly SEAT_HOLD = 60;
+
+  constructor(code: string, kind: RoomKind = 'duel', now: () => number = () => Date.now() / 1000) {
+    this.code = code; this.kind = kind; this.now = now; this.emptySince = now();
+    if (kind !== 'duel') this.seats[1] = { name: kind === 'tutorial' ? 'Mistrz kaptura' : 'Bot', token: '', ready: true, send: null, goneAt: 0 };
+  }
+
+  /** Returns the seat index, or null when the room is full. */
+  join(name: string, send: (m: ServerMsg) => void, token: string, known?: string): number | null {
+    let i = known ? this.seats.findIndex((s) => s && s.token && s.token === known) : -1;
+    if (i < 0) {
+      i = this.seats.findIndex((s) => !s);
+      if (i < 0) return null;
+      this.seats[i] = { name: name || (i ? 'Gość' : 'Gospodarz'), token, ready: this.kind !== 'duel', send, goneAt: 0 };
+    } else { const s = this.seats[i]!; s.send = send; s.goneAt = 0; if (name) s.name = name; }
+    this.tellRoom();
+    if (this.phase === 'play') { send({ m: 'start', side: this.sideOf[i] }); if (this.pausedLeft !== null && !this.missing()) this.unpause(); }
+    if (this.phase === 'end' && this.sim?.over) send({ m: 'end', summary: this.sim.over, side: this.sideOf[i] });
+    this.maybeStart();
+    return i;
+  }
+
+  /** The connection dropped. The seat is kept for a while. */
+  drop(i: number, send?: (m: ServerMsg) => void) {
+    const s = this.seats[i];
+    if (!s || (send && s.send !== send)) return;
+    s.send = null; s.goneAt = this.now(); s.ready = false;
+    if (!this.seats.some((q) => q?.send)) this.emptySince = this.now();
+    this.tellRoom();
+  }
+  /** The player left on purpose. */
+  leave(i: number) {
+    if (this.phase === 'play' && this.sim && !this.sim.over) this.end(1 - i, 'left');
+    this.seats[i] = null;
+    if (!this.seats.some((q) => q?.send)) this.emptySince = this.now();
+    this.tellRoom();
+  }
+
+  handle(i: number, msg: ClientMsg) {
+    const s = this.seats[i];
+    if (!s) return;
+    if (msg.m === 'ready' && this.phase !== 'play') { s.ready = msg.on; this.tellRoom(); this.maybeStart(); }
+    else if (msg.m === 'order' && this.phase === 'play' && this.pausedLeft === null) this.sim!.order(this.sideOf[i], msg.o);
+    else if (msg.m === 'surrender' && this.phase === 'play') this.end(1 - i, 'surrender');
+  }
+
+  /** Call `CFG.tick` times per second. */
+  tick() {
+    if (this.phase !== 'play' || !this.sim) return;
+    if (this.missing()) {
+      const gone = this.seats.findIndex((s) => s && s.token && !s.send);
+      const left = Math.ceil(Room.SEAT_HOLD - (this.now() - this.seats[gone]!.goneAt));
+      if (left <= 0) { this.pausedLeft = null; this.end(1 - gone, 'left'); return; }
+      if (left !== this.pausedLeft) { this.pausedLeft = left; this.all({ m: 'pause', left }); }
+      return;
+    }
+    if (this.pausedLeft !== null) this.unpause();
+    this.sim.step();
+    this.seats.forEach((s, i) => {
+      if (this.bot && i === 1) { for (const o of this.bot.think(this.sim!.view(this.sideOf[1]))) this.sim!.order(this.sideOf[1], o); }
+      else if (s?.send) s.send({ m: 'snap', s: this.sim!.view(this.sideOf[i]) });
+    });
+    if (this.sim.over) this.finished();
+  }
+
+  private missing() { return this.seats.some((s) => s && s.token && !s.send); }
+  private unpause() { this.pausedLeft = null; this.all({ m: 'pause', left: null }); }
+  private all(m: ServerMsg) { for (const s of this.seats) s?.send?.(m); }
+
+  private maybeStart() {
+    if (this.phase === 'play' || !this.seats.every((s) => s?.ready)) return;
+    if (this.phase === 'end' && this.kind !== 'tutorial') this.sideOf = [this.sideOf[1], this.sideOf[0]];
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    if (this.kind === 'tutorial') {
+      this.sim = new Sim(seed, []);
+      this.sim.add(0, 'king', fromCastle(0, { x: 0, z: 4 })); this.sim.add(0, 'knight', fromCastle(0, { x: -3, z: 4 })); this.sim.add(0, 'peasant', fromCastle(0, { x: 3, z: 4 }));
+      this.sim.add(1, 'king', { x: 6, z: -4 }); this.sim.add(1, 'peasant', { x: 2, z: -7 });
+      this.sim.gold[0] = 40; this.sideOf = [0, 1];
+      // A trail left by a rival knight near the first hamlet.
+      for (let k = 0; k < 14; k++) this.sim.traces.push({ x: -30 + k * 1.5, z: -21 + k * 0.2, a: 1.45, deep: true, born: -8, side: 1, known: false });
+    } else this.sim = new Sim(seed);
+    this.bot = this.kind === 'easy' || this.kind === 'normal' ? new Bot(this.sideOf[1], this.kind) : null;
+    this.phase = 'play'; this.pausedLeft = null;
+    this.seats.forEach((s) => { if (s?.token) s.ready = this.kind !== 'duel'; });
+    this.tellRoom();
+    this.seats.forEach((s, i) => s?.send?.({ m: 'start', side: this.sideOf[i] }));
+  }
+  private end(winnerSeat: number, reason: 'left' | 'surrender') { this.sim!.finish(this.sideOf[winnerSeat], reason); this.finished(); }
+  private finished() {
+    this.phase = 'end';
+    this.seats.forEach((s, i) => { if (s?.token) s.ready = false; s?.send?.({ m: 'end', summary: this.sim!.over!, side: this.sideOf[i] }); });
+    this.tellRoom();
+  }
+  private tellRoom() {
+    const get = <T>(f: (s: Seat | null) => T): [T, T] => [f(this.seats[0]), f(this.seats[1])];
+    this.seats.forEach((s, i) => s?.send?.({
+      m: 'room', code: this.code, side: i as Side, token: s.token, phase: this.phase, bot: this.kind !== 'duel',
+      names: get((q) => q?.name ?? ''), ready: get((q) => q?.ready ?? false), online: get((q) => !!q && (!q.token || !!q.send)),
+    }));
+  }
+}

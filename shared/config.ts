@@ -1,0 +1,52 @@
+/** Every balance number in the game. Distances in metres, times in seconds. */
+export const CFG = {
+  tick: 10,
+  speed: 4,
+  chargeSpeed: 1.35,
+  chargeRange: 10,
+  chargeTime: 4,
+  contact: 1.7,
+  lock: 1.2,
+  lockAmbush: 0.4,
+  lockKing: 3,
+  attackCooldown: 3,
+  rehood: 10,
+
+  visionUnit: 22,
+  visionCastle: 30,
+  visionHamlet: 20,
+  inspect: 12,
+  ambushStill: 3,
+  ambushReveal: 5,
+
+  startGold: 20,
+  castleIncomeEvery: 6,
+  hamletIncomeEvery: 3,
+  maxUnits: 10,
+  spawnTime: 5,
+  cost: { peasant: 10, thief: 25, witch: 25, knight: 30 },
+  start: ['king', 'knight', 'knight', 'thief', 'witch', 'peasant', 'peasant'],
+
+  captureTime: 8,
+  captureRadius: 3,
+  contestRadius: 6,
+
+  printEvery: 1.7,
+  printLife: 90,
+  birdsEvery: 12,
+  lampRadius: 4,
+  lampOut: 30,
+
+  tricks: { boots: 15, stone: 8, lamp: 8, felt: 15 },
+  trickTime: 60,
+  stoneRange: 15,
+
+  zoneWarn: 570,
+  zoneStart: 600,
+  zoneEnd: 900,
+  zoneFrom: 95,
+  zoneTo: 25,
+  zoneGrace: 10,
+  allUnmasked: 960,
+  hardEnd: 1080,
+} as const;
