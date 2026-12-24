@@ -9,6 +9,7 @@
 - **Solo play runs the same `Room` in the page.** The bot receives the filtered snapshot a human would get.
 - **One Node process, no database.** Rooms live in memory. Use a single instance.
 - **Style reference:** `reference/dolina.png`. Painted ground texture, muted roofs, columnar cliffs, teal to violet river.
+- **Audio comes from Warbell.** It replaced the first soundtrack, which stays in the git history. Tension changes only with what the player can perceive.
 
 ## Balance, bot against bot, 200 matches
 Blue 53.5%, red 46.5%. Median 9:54, 10% under 5:40, 90% under 11:51. An earlier run of 300 gave blue 46.7%, red 53.3%, so no side bias shows. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.

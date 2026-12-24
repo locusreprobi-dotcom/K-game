@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { CFG } from '../../shared/config.ts';
-import { CASTLES, HAMLETS, LAMPS, dist, onBridge } from '../../shared/map.ts';
+import { CASTLES, FORESTS, HAMLETS, LAMPS, bank, dist, inCastle, onBridge, roadDist } from '../../shared/map.ts';
 import type { Buyable, Foe, GameEvent, MyUnit, Order, P, Role, Side, Snapshot, Summary, Trick } from '../../shared/types.ts';
 import type { Music } from './music.ts';
-import type { Sfx } from './sfx.ts';
+import type { Sfx, Surface } from './sfx.ts';
 import * as T from './text.ts';
 import type { Hud } from './hud.ts';
 import { Figure } from './world/figure.ts';
@@ -14,6 +14,13 @@ import { standY } from './world/terrain.ts';
 interface Actor { fig: Figure; buf: { t: number; x: number; z: number }[]; gone: number; ring: THREE.Mesh; mine: MyUnit | null; foe: Foe | null; step: number; x: number; z: number }
 const RING = new THREE.RingGeometry(0.98, 1.2, 28).rotateX(-Math.PI / 2);
 const DELAY = 0.14;
+
+const surface = (p: P): Surface => (onBridge(p) ? 'wood' : inCastle(0, p) || inCastle(1, p) ? 'stone' : roadDist(p) < 2 ? 'dirt' : bank(p) < 1.6 ? 'mud' : 'grass');
+/** What a listener at this point would hear, from 0 to 1. */
+export function soundscape(p: P, zoom: number) {
+  const near = Math.max(0.25, 1 - Math.max(0, zoom - 30) / 130), fall = (d: number, r: number) => Math.max(0, 1 - Math.max(0, d) / r);
+  return { forest: 0.35 + 0.65 * near * Math.max(...FORESTS.map((f) => fall(dist(f, p) - f.r, 14))), water: near * fall(bank(p), 26), castle: near * Math.max(...CASTLES.map((c) => fall(dist(c, p) - 12, 18))), wind: Math.min(1, Math.max(0, zoom - 70) / 90) };
+}
 
 /** One match on the client: draws snapshots and turns clicks into orders. */
 export class Game {
@@ -71,7 +78,7 @@ export class Game {
     for (const e of s.events) this.event(e);
     if (s.foes.length || s.prints.some((p) => !p.own)) this.alarm = s.time + 10;
     if (s.gold > this.goldWas + 8) this.sfx.coin(); this.goldWas = s.gold;
-    this.music.setTension(s.zone !== null || s.time < this.chase ? 2 : s.time < this.alarm ? 1 : 0);
+    this.music.setTension(s.time < this.chase ? 2 : s.time < this.alarm ? 1 : 0, s.zone !== null);
     this.hud.update(s, this);
   }
 
@@ -82,16 +89,16 @@ export class Game {
     switch (e.e) {
       case 'birds': fx.flock(e.x, e.z); this.sfx.birds(0.35 + this.near(e) * 0.65); this.alarm = this.snap!.time + 8; h.ping(e, '#d9d4ea'); break;
       case 'lamp': this.sfx.lamp(0.3 + this.near(e)); break;
-      case 'lock': fx.pulse(e.x, e.z, 1, 5, 0.9, e.king ? '#ffd15c' : '#ffffff'); this.sfx.struggle(); this.chase = this.snap!.time + 9; h.ping(e, '#ffd15c'); this.music.unmask(); if (e.king) h.big(this.snap!.units.some((u) => u.role === 'king' && dist(u, e) < 0.5) ? 'Chwytają Twojego króla!' : 'Masz króla rywala!', 'Trzy sekundy na ratunek'); break;
+      case 'lock': fx.pulse(e.x, e.z, 1, 5, 0.9, e.king ? '#ffd15c' : '#ffffff'); this.sfx.lock(e.king); this.chase = this.snap!.time + 9; h.ping(e, '#ffd15c'); if (e.king) h.big(this.snap!.units.some((u) => u.role === 'king' && dist(u, e) < 0.5) ? 'Chwytają Twojego króla!' : 'Masz króla rywala!', 'Trzy sekundy na ratunek'); break;
       case 'fight': {
         fx.burst(e.x, e.z, '#ffe2a8'); this.sfx.clash(); const me = T.ROLE[e.role], foe = T.ROLE_ACC[e.foeRole];
         h.toast(e.result === 'won' ? `${me} pokonuje ${foe}.` : e.result === 'lost' ? `${me} przegrywa. To był ${T.ROLE[e.foeRole].toLowerCase()}.` : e.result === 'scout' ? `Chłop zdemaskował ${foe} i poległ.` : `${me} trafia na równego sobie. Obaj znikają.`.replace('Wiedźma trafia na równego sobie. Obaj znikają', 'Wiedźma trafia na równą sobie. Obie znikają'), e.result === 'won' ? 'good' : 'bad'); break;
       }
       case 'saved': h.toast('Król uratowany w ostatniej chwili!', 'good'); break;
       case 'captured': this.sfx.flag(e.side === this.side); this.lastEvent = HAMLETS[e.hamlet]; fx.pulse(HAMLETS[e.hamlet].x, HAMLETS[e.hamlet].z, 2, 12, 1.4, e.side ? '#ff6a70' : '#6fa3ff'); h.ping(HAMLETS[e.hamlet], '#ffd15c'); h.toast(e.side === this.side ? `${T.HAMLET[e.hamlet]} jest Twoja.` : `${T.HAMLET[e.hamlet]}: rywal wciągnął flagę. Jego król tam był!`, e.side === this.side ? 'good' : 'bad'); break;
-      case 'fake': this.sfx.lamp(0.5); h.toast(`${T.HAMLET[e.hamlet]}: flaga opadła. To był podstęp.`); break;
-      case 'spawn': h.toast(`${T.ROLE[e.role]} wychodzi z zamku.`); break;
-      case 'zone': this.sfx.horn(); if (e.stage === 'warn') h.big('Nadciąga mgła', 'Za pół minuty dolina zacznie się zamykać'); if (e.stage === 'start') h.big('Dolina się zamyka', 'Kieruj wszystkich ku wyspie'); if (e.stage === 'unmask') h.big('Kaptury opadają', 'Od teraz nikt się nie ukryje'); break;
+      case 'fake': this.sfx.fake(); h.toast(`${T.HAMLET[e.hamlet]}: flaga opadła. To był podstęp.`); break;
+      case 'spawn': this.sfx.spawn(); h.toast(`${T.ROLE[e.role]} wychodzi z zamku.`); break;
+      case 'zone': if (e.stage === 'unmask') this.sfx.unhood(); else this.sfx.horn(); if (e.stage === 'warn') h.big('Nadciąga mgła', 'Za pół minuty dolina zacznie się zamykać'); if (e.stage === 'start') h.big('Dolina się zamyka', 'Kieruj wszystkich ku wyspie'); if (e.stage === 'unmask') h.big('Kaptury opadają', 'Od teraz nikt się nie ukryje'); break;
       case 'zoneLoss': h.toast(`${T.ROLE[e.role]} ginie we mgle.`, 'bad'); break;
       case 'denied': this.sfx.no(); h.toast(T.DENIED[e.why]); break;
     }
@@ -119,7 +126,7 @@ export class Game {
     const q = b[i], p = b[Math.max(0, i - 1)], k = q.t > p.t ? Math.max(0, Math.min(1, (t - p.t) / (q.t - p.t))) : 1, x = p.x + (q.x - p.x) * k, z = p.z + (q.z - p.z) * k, f = a.fig;
     const vx = x - a.x, vz = z - a.z, sp = Math.hypot(vx, vz) / Math.max(dt, 0.001); f.moving += (sp - f.moving) * Math.min(1, dt * 12); if (sp > 0.6) f.heading = Math.atan2(vx, vz);
     a.x = x; a.z = z; const y = standY(x, z); f.root.position.set(x, y, z); f.update(dt);
-    a.step += sp * dt; if (a.step > 2.1) { a.step = 0; this.sfx.step(this.near(a) * (this.stage.cam.d < 95 ? 1 : 0), !!onBridge(a)); }
+    a.step += sp * dt; if (a.step > 2.1) { a.step = 0; this.sfx.step(this.near(a) * (this.stage.cam.d < 95 ? 1 : 0), surface(a)); }
     const sel = !!a.mine && this.selected.has(a.mine.id), m = a.ring.material as THREE.MeshBasicMaterial; a.ring.position.set(x, y + 0.14, z); a.ring.scale.setScalar(sel ? 1.18 + Math.sin(performance.now() / 260) * 0.05 : 1); m.color.set(sel ? '#fff0c4' : f.side ? '#ff6a70' : '#6fa3ff'); m.opacity = sel ? 1 : a.mine ? 0.55 : 0.4;
   }
   /** Icons and notes that float above heads. */
@@ -205,7 +212,7 @@ export class Game {
     } else { this.send({ t: 'move', ids, x: p.x, z: p.z }); this.stage.fx.pulse(p.x, p.z, 0.4, 1.7, 0.5, '#fff0c4'); }
     this.sfx.order();
   }
-  buy(role: Buyable) { this.send({ t: 'buy', role }); this.sfx.coin(); }
+  buy(role: Buyable) { this.send({ t: 'buy', role }); this.sfx.buy(); }
   lookAt(x: number, z: number) { this.stage.look(x, z); }
   /** Corners of the visible ground, for the small map. */
   viewBox(): P[] { return [[0, 0], [innerWidth, 0], [innerWidth, innerHeight], [0, innerHeight]].map(([x, y]) => this.stage.pick(x, y) ?? { x: 0, z: -60 }); }
@@ -214,10 +221,10 @@ export class Game {
     const u = this.primary(); if (!u) { this.hud.toast('Najpierw zaznacz postać.'); this.sfx.no(); return; }
     if (this.snap!.gold < CFG.tricks[t]) { this.hud.toast(T.DENIED.gold); this.sfx.no(); return; }
     if (t === 'stone') { this.setAim(this.aiming ? null : 'stone'); return; }
-    this.send({ t: 'trick', id: u.id, trick: t }); this.sfx.order();
+    this.send({ t: 'trick', id: u.id, trick: t }); this.sfx.trick();
   }
   private setAim(t: Trick | null) { this.aiming = t; document.body.classList.toggle('aiming', !!t); this.refresh(); }
-  private aim(px: number, py: number) { const u = this.primary(), p = this.stage.pick(px, py); this.setAim(null); if (u && p) this.send({ t: 'trick', id: u.id, trick: 'stone', x: p.x, z: p.z }); }
+  private aim(px: number, py: number) { const u = this.primary(), p = this.stage.pick(px, py); this.setAim(null); if (u && p) { this.send({ t: 'trick', id: u.id, trick: 'stone', x: p.x, z: p.z }); this.sfx.throwStone(); } }
   private hoverAt = 0;
   private hover() {
     if (performance.now() - this.hoverAt < 90) return; this.hoverAt = performance.now();

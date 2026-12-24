@@ -1,28 +1,46 @@
-/** Small sound effects, all synthesised. */
-export class Sfx {
-  private ctx = new AudioContext();
-  private out = this.ctx.createGain();
-  private noise: AudioBuffer;
-  constructor() {
-    this.out.connect(this.ctx.destination);
-    this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  }
-  unlock() { return this.ctx.resume(); }
-  volume(v: number) { this.out.gain.value = v; }
-  private env(t: number, a: number, peak: number, dur: number) { const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); g.connect(this.out); return g; }
-  private tone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, delay = 0, a = 0.005) { const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); o.connect(this.env(t, a, vol, dur)); o.start(t); o.stop(t + dur + 0.02); }
-  private hiss(type: BiquadFilterType, f0: number, f1: number, dur: number, vol: number, delay = 0, a = 0.005, q = 1) { const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(); s.buffer = this.noise; s.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); s.connect(f).connect(this.env(t, a, vol, dur)); s.start(t, Math.random() * 0.8); s.stop(t + dur + 0.02); }
+/** One-shot sounds. A name with several takes never plays the same one twice in a row. */
+const TAKES = {
+  click: ['menu-select'], coin: ['gold-pickup'], buy: ['shop-open'], spawn: ['chest-open'], cloth: ['forage'], swing: ['sword-swing'], puff: ['sand-dash'],
+  block: ['block-1', 'block-2'], hit: ['sword-hit-1', 'sword-hit-2', 'sword-hit-3'], thud: ['body-thud-1', 'body-thud-2'], heavy: ['body-thud-heavy-1', 'body-thud-heavy-2'], crit: ['crit-hit'],
+  bell: ['war-bell'], hum: ['bell-hum'], horn: ['war-horn'], fanfare: ['level-up-orchestra'], crows: ['crows-1', 'crows-2'], roll: ['thunder-roll'], crack: ['thunder-crack'],
+  grass: ['step-grass-1', 'step-grass-2', 'step-grass-3', 'step-grass-4'], dirt: ['step-dirt-1', 'step-dirt-2', 'step-dirt-3', 'step-dirt-4'], mud: ['step-mud-1', 'step-mud-2', 'step-mud-3', 'step-mud-4'],
+  wood: ['step-wood-1', 'step-wood-2', 'step-wood-3', 'step-wood-4'], stone: ['step-stone-1', 'step-stone-2', 'step-stone-3', 'step-stone-4'],
+} as const;
+type Name = keyof typeof TAKES;
+export type Surface = 'grass' | 'dirt' | 'mud' | 'wood' | 'stone';
 
-  click() { this.tone('triangle', 720, 520, 0.06, 0.1); }
-  order() { this.tone('triangle', 420, 560, 0.08, 0.09); }
-  step(vol: number, wood: boolean) { if (vol < 0.02) return; this.hiss('lowpass', wood ? 620 : 900, wood ? 260 : 300, wood ? 0.09 : 0.07, vol * (wood ? 0.35 : 0.2)); if (wood) this.tone('sine', 160, 95, 0.08, vol * 0.25); }
-  birds(vol: number) { for (let i = 0; i < 9; i++) { const f = 2300 + Math.random() * 1900; this.tone('sine', f, f * (0.75 + Math.random() * 0.6), 0.07 + Math.random() * 0.06, 0.05 * vol, i * 0.07 + Math.random() * 0.08); } for (let i = 0; i < 12; i++) this.hiss('bandpass', 1500, 700, 0.06, 0.12 * vol, i * 0.055, 0.01, 1.5); }
-  lamp(vol: number) { this.hiss('bandpass', 3200, 500, 0.35, 0.18 * vol, 0, 0.01, 0.8); }
-  hood() { this.hiss('bandpass', 500, 1900, 0.28, 0.22, 0, 0.09, 0.7); }
-  clash(vol = 1) { for (const f of [1870, 2790, 4130]) this.tone('square', f, f * 0.98, 0.32, 0.035 * vol); this.hiss('highpass', 3500, 2500, 0.12, 0.25 * vol); this.tone('sine', 150, 60, 0.18, 0.4 * vol); }
-  struggle() { this.tone('sawtooth', 92, 88, 0.5, 0.14, 0, 0.03); this.tone('sawtooth', 138, 131, 0.5, 0.09, 0, 0.03); }
-  flag(good: boolean) { (good ? [392, 523, 659] : [392, 349, 262]).forEach((f, i) => { this.tone('triangle', f, f, 0.42, 0.13, i * 0.12, 0.02); this.tone('sine', f * 2, f * 2, 0.3, 0.04, i * 0.12, 0.02); }); }
-  coin() { this.tone('sine', 1318, 1318, 0.09, 0.09); this.tone('sine', 1975, 1975, 0.25, 0.09, 0.07); }
-  no() { this.tone('triangle', 230, 170, 0.16, 0.14); }
-  horn() { for (const [f, d] of [[110, 0], [165, 0.02], [220, 0.05]]) this.tone('sawtooth', f, f * 0.985, 2.2, 0.075, d, 0.35); this.hiss('lowpass', 300, 160, 2.4, 0.2, 0, 0.6); }
+export class Sfx {
+  private ctx = new AudioContext(); private out = this.ctx.createGain(); private bank = new Map<string, AudioBuffer>(); private last = new Map<Name, number>(); private base: string; private loading = false;
+  constructor(base = '/audio/') { this.base = base; const limit = this.ctx.createDynamicsCompressor(); limit.threshold.value = -8; limit.ratio.value = 8; this.out.connect(limit).connect(this.ctx.destination); }
+  async unlock() {
+    if (this.ctx.state !== 'running') void this.ctx.resume(); if (this.loading) return; this.loading = true;
+    await Promise.all([...new Set(Object.values(TAKES).flat())].map(async (f) => { try { const r = await fetch(`${this.base}sfx/${f}.ogg`); if (r.ok) this.bank.set(f, await this.ctx.decodeAudioData(await r.arrayBuffer())); } catch { /* one missing sound is no reason to stop */ } }));
+  }
+  volume(v: number) { this.out.gain.value = v; }
+  private play(name: Name, vol: number, rate = 1, jitter = 0.05, delay = 0) {
+    const t = TAKES[name], prev = this.last.get(name) ?? -1; let i = Math.floor(Math.random() * t.length); if (i === prev && t.length > 1) i = (i + 1) % t.length; this.last.set(name, i);
+    const b = this.bank.get(t[i]); if (!b || vol < 0.01) return;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.playbackRate.value = rate * (1 + (Math.random() - 0.5) * 2 * jitter); g.gain.value = vol; s.connect(g).connect(this.out); s.start(this.ctx.currentTime + delay);
+  }
+
+  click() { this.play('click', 0.35); }
+  order() { this.play('click', 0.2, 1.35); }
+  no() { this.play('thud', 0.5, 0.9); }
+  coin() { this.play('coin', 0.3); }
+  buy() { this.play('buy', 0.5); }
+  spawn() { this.play('spawn', 0.4); }
+  trick() { this.play('cloth', 0.6); }
+  throwStone() { this.play('swing', 0.5, 1.3); }
+  /** Every role steps alike: only the ground makes a difference. */
+  step(vol: number, on: Surface) { this.play(on, vol * 0.75, 1, 0.08); }
+  birds(vol: number) { this.play('crows', vol * 0.8); }
+  lamp(vol: number) { this.play('puff', vol * 0.35, 1.5); }
+  hood() { this.play('swing', 0.45, 0.8); }
+  lock(king: boolean) { this.play('block', 0.55); if (king) this.play('bell', 0.8, 1, 0, 0.12); }
+  clash() { this.play('hit', 0.6); this.play('heavy', 0.6, 1, 0.05, 0.06); }
+  flag(mine: boolean) { if (mine) this.play('fanfare', 0.38, 1.12, 0); else this.play('horn', 0.35, 1.1, 0); }
+  fake() { this.play('cloth', 0.55, 0.8); }
+  horn() { this.play('horn', 0.8, 0.85, 0); this.play('roll', 0.45, 1, 0, 0.7); }
+  unhood() { this.play('crack', 0.7, 1, 0); }
+  end(won: boolean, king: boolean) { if (king) { this.play('crit', 0.6, 1, 0); } if (won) this.play('fanfare', 0.9, 1, 0, 0.45); else { this.play('hum', 0.8, 0.8, 0, 0.35); this.play('roll', 0.6, 0.9, 0, 0.5); } }
 }

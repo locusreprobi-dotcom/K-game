@@ -5,7 +5,7 @@ import './style.css';
 import type { ServerMsg } from '../../shared/types.ts';
 import { HAMLETS, dist } from '../../shared/map.ts';
 import { el } from './dom.ts';
-import { Game } from './game.ts';
+import { Game, soundscape } from './game.ts';
 import { Hud } from './hud.ts';
 import { Music } from './music.ts';
 import { Local, Online, type Link } from './net.ts';
@@ -17,15 +17,15 @@ import { Stage } from './world/stage.ts';
 const ui = document.getElementById('ui')!, prefs = loadPrefs();
 let game: Game | null = null, link: Link | null = null, room: Extract<ServerMsg, { m: 'room' }> | null = null, kind = 'duel', step = -1, music = '';
 const stage = new Stage(document.getElementById('view') as HTMLCanvasElement, () => game?.snap?.time ?? 0);
-const sound = new Music(`${import.meta.env.BASE_URL}audio/`), sfx = new Sfx();
+const sound = new Music(`${import.meta.env.BASE_URL}audio/`), sfx = new Sfx(`${import.meta.env.BASE_URL}audio/`);
 const hud = new Hud(ui, () => menu());
 const veil = el('div', { class: 'veil' }); ui.append(veil);
 const invite = () => { const c = new URLSearchParams(location.search).get('r'); return c && /^[a-z0-9]{4,16}$/.test(c) ? c : null; };
 const setUrl = (c: string | null) => { try { history.replaceState(null, '', c ? `?r=${c}` : location.pathname); } catch { /* embedded page */ } };
 
-function apply(p: Prefs) { savePrefs(p); sound.setVolume(p.mute ? 0 : p.music); sfx.volume(p.mute ? 0 : p.sfx); if (p.quality !== quality) { quality = p.quality; stage.setQuality(quality); } if (game) game.edgePan = p.edge; }
+function apply(p: Prefs) { savePrefs(p); sound.setVolume(p.mute ? 0 : p.music, p.mute ? 0 : p.sfx); sfx.volume(p.mute ? 0 : p.sfx); if (p.quality !== quality) { quality = p.quality; stage.setQuality(quality); } if (game) game.edgePan = p.edge; }
 let quality: Prefs['quality'] = 'medium';
-const play = (what: 'menu' | 'match') => { if (music === what) return; music = what; (what === 'menu' ? sound.menu() : sound.match()).catch(() => { music = ''; }); };
+const play = (what: 'menu' | 'match') => { if (music === what) return; music = what; if (what === 'menu') sound.menu(); else sound.match(); };
 
 const screens = new Screens(ui, prefs, {
   solo(k) { leave(); kind = k; link = new Local(k, prefs.name || 'Ty', receive); },
@@ -56,9 +56,9 @@ function receive(m: ServerMsg) {
     case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
     case 'pause': veil.textContent = m.left === null ? '' : `Rywal stracił połączenie. Czekamy jeszcze ${m.left} s.`; veil.classList.toggle('on', m.left !== null); break;
     case 'end': {
-      const g = game, s = m.summary; screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; void sound.end(s.winner === m.side);
+      const g = game, s = m.summary; screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; sound.hush(); sfx.end(s.winner === m.side, s.reason === 'king' || s.reason === 'zone');
       hud.big(s.winner === null ? 'Remis' : s.winner === m.side ? 'Król rywala jest Twój' : 'Król pojmany', ''); if (s.reason !== 'king' && s.winner !== null) hud.big(s.winner === m.side ? 'Zwycięstwo' : 'Koniec partii', '');
-      setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? 'Ty', room?.names[1 - i] ?? 'Rywal'], !!room?.bot); if (room) screens.rematch(room); } }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
+      setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? 'Ty', room?.names[1 - i] ?? 'Rywal'], !!room?.bot); if (room) screens.rematch(room); } play('menu'); }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
       break;
     }
     case 'error': if (m.code === 'bad') break; home(m.code === 'noroom' ? 'Ten pokój już nie istnieje. Poproś o nowy link albo utwórz własny.' : 'W tym pokoju grają już dwie osoby.'); break;
@@ -89,6 +89,6 @@ apply(prefs); stage.setQuality(prefs.quality); quality = prefs.quality;
 stage.look(0, 2, 118, true); stage.orbit = 0; stage.setVision(null); play('menu'); screens.menu(invite());
 // A refresh during a match goes straight back to the same seat.
 { const c = invite(); let seat: string | null = null; try { seat = c && sessionStorage.getItem(`seat:${c}`); } catch { /* private mode */ } if (c && seat) connect(c); }
-let last = performance.now();
-stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game?.update(dt); stage.update(dt); if (game) hud.labels(game); stage.render(); });
+let last = performance.now(), heard = 0;
+stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game?.update(dt); stage.update(dt); if (game) hud.labels(game); stage.render(); if (now - heard > 400) { heard = now; sound.ambience(soundscape(stage.cam, stage.cam.d)); } });
 if (import.meta.env.DEV) Object.assign(window, { dbg: { stage, hud, screens, sound, sfx, get game() { return game; }, get link() { return link; } } });

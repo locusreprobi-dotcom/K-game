@@ -42,6 +42,6 @@ Cloudflared wypisze adres `https://….trycloudflare.com`. **Oboje otwórzcie gr
 - `server/` – strona i WebSocket.
 - `client/` – Three.js, interfejs i dźwięk. Teksty są w `client/src/text.ts` i `screens.ts`.
 
-Muzyka: `client/public/audio/`. Aby dodać wokal do menu, podmień `menu.ogg` na plik o tej samej nazwie.
+Dźwięk: `client/public/audio/`, z podziałem na `music`, `ambient` i `sfx`. Dobór utworów i ich głośność są na początku `client/src/music.ts`, a efekty w `client/src/sfx.ts`.
 
 Decyzje projektowe opisuje [DECISIONS.md](DECISIONS.md), źródła dźwięków [CREDITS.md](CREDITS.md).

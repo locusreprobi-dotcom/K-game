@@ -1,7 +1,8 @@
 # Credits
 
-- Music: composed for this game in [Synkopa](https://github.com/miskibin/synkopa). Instrument recordings are CC0-1.0: VSCO 2 Community Edition and VCSL (Versilian Studios), Karoryfer x bigcat cello, Celeste Samples by stamperadam. Percussion comes from the Synkopa standard library; see its THIRD_PARTY_NOTICES.md.
-- Sound effects: synthesised in code (`client/src/sfx.ts`).
+- Music, ambience and most sound effects: from [Warbell](https://github.com/miskibin/warbell), used by its author in his own game. They are not covered by a free licence; ask before reusing them.
+- Footsteps on grass, wood and stone: Fission9 (Freesound 521587, 521589, 521590), CC0 1.0. Footsteps on dirt: Phil25 (Freesound 208102), CC0 1.0. Both prepared for Warbell.
+- Body thuds: Kenney, Impact Sounds, CC0 1.0.
 - 3D models: generated in code (`client/src/world`).
 - Fonts: Cinzel and Plus Jakarta Sans, SIL Open Font License, via Fontsource.
 - Libraries: three.js, ws (MIT).
