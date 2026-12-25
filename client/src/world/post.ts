@@ -13,9 +13,9 @@ const NOISE = /* glsl */ `float hash(vec2 p) { return fract(sin(dot(p, vec2(127.
 /** How far out of focus a depth is: negative in front, positive behind, 0 within the sharp band. */
 const FOCUS = /* glsl */ `uniform float uFocus, uBlur; float blurOf(float z) { float d = (z - uFocus) / uFocus;
   #ifdef FINE
-    return sign(d) * clamp(abs(d) * 2.7 - 0.6, 0.0, 1.0) * uBlur;
+    return sign(d) * clamp(abs(d) * 2.2 - 0.85, 0.0, 1.0) * uBlur;
   #else
-    return sign(d) * clamp(abs(d) * 1.6 - 0.8, 0.0, 1.0) * uBlur;
+    return sign(d) * clamp(abs(d) * 1.5 - 0.95, 0.0, 1.0) * uBlur;
   #endif
   }`;
 const quad = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false }));
@@ -100,7 +100,7 @@ export class Post {
         #endif
         c *= mix(vec3(0.30, 0.28, 0.40), vec3(1.0), s.r);
         float low = exp(-max(0.0, q.y + 1.0) * 0.22), away = smoothstep(uFar * 0.95, uFar * 2.8, z);
-        float haze = clamp(away * (0.2 + low * 0.22) + uThick * (0.12 + 0.4 * low) * smoothstep(uFar * 0.7, uFar * 1.5, z) + uThick * low * 0.1, 0.0, 0.9); if (z > uClip.y * 0.97) haze = uThick * 0.6;
+        float haze = clamp(away * (0.1 + low * 0.14) + uThick * (0.12 + 0.4 * low) * smoothstep(uFar * 0.7, uFar * 1.5, z) + uThick * low * 0.1, 0.0, 0.9); if (z > uClip.y * 0.97) haze = uThick * 0.6;
         c = mix(c, uHaze, haze);
         #ifdef ULTRA
           vec3 warm = mix(vec3(1.0, 0.82, 0.58), vec3(0.98, 0.60, 0.50), uDusk); if (z < uClip.y * 0.97) c = c * (1.0 - s.b * 0.1) + warm * s.b * (0.12 + uThick * 0.25) * (1.0 - uGloom * 0.45);
@@ -153,11 +153,11 @@ export class Post {
         // Filmic curve with a firm toe.
         c *= (0.98 - uGloom * 0.05) * uLight; c = pow(c, vec3(1.14)); c = (c * (2.36 * c + 0.05)) / (c * (2.28 * c + 0.54) + 0.13); c = clamp(c, 0.0, 1.0);
         // Muted greens and blues, while firelight, gold and skin keep their warmth.
-        float l = dot(c, vec3(0.3, 0.59, 0.11)), green = clamp((c.g - max(c.r, c.b)) * 5.0, 0.0, 1.0), warm = smoothstep(0.02, 0.3, c.r - c.b); c = mix(vec3(l), c, ((0.8 - uGloom * 0.1) - green * 0.2 + warm * 0.1) * uColour); c.r += green * l * 0.05; c.b -= green * l * 0.02;
+        float l = dot(c, vec3(0.3, 0.59, 0.11)), green = clamp((c.g - max(c.r, c.b)) * 5.0, 0.0, 1.0), warm = smoothstep(0.02, 0.3, c.r - c.b); c = mix(vec3(l), c, ((0.93 - uGloom * 0.1) - green * 0.05 + warm * 0.1) * uColour); c.r += green * l * 0.05; c.b -= green * l * 0.02;
         // Cold shade against warm light.
-        vec3 shade = mix(vec3(0.86, 0.97, 1.16), vec3(0.92, 0.90, 1.18), uDusk), light = mix(vec3(1.09, 1.01, 0.87), vec3(1.10, 0.97, 0.90), uDusk); c *= mix(mix(shade, vec3(0.97, 1.0, 1.05), uGloom * 0.5), light, smoothstep(0.04, 0.55, l));
-        c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.2);
-        c *= 1.0 - smoothstep(0.12, 0.85, dot(mid, mid) * 1.7) * 0.28;
+        vec3 shade = mix(vec3(0.88, 0.98, 1.12), vec3(0.92, 0.90, 1.18), uDusk), light = mix(vec3(1.09, 1.01, 0.87), vec3(1.10, 0.97, 0.90), uDusk); c *= mix(mix(shade, vec3(0.97, 1.0, 1.05), uGloom * 0.5), light, smoothstep(0.04, 0.55, l));
+        c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.3);
+        c *= 1.0 - smoothstep(0.12, 0.85, dot(mid, mid) * 1.7) * 0.19;
         // A still dither hides banding. Moving grain made the picture tingle.
         float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += grain / 255.0; gl_FragColor = vec4(c, 1.0);
       }`, { ...depth, tColor: { value: this.mixed.texture }, tSoft: { value: this.soft[1].texture }, uPx: this.px, uDusk: this.dusk, uFocus: this.focus, uBlur: this.blur, uGloom: this.gloom, uTime: this.time, uLight: this.light, uColour: this.colour });

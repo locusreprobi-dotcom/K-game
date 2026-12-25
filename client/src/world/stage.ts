@@ -7,7 +7,7 @@ import { Effects } from './effects.ts';
 import { tintFigures } from './figure.ts';
 import { C, Geo, TEAM, U, painted, unpaint, duskify, solidMat, wear } from './geo.ts';
 import { buildNature, type Woods } from './nature.ts';
-import { Fauna } from './beasts.ts';
+import { Dogs, Fauna } from './beasts.ts';
 import { buildForts } from './fort.ts';
 import { Stands } from './strong.ts';
 import { Wonders } from './wonders.ts';
@@ -15,7 +15,9 @@ import { crowd } from './crowd.ts';
 import { drawIcons } from './portraits.ts';
 import { Post } from './post.ts';
 import { Sky } from './weather.ts';
-import { buildBeyond } from './beyond.ts';
+import { Sea } from './beyond.ts';
+import { Life } from './life.ts';
+import { Butterflies, buildDetails } from './details.ts';
 import { buildTerrain, height, standY } from './terrain.ts';
 
 const HAZE = ['#dbe6ea', '#a892b8', '#aab4c0'].map((c) => new THREE.Color(c));
@@ -63,16 +65,16 @@ export class Stage {
   map: MapId = MAP; private scenery = new THREE.Group(); private paint: [number, number] = [0, 0]; stands: Stands | null = null;
   /** Draws another land. Takes a second or two, so it happens behind a curtain. */
   setMap(id: MapId) {
-    if (id === this.map) { useMap(id); return; } useMap(id); this.map = id; const q = this.quality; this.fauna.dispose(); this.wonders.clear(); this.scene.remove(this.scenery);
+    if (id === this.map) { useMap(id); return; } useMap(id); this.map = id; const q = this.quality; this.fauna.dispose(); this.dogs.dispose(); this.life.dispose(); this.wonders.clear(); this.scene.remove(this.scenery);
     const mats = new Set<THREE.Material>(); this.scenery.traverse((o) => { const m = o as THREE.Mesh; if (!m.geometry) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) mats.add(k); (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose(); }); for (const m of mats) m.dispose();
     unpaint(this.paint[0], this.paint[1]); this.flags = []; this.scenery = new THREE.Group(); this.vis.fill(0); this.visGoal.fill(0); this.build(); this.setQuality(q); this.fx.warm();
   }
   private build() {
-    const s = this.scenery, from = painted(); this.scene.add(s); s.add(buildTerrain(), buildBeyond()); MAX = MAP === 'realm' ? 680 : 440; const b = buildBuildings(); this.stands = null; if (MAP === 'realm') { this.stands = new Stands(b); s.add(this.stands.group); this.forts = [[], []]; } else { const forts = buildForts(); this.forts = forts.tiers; s.add(forts.group); }
-    this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); s.add(this.wonders.group); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.lush = n.lush; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
+    const s = this.scenery, from = painted(); this.scene.add(s); this.sea = new Sea(); s.add(buildTerrain(), this.sea.group, buildDetails(), this.moths.mesh); MAX = MAP === 'realm' ? 680 : 440; const b = buildBuildings(); this.stands = null; if (MAP === 'realm') { this.stands = new Stands(b); s.add(this.stands.group); this.forts = [[], []]; } else { const forts = buildForts(); this.forts = forts.tiers; s.add(forts.group); }
+    this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); this.dogs = new Dogs(); this.life = new Life(); s.add(this.wonders.group); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.lush = n.lush; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
     this.fx = new Effects(b, b.glows, this.gameTime); s.add(this.fx.group); this.buildFlags(); this.paint = [from, painted()];
   }
-  private lush!: THREE.Group; wonders!: Wonders; fauna!: Fauna; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
+  private sea!: Sea; private moths = new Butterflies(); private lush!: THREE.Group; wonders!: Wonders; fauna!: Fauna; dogs!: Dogs; life!: Life; danger: (hamlet: number) => boolean = () => false; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
   /** Shows the additions of a castle up to its level. */
   setFort(side: Side, level: number) { this.forts[side].forEach((t, i) => { t.visible = i < level; }); }
   private sky() {
@@ -202,8 +204,9 @@ export class Stage {
     });
     const sky = this.tune.weather ?? this.weather; this.sky2.update(dt, sky); if (this.bare) U.uFull.value = 1; const gl = U.uGloom.value; this.sun.intensity = (3.5 - this.day * 1.45) * (1 - gl * 0.3) * this.tune.sun;
     this.thick += ((sky === 'fog' ? 1 : sky === 'sun' ? 0 : 0.3) - this.thick) * Math.min(1, dt * 0.7); this.haze.copy(HAZE[0]).lerp(HAZE[1], this.day).lerp(HAZE[2], gl * 0.75);
-    this.fx.update(dt, c.d); this.woods.update(dt); this.wonders.update(dt); this.stands?.update(dt); this.fauna.update(dt, this.folk, c, U.uTime.value);
+    this.fx.face.copy(this.camera.quaternion); this.fx.update(dt, c.d); this.woods.update(dt); this.moths.update(dt, U.uTime.value, c); this.sea.update(dt, U.uTime.value, c); this.wonders.update(dt); this.stands?.update(dt); this.dogs.update(dt, c, U.uTime.value); this.life.update(dt, this.folk, c, this.danger); this.fauna.update(dt, this.folk, c, U.uTime.value);
   }
-  private odd = false;
-  render() { this.camera.updateMatrixWorld(); crowd.draw(this.camera); this.odd = !this.odd; this.renderer.shadowMap.needsUpdate = this.odd; if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render({ dusk: this.day, focus: this.cam.d, haze: this.haze, thick: this.thick * this.tune.haze, gloom: U.uGloom.value, time: U.uTime.value }); }
+  private nth = 0;
+  render() { this.camera.updateMatrixWorld(); crowd.draw(this.camera, this.cam.d); this.woods.thin(this.camera.position); this.renderer.shadowMap.needsUpdate = this.nth++ % (this.cam.d > 260 ? 4 : 2) === 0; // from far away nobody sees a shadow lag by three frames
+    if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render({ dusk: this.day, focus: this.cam.d, haze: this.haze, thick: this.thick * this.tune.haze, gloom: U.uGloom.value, time: U.uTime.value }); }
 }

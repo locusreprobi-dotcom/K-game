@@ -77,7 +77,7 @@ export function castle(out: Built, side: number) {
   root.add(mesh, flags, new THREE.Mesh(l.build(), glowMat())); out.group.add(root);
 }
 
-function keg(g: Geo, x: number, y: number, z: number, s = 1) { g.at(x, y, z, x, () => { g.loft([[0, 0, 0, 0.36], [0, 0.35, 0, 0.45], [0, 0.72, 0, 0.45], [0, 1.08, 0, 0.36]], 9, C.timber, undefined, 0.12); g.cyl(0.34, 0.34, 0.04, 9, '#8a6a50', 0, 1.09, 0); for (const q of [0.22, 0.86]) g.cyl(0.445, 0.445, 0.08, 9, '#3f4250', 0, q, 0); }, s); }
+export function keg(g: Geo, x: number, y: number, z: number, s = 1) { g.at(x, y, z, x, () => { g.loft([[0, 0, 0, 0.36], [0, 0.35, 0, 0.45], [0, 0.72, 0, 0.45], [0, 1.08, 0, 0.36]], 9, C.timber, undefined, 0.12); g.cyl(0.34, 0.34, 0.04, 9, '#8a6a50', 0, 1.09, 0); for (const q of [0.22, 0.86]) g.cyl(0.445, 0.445, 0.08, 9, '#3f4250', 0, q, 0); }, s); }
 /** A tapering windmill tower with a gallery. */
 function windmill(g: Geo, l: Geo, h: House) {
   const y = height(h.x, h.z) - 0.1, r = rng(31);

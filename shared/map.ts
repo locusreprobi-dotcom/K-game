@@ -228,8 +228,11 @@ function valley() {
 }
 /** Wide and open: room to build, one river, eight villages, lairs that can be torn down. Every kind of land has its place. */
 function realm() {
-  W = 480; H = 360; bends = [13, 46]; isle = 0; ISLE = -1; RUINS = []; WONDERS = []; SHRINES = []; DENS = [];
-  CASTLES = [{ x: -140, z: -96, rot: 0 }, { x: 140, z: 96, rot: Math.PI }]; HOMES = [gate(0, 7), gate(1, 7)]; GRANARIES = both([{ x: -120, z: -100 }]);
+  // Both keeps face the camera, so nobody plays behind his own castle.
+  W = 480; H = 360; bends = [13, 46]; isle = 0; ISLE = -1; RUINS = []; SHRINES = [];
+  // Landmarks to find the way by, at the far edges where they take no room from anybody.
+  WONDERS = [{ x: -220, z: 106, kind: 'beacon' }, { x: 220, z: -106, kind: 'oak' }, { x: -52, z: -160, kind: 'dragon' }, { x: 52, z: 160, kind: 'hut' }, { x: -222, z: -60, kind: 'oak' }, { x: 222, z: 60, kind: 'pyramid' }]; DENS = [];
+  CASTLES = [{ x: -140, z: -96, rot: 0 }, { x: 140, z: 96, rot: 0 }]; HOMES = [gate(0, 7), gate(1, 7)]; GRANARIES = both([{ x: -120, z: -100 }]);
   // First the villages of the north-west bank, then their twins across the river.
   HAMLETS = both([{ x: -84, z: -28 }, { x: -206, z: -6 }, { x: -20, z: -116 }, { x: 92, z: -146 }]); VILLAGE_R = HAMLETS.map(() => 15);
   FIELDS = both([field(-54, -10, 18, 12, 0.1, false), field(124, -160, 20, 12, 0, false)]).map((f) => ({ ...f }));

@@ -46,6 +46,17 @@ export class Sfx {
   chop(vol: number) { this.play('block', vol * 0.16, 0.75); }
   tree(vol: number) { this.play('heavy', vol * 0.35, 0.7); this.play('crows', vol * 0.18); }
   thunder() { this.play('roll', 0.4, 0.9 + Math.random() * 0.2, 0.05, 0.35); }
+  /** Teeth through wood, and a blade through straw: short breaths of filtered noise. */
+  private hiss(vol: number, from: number, to: number, sec: number) {
+    if (vol < 0.01) return; const c = this.ctx, n = Math.floor(c.sampleRate * sec); if (!this.noise) { this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(from, t); f.frequency.linearRampToValueAtTime(to, t + sec); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + sec * 0.3); g.gain.linearRampToValueAtTime(0.0001, t + sec); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * 0.4, n / c.sampleRate);
+  }
+  private noise: AudioBuffer | null = null;
+  saw(vol: number) { this.hiss(vol * 0.05, 1500, 2600, 0.3); }
+  mow(vol: number) { this.hiss(vol * 0.05, 3600, 2000, 0.28); }
+  mine(vol: number) { this.play('block', vol * 0.12, 1.7); this.play('stone', vol * 0.16, 1.5); }
+  nail(vol: number) { this.play('block', vol * 0.12, 1.35); }
+  pluck(vol: number) { this.play('cloth', vol * 0.09, 1.3); }
   build() { this.play('heavy', 0.3, 1.3); this.play('spawn', 0.3, 0.9, 0.05, 0.1); }
   found() { this.play('bell', 0.55, 1, 0); }
   flag(mine: boolean) { if (mine) this.play('fanfare', 0.42, 1.12, 0); else this.play('horn', 0.4, 1.1, 0); }

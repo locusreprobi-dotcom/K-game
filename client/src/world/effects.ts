@@ -16,7 +16,9 @@ function fireball() {
 export class Effects {
   group = new THREE.Group();
   private dye = 3; private flames: THREE.InstancedMesh; private flameAt: THREE.Vector3[];
-  private smoke: THREE.InstancedMesh; private chimneys: THREE.Vector3[];
+  private smoke: THREE.InstancedMesh; private chimneys: THREE.Vector3[]; private readonly spare = 40;
+  /** Smoking chimneys of what the players have built. */
+  hearths: THREE.Vector3[] = [];
   private glow: THREE.InstancedMesh; private glows: Glow[];
   private prints: THREE.InstancedMesh; private pInfo: THREE.InstancedBufferAttribute; private list: { p: Print; born: number }[] = [];
   private birds: { m: THREE.Mesh; v: THREE.Vector3; t: number; w: number }[] = [];
@@ -43,7 +45,7 @@ export class Effects {
     this.flames = new THREE.InstancedMesh(new THREE.ConeGeometry(0.34, 1.15, 5).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.8, 1.8) }), built.flames.length * 3);
     this.flames.frustumCulled = false; this.group.add(this.flames);
     this.chimneys = built.chimneys;
-    this.smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.42, 0), duskify(new THREE.MeshLambertMaterial({ color: '#8d86a8', transparent: true, opacity: 0.34, depthWrite: false })), this.chimneys.length * 6);
+    this.smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.42, 0), duskify(new THREE.MeshLambertMaterial({ color: '#8d86a8', transparent: true, opacity: 0.34, depthWrite: false })), (this.chimneys.length + this.spare) * 6);
     this.smoke.frustumCulled = false; this.smoke.renderOrder = 6; this.group.add(this.smoke);
     // Light pools on the ground.
     this.glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: radialTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), glows.length);
@@ -93,7 +95,7 @@ export class Effects {
         // Thin at the tail, wide behind the blade, with a bright line where the edge passed; the tail burns away first.
         fragmentShader: 'varying vec2 k; uniform vec3 uC; uniform float uK; void main() { float along = smoothstep(uK * 0.75, uK * 0.75 + 0.35, k.x), inner = 1.0 - pow(k.x, 0.7) * 0.95, body = smoothstep(inner, 1.0, k.y), rim = smoothstep(0.72, 0.9, k.y) * (1.0 - smoothstep(0.93, 1.0, k.y)); float a = along * (body * body * 0.42 + rim * 0.75) * (1.0 - uK * uK); if (a < 0.004) discard; gl_FragColor = vec4(mix(uC, vec3(1.5, 1.42, 1.25), rim * 0.7), a); }' }));
     }), ang = Math.atan2(z - fz, x - fx); (m.material as THREE.ShaderMaterial).uniforms.uC.value.set(color).multiplyScalar(0.85); m.scale.setScalar(1);
-    m.position.set(fx, standY(fx, fz) + 1.45, fz); const lean = full ? 0 : ((this.nth++ % 3) - 1) * 0.42; m.rotation.set(full ? 0.06 : 0.22, -ang - (full ? 0 : 1.25), lean, 'YXZ'); (m.material as THREE.ShaderMaterial).uniforms.uK.value = 0; m.renderOrder = 8; this.slashes.push({ m, t: 0, life: full ? 0.42 : 0.24, turn: full ? 7 : 5, grow: full ? 0.25 : 0.12 });
+    m.position.set(fx, standY(fx, fz) + 1.45 + this.lift(fx, fz), fz); const lean = full ? 0 : ((this.nth++ % 3) - 1) * 0.42; m.rotation.set(full ? 0.06 : 0.22, -ang - (full ? 0 : 1.25), lean, 'YXZ'); (m.material as THREE.ShaderMaterial).uniforms.uK.value = 0; m.renderOrder = 8; this.slashes.push({ m, t: 0, life: full ? 0.42 : 0.24, turn: full ? 7 : 5, grow: full ? 0.25 : 0.12 });
   }
   /** Warns where fire is about to fall. */
   target(x: number, z: number, r: number, life: number, color: string) {
@@ -111,8 +113,19 @@ export class Effects {
   /** What is left of someone rises in their colour. */
   soul(x: number, z: number, color: string) { const m = this.take('soul', () => new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }))); (m.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(0.8); m.position.set(x, standY(x, z) + 1, z); m.renderOrder = 8; this.souls.push({ m, t: 0 }); }
   /** A bolt of magic or an arrow on its way. */
+  /** Turns flat puffs towards the camera. */
+  readonly face = new THREE.Quaternion();
+  private dust: THREE.InstancedMesh | null = null; private clouds: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s: number }[] = [];
+  /** Soft puffs of dust that swell and settle, `n` of them over an area. */
+  puff(x: number, z: number, w: number, d: number, n: number, out = 1, size = 1) { for (let i = 0; i < n && this.clouds.length < 110; i++) { const a = Math.random() * 6.283, px = x + Math.cos(a) * w * (0.5 + Math.random() * 0.6), pz = z + Math.sin(a) * d * (0.5 + Math.random() * 0.6); this.clouds.push({ x: px, y: standY(px, pz) + 0.3, z: pz, vx: Math.cos(a) * out * (0.6 + Math.random()), vy: 0.5 + Math.random() * 0.9, vz: Math.sin(a) * out * (0.6 + Math.random()), t: 0, life: 0.9 + Math.random() * 0.8, s: (0.6 + Math.random() * 0.7) * size }); } }
+  private settle(dt: number) {
+    if (!this.dust) { if (!this.clouds.length) return; this.dust = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: radialTexture(), color: '#d6bd92', transparent: true, opacity: 0.85, depthWrite: false }), 110); this.dust.frustumCulled = false; this.dust.renderOrder = 6; this.group.add(this.dust); }
+    this.clouds = this.clouds.filter((c) => (c.t += dt) < c.life); this.clouds.forEach((c, i) => { const k = c.t / c.life, slow = 1 - k; c.x += c.vx * dt * slow; c.y += c.vy * dt * slow; c.z += c.vz * dt * slow; this.d.position.set(c.x, c.y, c.z); this.d.quaternion.copy(this.face); this.d.scale.setScalar(Math.max(0.001, c.s * 1.35 * Math.sin(Math.min(1, k * 1.05) * Math.PI) ** 0.6)); this.d.updateMatrix(); this.dust!.setMatrixAt(i, this.d.matrix); }); this.dust.count = this.clouds.length; this.dust.visible = this.clouds.length > 0; this.dust.instanceMatrix.needsUpdate = true;
+  }
+  /** How high somebody stands above the ground here; the match knows. */
+  lift: (x: number, z: number) => number = () => 0;
   shot(fx: number, fz: number, x: number, z: number, magic: boolean, high: boolean, sec = 0) {
-    const m = this.take(magic ? 'fire' : 'arrow', () => new THREE.Mesh(magic ? fireball() : new THREE.BoxGeometry(0.09, 0.09, 1.3), new THREE.MeshBasicMaterial({ color: magic ? '#ffffff' : '#3a2a20', vertexColors: magic, toneMapped: false, side: THREE.DoubleSide }))), a = new THREE.Vector3(fx, standY(fx, fz) + (high ? 8.5 : 3), fz), b = new THREE.Vector3(x, standY(x, z) + 1.4, z);
+    const m = this.take(magic ? 'fire' : 'arrow', () => new THREE.Mesh(magic ? fireball() : new THREE.BoxGeometry(0.09, 0.09, 1.3), new THREE.MeshBasicMaterial({ color: magic ? '#ffffff' : '#3a2a20', vertexColors: magic, toneMapped: false, side: THREE.DoubleSide }))), a = new THREE.Vector3(fx, standY(fx, fz) + (high ? 8.5 : 2.4 + this.lift(fx, fz)), fz), b = new THREE.Vector3(x, standY(x, z) + 1.4 + this.lift(x, z), z);
     m.position.copy(a); m.renderOrder = 8; this.shots.push({ m, a, b, t: 0, life: sec || 0.12 + a.distanceTo(b) / 42, arc: magic ? 4.5 : 2 });
   }
   flock(x: number, z: number, n = 13) {
@@ -122,7 +135,7 @@ export class Effects {
   private ember = new THREE.Color('#ff9a3c').multiplyScalar(1.5);
   /** Sparks fly on from the blow, away from whoever struck it. */
   sparks(fx: number, fz: number, x: number, z: number, color: string, n: number) {
-    const y = standY(x, z) + 1.9, c = new THREE.Color(color).multiplyScalar(1.5), a0 = Math.atan2(z - fz, x - fx);
+    const y = standY(x, z) + 1.9 + this.lift(x, z), c = new THREE.Color(color).multiplyScalar(1.5), a0 = Math.atan2(z - fz, x - fx);
     for (let i = 0; i < n && this.bits.length < 220; i++) { const a = a0 + (Math.random() - 0.5) * 1.9, s = 3 + Math.random() * 6; this.bits.push({ p: new THREE.Vector3(x - Math.cos(a0) * 0.5, y, z - Math.sin(a0) * 0.5), c, v: new THREE.Vector3(Math.cos(a) * s, 1 + Math.random() * 4, Math.sin(a) * s), t: 0.1, life: 0.32 + Math.random() * 0.25, spin: Math.random() * 14 }); }
   }
   burst(x: number, z: number, color: string, n = 16, up = 5) {
@@ -135,10 +148,12 @@ export class Effects {
   }
 
   update(dt: number, zoom: number) {
+    this.settle(dt);
     const t = U.uTime.value, d = this.d, cols = ['#ff6a2a', '#ffab3d', '#ffe9a0'];
     this.flameAt.forEach((p, i) => { for (let k = 0; k < 3; k++) { const s = [1, 0.7, 0.4][k], f = 0.85 + Math.sin(t * (9 + k * 3) + i * 2.1 + k) * 0.16; d.position.set(p.x + Math.sin(t * 7 + i) * 0.04, p.y, p.z + (k ? 0.05 * k : 0)); d.scale.set(s, s * f * 1.15, s); d.rotation.set(Math.sin(t * 5 + i + k) * 0.1, t * 0.7 + k, Math.cos(t * 6 + i) * 0.1); d.updateMatrix(); this.flames.setMatrixAt(i * 3 + k, d.matrix); if (this.dye > 0) this.flames.setColorAt(i * 3 + k, this.c.set(cols[k])); } });
     this.dye--; this.flames.instanceMatrix.needsUpdate = true; if (this.flames.instanceColor) this.flames.instanceColor.needsUpdate = true;
-    this.chimneys.forEach((p, i) => { for (let k = 0; k < 6; k++) { const a = (t * 0.13 + k / 6 + i * 0.17) % 1, s = Math.sin(Math.PI * Math.min(1, a * 1.15)) * (0.55 + a * 1.5); d.position.set(p.x + a * a * 2.4 + Math.sin(t * 0.6 + k * 2 + i) * 0.25 * a, p.y + a * 5.2, p.z + Math.cos(k * 3 + i) * 0.3 * a); d.rotation.set(k, t * 0.2 + k, 0); d.scale.setScalar(Math.max(0.001, s)); d.updateMatrix(); this.smoke.setMatrixAt(i * 6 + k, d.matrix); } });
+    const fires = this.hearths.length ? [...this.chimneys, ...this.hearths.slice(0, this.spare)] : this.chimneys; this.smoke.count = fires.length * 6;
+    fires.forEach((p, i) => { for (let k = 0; k < 6; k++) { const a = (t * 0.13 + k / 6 + i * 0.17) % 1, s = Math.sin(Math.PI * Math.min(1, a * 1.15)) * (0.55 + a * 1.5); d.position.set(p.x + a * a * 2.4 + Math.sin(t * 0.6 + k * 2 + i) * 0.25 * a, p.y + a * 5.2, p.z + Math.cos(k * 3 + i) * 0.3 * a); d.rotation.set(k, t * 0.2 + k, 0); d.scale.setScalar(Math.max(0.001, s)); d.updateMatrix(); this.smoke.setMatrixAt(i * 6 + k, d.matrix); } });
     this.smoke.instanceMatrix.needsUpdate = true;
     this.glows.forEach((g, i) => { this.glow.setColorAt(i, this.c.set(g.color).multiplyScalar(g.k * 0.62 * (0.94 + Math.sin(t * 5 + i * 1.7) * 0.06))); });
     this.glow.instanceColor!.needsUpdate = true;

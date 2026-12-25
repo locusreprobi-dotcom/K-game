@@ -8,12 +8,12 @@ export const CFG = {
    * Knight: each fourth blow sweeps everyone around the target. Witch: fire falls on a spot and burns all who stand there.
    * Spy: double damage to anyone who is busy with somebody else.
    */
-  strike: { king: 1.3, knight: 1.3, thief: 0.95, witch: 2.8, peasant: 1.4, tower: 1, wall: 1, trap: 1, wolf: 1.1, troll: 2.6, gate: 1, barracks: 1, cottage: 1, house: 1, lair: 1, ram: 2.4, hut: 1, farm: 1, quarry: 1 },
-  wind: { king: 0.4, knight: 0.4, thief: 0.25, witch: 0.9, peasant: 0.4, tower: 0.8, wall: 0, trap: 0, wolf: 0.3, troll: 0.8, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 0.7, hut: 0, farm: 0, quarry: 0 },
+  strike: { king: 1.3, knight: 1.3, thief: 0.95, witch: 2.8, peasant: 1.4, tower: 1, wall: 1, trap: 1, wolf: 1.1, troll: 2.6, gate: 1, barracks: 1, cottage: 1, house: 1, lair: 1, ram: 2.4, hut: 1, farm: 1, quarry: 1, archer: 1.7, ladder: 1 },
+  wind: { king: 0.4, knight: 0.4, thief: 0.25, witch: 0.9, peasant: 0.4, tower: 0.8, wall: 0, trap: 0, wolf: 0.3, troll: 0.8, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 0.7, hut: 0, farm: 0, quarry: 0, archer: 0.55, ladder: 0 },
   sweepEvery: 4, sweepRadius: 4.4, sweepPush: 2.2, fireRadius: 3.4, stab: 2,
-  hp: { king: 320, knight: 175, thief: 110, witch: 95, peasant: 55, tower: 0, wall: 0, trap: 1, wolf: 65, troll: 620, gate: 0, barracks: 700, cottage: 340, house: 320, lair: 480, ram: 420, hut: 220, farm: 200, quarry: 380 },
-  dmg: { king: 17, knight: 20, thief: 10, witch: 24, peasant: 5, tower: 0, wall: 0, trap: 0, wolf: 8, troll: 34, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 110, hut: 0, farm: 0, quarry: 0 },
-  reach: { king: 3.3, knight: 3.3, thief: 3.1, witch: 13, peasant: 3.3, tower: 0, wall: 0, trap: 0, wolf: 3, troll: 4.4, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 4, hut: 0, farm: 0, quarry: 0 },
+  hp: { king: 320, knight: 175, thief: 110, witch: 95, peasant: 55, tower: 0, wall: 0, trap: 1, wolf: 65, troll: 620, gate: 0, barracks: 700, cottage: 340, house: 320, lair: 480, ram: 420, hut: 220, farm: 200, quarry: 380, archer: 80, ladder: 170 },
+  dmg: { king: 17, knight: 20, thief: 10, witch: 24, peasant: 5, tower: 0, wall: 0, trap: 0, wolf: 8, troll: 34, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 110, hut: 0, farm: 0, quarry: 0, archer: 9, ladder: 0 },
+  reach: { king: 3.3, knight: 3.3, thief: 3.1, witch: 13, peasant: 3.3, tower: 0, wall: 0, trap: 0, wolf: 3, troll: 4.4, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 4, hut: 0, farm: 0, quarry: 0, archer: 15, ladder: 3 },
   /** Idle fighters attack rivals this close, and give up this far from their post. */
   aggro: 12,
   leash: 20,
@@ -83,7 +83,7 @@ export const CFG = {
   weatherShare: 0.27,
   fogSight: 0.7,
   cost: {
-    peasant: { food: 10, wood: 0 }, thief: { food: 15, wood: 5 }, witch: { food: 15, wood: 15 }, knight: { food: 20, wood: 15 }, ram: { food: 0, wood: 45 },
+    peasant: { food: 10, wood: 0 }, thief: { food: 15, wood: 5 }, witch: { food: 15, wood: 15 }, knight: { food: 20, wood: 15 }, ram: { food: 0, wood: 45 }, archer: { food: 12, wood: 12 }, ladder: { food: 0, wood: 15 },
   },
   start: ['king', 'knight', 'knight', 'thief', 'witch', 'peasant', 'peasant', 'peasant'],
 
@@ -98,9 +98,9 @@ export const CFG = {
     /** Stone for one piece of wall, and the price of a better tower. */
     wallStone: 4, towerUp: [{ wood: 10, stone: 15 }, { wood: 15, stone: 30 }, { wood: 30, stone: 55 }],
     /** Workplaces: how many work there, seconds of work for a load, and the size of the load. The hut also saws for a while. */
-    jobs: { hut: { crew: 1, sec: 5, load: 9 }, farm: { crew: 2, sec: 8, load: 6 }, quarry: { crew: 2, sec: 9, load: 5 } }, saw: 2,
+    jobs: { hut: { crew: 1, sec: 4.6, load: 9 }, farm: { crew: 2, sec: 8, load: 6 }, quarry: { crew: 2, sec: 9, load: 5 } }, saw: 3.4,
     /** Somebody new comes to the castle this often while there is room and food. Everybody eats one measure in `eat` seconds; when there is nothing left, people leave. */
-    arrive: 9, eat: 60, starve: 12,
+    arrive: 9, /** Nobody new comes while this many already wait for something to do. */ waiting: 10, /** People without a place help to build: so many at once, and so much faster with each. */ hands: 2, hand: 0.25, eat: 60, starve: 12,
     /** A felled tree comes back this fast. There are many huts here, so faster than in the valley. */
     regrow: 14,
     /** Buildings mend themselves some time after the last blow: share of full strength a second. Nothing is built this close to rival soldiers. */
@@ -112,13 +112,17 @@ export const CFG = {
     /** How much of a blow a building feels: from a ram, from fire, from everyone else. */
     onWall: { ram: 1, witch: 0.35, other: 0.2 }, onHouse: { ram: 1, witch: 1, other: 0.7 },
     /** Arrows bounce off the roof of a ram. It is slow, and it strikes buildings only. */
-    arrowOnRam: 0.2, ramSpeed: 0.62,
+    arrowOnRam: 0.2,
+    /** Up on a wall one shoots farther, and arrows from below do half the harm. Climbing takes a moment; a falling wall hurts. */
+    highReach: 6, highShield: 0.65, climb: 0.55, drop: 35, stand: 2,
+    /** A ladder is set up in this many seconds, and defenders right above it push it away in as many. */
+    ladder: { up: 2.5, push: 4, speed: 0.4 }, ramSpeed: 0.62,
     room: 16, perCottage: 8, roomMax: 80, keepOut: 52,
     /** Workers of a village: how much each carries, and how long until a lost one is replaced. */
     haul: 6, folkBack: 25,
     lairGift: 25,
     /** The keep: so many archers, their damage and range. The king of a stronghold is this many times tougher. */
-    archers: 4, arrow: 13, range: 30, sight: 72, kingTough: 2.5,
+    archers: 4, arrow: 13, range: 34, sight: 72, kingTough: 3.2,
   },
 
   captureTime: 8,

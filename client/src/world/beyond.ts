@@ -1,37 +1,53 @@
 import * as THREE from 'three';
-import { bank, biomeAt, type Biome } from '../../../shared/map.ts';
-import { GROUND, Geo, duskify, rng } from './geo.ts';
-import { height } from './terrain.ts';
-import { LAND } from './theme.ts';
+import { GROUND, Geo, duskify, rng, solidMat } from './geo.ts';
+import { noise2 as noise, shore, steepness } from './coast.ts';
+import { TREES } from './nature.ts';
 
-const hash = (i: number, j: number) => { const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return n - Math.floor(n); };
-function noise(x: number, z: number) { const i = Math.floor(x), j = Math.floor(z), f = x - i, g = z - j, a = f * f * (3 - 2 * f), b = g * g * (3 - 2 * g); return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; }
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** How far the painted land reaches, and how far the country around it goes on. */
-const REACH = 620, LEAF: Record<Biome, [string, string, boolean]> = { meadow: ['#4f7a48', '#5f8a4c', false], autumn: ['#b5713a', '#c99442', false], blossom: ['#c98ba4', '#6d9152', false], snow: ['#5f8480', '#dfe8f0', true], desert: ['#8f9450', '#a99a58', false], swamp: ['#4c6246', '#5c7050', true], heath: ['#4c7058', '#6c7a5e', true] };
-
-/** Metres outside the drawn land, negative inside. */
-const outside = (x: number, z: number) => { const dx = Math.max(Math.abs(x) - GROUND.x, 0), dz = Math.max(z - GROUND.s, -GROUND.n - z, 0); return dx || dz ? Math.hypot(dx, dz) : Math.max(Math.abs(x) - GROUND.x, z - GROUND.s, -GROUND.n - z); };
-/** Rolling country that rises to mountains. The south stays low, because the camera looks from there. */
-function rise(x: number, z: number): number {
-  const d = outside(x, z), cx = Math.max(-GROUND.x + 1, Math.min(GROUND.x - 1, x)), cz = Math.max(-GROUND.n + 1, Math.min(GROUND.s - 1, z)), edge = height(cx, cz); if (d <= 0) return edge - 3;
-  const south = smooth(-60, 160, z), hill = noise(x * 0.014 + 3, z * 0.014 + 8) * 26 + noise(x * 0.04, z * 0.04) * 8, ridge = 1 - Math.abs(noise(x * 0.0085 + 40, z * 0.0085 + 11) * 2 - 1), peak = smooth(110, 330, d) * (ridge ** 2 * 135 + 25);
-  const y = edge + (hill + peak - edge) * smooth(0, 60, d) * (1 - south * 0.72), b = bank({ x, z }) - 4; return y + (-4 - y) * (1 - smooth(0, 34, b));
+interface Isle { x: number; z: number; r: number; h: number; snow: boolean; trees: number[] }
+/** Islands on the horizon, and how each is shaped: radius, height of the peak, what grows there. */
+const isles = (): Isle[] => { const x = GROUND.x, n = GROUND.n, s = GROUND.s; return [
+  { x: -x - 105, z: -n * 0.55, r: 62, h: 34, snow: false, trees: [3, 4, 5] }, { x: -x * 0.42, z: -n - 120, r: 74, h: 62, snow: true, trees: [0, 1, 2] }, { x: x * 0.5, z: -n - 150, r: 95, h: 88, snow: true, trees: [1, 2, 12] },
+  { x: x + 120, z: -n * 0.2, r: 58, h: 30, snow: false, trees: [6, 7, 9] }, { x: x + 95, z: s * 0.85, r: 46, h: 12, snow: false, trees: [14] }, { x: -x - 90, z: s * 0.8, r: 40, h: 16, snow: false, trees: [3, 5] },
+]; };
+function island(q: Isle, seed: number) {
+  const rings = 34, seg = 64, pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color(), sand = new THREE.Color('#d9c493'), grass = [new THREE.Color('#7a9650'), new THREE.Color('#648546')], rock = [new THREE.Color('#8f878c'), new THREE.Color('#776f78')], snow = new THREE.Color('#f1f6fb');
+  const y = (x: number, z: number) => { const a = Math.atan2(z, x), edge = 0.78 + noise(Math.cos(a) * 1.6 + seed, Math.sin(a) * 1.6 + 5) * 0.36, d = Math.hypot(x, z) / (q.r * edge), up = Math.max(0, 1 - d), ridge = 1 - Math.abs(noise(x * 0.028 + seed * 3, z * 0.028) * 2 - 1); return -3.2 + smooth(0, 0.16, up) * 4.4 + (up ** 1.7) * q.h * (0.55 + ridge * 0.75) + noise(x * 0.09, z * 0.09 + seed) * 3 * smooth(0.1, 0.4, up); };
+  for (let i = 0; i <= rings; i++) for (let k = 0; k < seg; k++) { const a = (k / seg) * 6.2832, d = (i / rings) * q.r * 1.12, x = Math.cos(a) * d, z = Math.sin(a) * d; pos.push(x, y(x, z), z); }
+  for (let i = 0; i < rings; i++) for (let k = 0; k < seg; k++) { const a = i * seg + k, b = i * seg + ((k + 1) % seg); idx.push(a, b, a + seg, b, b + seg, a + seg); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const nn = g.attributes.normal;
+  for (let i = 0; i < pos.length / 3; i++) { const h = pos[i * 3 + 1], steep = 1 - nn.getY(i), t = noise(pos[i * 3] * 0.08, pos[i * 3 + 2] * 0.08); c.copy(grass[0]).lerp(grass[1], t); c.lerp(rock[0].clone().lerp(rock[1], t), Math.max(smooth(0.22, 0.42, steep), smooth(q.h * 0.45, q.h * 0.75, h) * 0.8)); if (q.snow) c.lerp(snow, smooth(q.h * 0.62, q.h * 0.8, h + t * 9) * (1 - smooth(0.5, 0.75, steep) * 0.6)); c.lerp(sand, 1 - smooth(0.6, 2.6, h + t)); col.push(c.r, c.g, c.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return { g, y };
 }
-/** What lies past the cliffs: hills, woods, the river going on, and mountains on the horizon. Nobody can go there. */
-export function buildBeyond(): THREE.Group {
-  const group = new THREE.Group(), r = rng(99), step = 9, n = Math.ceil((REACH * 2) / step), at = (i: number) => -REACH + i * step, pos: number[] = [], col: number[] = [], c = new THREE.Color(), rock = new THREE.Color('#8d8690'), snow = new THREE.Color('#eef3f9'), water = new THREE.Color('#4f8fb4'), tones = new Map(Object.entries(LAND).map(([k, l]) => [k, new THREE.Color(l.ground).multiplyScalar(0.92)]));
-  const px = new Float32Array((n + 1) ** 2), py = new Float32Array(px.length), pz = new Float32Array(px.length); for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const k = j * (n + 1) + i; px[k] = at(i) + (r() - 0.5) * 4; pz[k] = at(j) + (r() - 0.5) * 4; py[k] = rise(px[k], pz[k]); }
-  const face = (a: number, b: number, d: number) => {
-    const x = (px[a] + px[b] + px[d]) / 3, z = (pz[a] + pz[b] + pz[d]) / 3, y = (py[a] + py[b] + py[d]) / 3; if (outside(x, z) < -10 || Math.hypot(x, z) > REACH) return; const steep = Math.max(py[a], py[b], py[d]) - Math.min(py[a], py[b], py[d]), land = biomeAt({ x, z });
-    if (bank({ x, z }) < 2) c.copy(water); else { c.copy(tones.get(land)!); c.lerp(rock, Math.max(smooth(4, 9, steep) * 0.75, smooth(40, 80, y) * 0.8)); if (y > 84 + hash(a, b) * 18) c.copy(snow); c.multiplyScalar(0.93 + hash(b, d) * 0.14); }
-    for (const k of [a, b, d]) { pos.push(px[k], py[k], pz[k]); col.push(c.r, c.g, c.b); }
-  };
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, d = a + n + 1, e = d + 1; if ((i + j) % 2) { face(a, d, b); face(b, d, e); } else { face(a, d, e); face(a, e, b); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); const mat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true })), m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; group.add(m);
-  // Woods of simple trees, thick near the cliffs and thinner farther away.
-  const kinds = [new Geo(1).cone(2.1, 4.6, 6, '#ffffff', 0, 3.2, 0).cone(1.5, 3.4, 6, '#ffffff', 0, 5.6, 0), new Geo(2).lump(2.4, '#ffffff', 0, 3.4, 0, 0.16, 1, 0.9, 0.05, true).cyl(0.3, 0.4, 2, 5, '#6a5040', 0, 1, 0)].map((q) => q.build()), list: [THREE.Matrix4[], THREE.Color[]][] = [[[], []], [[], []]], o = new THREE.Object3D();
-  for (let i = 0; i < 9000 && list[0][0].length + list[1][0].length < 2300; i++) { const a = r() * 6.283, d = 215 + r() * 260, x = Math.cos(a) * d * 1.25, z = Math.sin(a) * d, q = outside(x, z); if (q < 3 || q > 190 || bank({ x, z }) < 10 || noise(x * 0.03 + 9, z * 0.03) < 0.42) continue; const land = biomeAt({ x, z }), l = LEAF[land]; if (land === 'desert' && r() > 0.25) continue; const y = rise(x, z); if (y > 62) continue; const s = 0.9 + r() * 0.8; o.position.set(x, y - 0.6, z); o.rotation.y = r() * 6; o.scale.set(s, s * (0.9 + r() * 0.3), s); o.updateMatrix(); const k = l[2] ? 0 : 1; list[k][0].push(o.matrix.clone()); list[k][1].push(new THREE.Color(l[r() > 0.5 ? 0 : 1]).multiplyScalar(0.85 + r() * 0.25)); }
-  list.forEach(([ms, cs], k) => { const t = new THREE.InstancedMesh(kinds[k], mat, Math.max(1, ms.length)); t.count = ms.length; ms.forEach((q, i) => { t.setMatrixAt(i, q); t.setColorAt(i, cs[i]); }); t.frustumCulled = false; group.add(t); });
-  return group;
+/** A small merchant ship with full sails; the bow points along +z. */
+function shipGeo() {
+  const g = new Geo(301), ribs = [[-5.2, 1.1, 1.2], [-3.4, 1.55, 0.5], [0, 1.75, 0.2], [3, 1.35, 0.5], [5.4, 0.12, 1.7]]; for (let i = 1; i < ribs.length; i++) for (const k of [-1, 1]) { const [z0, w0, y0] = ribs[i - 1], [z1, w1, y1] = ribs[i], a = [k * w0 * 0.45, y0 - 1.1, z0], b = [k * w1 * 0.45, y1 - 1.1, z1], c = [k * w1, y1 + 1, z1], d = [k * w0, y0 + 1, z0]; if (k > 0) g.quad(a, d, c, b, i % 2 ? '#8a5a38' : '#7d5032', 1); else g.quad(a, b, c, d, i % 2 ? '#7d5032' : '#8a5a38', 1); g.quad([0, y0 + 0.75, z0], [k * w0, y0 + 0.75, z0], [k * w1, y1 + 0.75, z1], [0, y1 + 0.75, z1], '#c9a070', k > 0 ? 1 : 0.95); if (k < 0) g.quad([k * w0, y0 + 0.75, z0], [0, y0 + 0.75, z0], [0, y1 + 0.75, z1], [k * w1, y1 + 0.75, z1], '#c9a070', 0.95); }
+  g.box(2.2, 2.6, 0.2, '#6f4a30', 0, 1.4, -5.2); g.box(2.4, 1.1, 1.9, '#8a5a38', 0, 2.3, -4.2); g.cyl(0.13, 0.17, 9.6, 7, '#6a4c3e', 0, 5.4, 0.4); g.cyl(0.1, 0.13, 6.6, 7, '#6a4c3e', 0, 4.8, -3.1); g.cyl(0.07, 0.1, 3.6, 6, '#6a4c3e', 0, 3.2, 6.3, [1.1, 0, 0]);
+  const sail = (y: number, h: number, w: number, z: number) => { g.cyl(0.07, 0.07, w * 2.1, 6, '#6a4c3e', 0, y + h, z, [0, 0, Math.PI / 2]); for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const p = (u: number, v: number) => [(u * 2 - 1) * w * (1 + v * 0.08), y + h * (1 - v), z + Math.sin(u * Math.PI) * Math.sin(v * 2.6) * 1.1], a = p(i / 6, j / 4), b = p((i + 1) / 6, j / 4), c = p((i + 1) / 6, (j + 1) / 4), d = p(i / 6, (j + 1) / 4), t = i % 2 ? '#f3ead6' : '#d2584e'; g.quad(d, c, b, a, t, 1); g.quad(a, b, c, d, t, 0.86); } }; sail(4.2, 4.2, 2.5, 0.6); sail(4, 3, 1.7, -2.9); g.tri([0, 10.4, 0.4], [0, 9.7, 0.4], [0, 10.05, -1.3], '#e2b64e'); g.tri([0, 9.7, 0.4], [0, 10.4, 0.4], [0, 10.05, -1.3], '#e2b64e'); return g;
+}
+/** The sea around the land: islands on the horizon, rocks in the surf, ships under way and gulls. Nobody can go there. */
+export class Sea {
+  group = new THREE.Group(); private ships: { m: THREE.Object3D; a: number; r: number; v: number }[] = []; private gulls: THREE.InstancedMesh; private o = new THREE.Object3D(); private flock = Array.from({ length: 26 }, (_, i) => ({ c: Math.floor(i / 5), a: Math.random() * 6.28, r: 5 + Math.random() * 9, h: 9 + Math.random() * 7, v: 0.35 + Math.random() * 0.2, k: Math.random() * 9 }));
+  private nests: { x: number; z: number }[] = [];
+  constructor() {
+    const r = rng(808), mat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true })), leaf = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), o = this.o, byKind = new Map<number, THREE.Matrix4[]>();
+    isles().forEach((q, i) => {
+      const { g, y } = island(q, i * 7.3 + 2), m = new THREE.Mesh(g, mat); m.position.set(q.x, 0, q.z); m.updateMatrix(); m.matrixAutoUpdate = false; this.group.add(m);
+      for (let k = 0, n = 0; k < 900 && n < q.r * 1.1; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * q.r * 0.8, x = Math.cos(a) * d, z = Math.sin(a) * d, h = y(x, z); if (h < 2.4 || h > q.h * 0.62 || noise(x * 0.06 + i, z * 0.06) < 0.42 || Math.abs(y(x + 1.5, z) - h) > 1.6) continue; n++; const s = 0.9 + r() * 0.5; o.position.set(q.x + x, h - 0.3, q.z + z); o.rotation.set(0, r() * 6, 0); o.scale.setScalar(s); o.updateMatrix(); const t = q.trees[Math.floor(r() * q.trees.length)]; if (!byKind.has(t)) byKind.set(t, []); byKind.get(t)!.push(o.matrix.clone()); }
+    });
+    for (const [k, list] of byKind) { const t = new THREE.InstancedMesh(TREES[k], leaf, list.length); list.forEach((q, i) => t.setMatrixAt(i, q)); t.computeBoundingSphere(); this.group.add(t); }
+    // Rocks worn by the surf, mostly below cliffs.
+    const stone = new Geo(302).lump(1.3, '#8d8790', 0, 0.2, 0, 0.24, 1, 1.15).lump(0.8, '#a19aa0', 1.2, -0.1, 0.5, 0.24, 1, 0.8).lump(0.6, '#7d7680', -0.9, -0.2, 0.9, 0.24, 0, 0.8).build(), at: THREE.Matrix4[] = [];
+    for (let i = 0; i < 4000 && at.length < 90; i++) { const x = (r() - 0.5) * 2 * GROUND.x, z = r() * (GROUND.n + GROUND.s) - GROUND.n, d = shore(x, z); if (d > -1 || d < -9 || r() > 0.2 + steepness(x, z)) continue; o.position.set(x, -1.5, z); o.rotation.set(0, r() * 6, 0); o.scale.set(0.6 + r() * 1.2, 0.6 + r() * 1.7, 0.6 + r() * 1.2); o.updateMatrix(); at.push(o.matrix.clone()); }
+    const rocks = new THREE.InstancedMesh(stone, mat, at.length); at.forEach((q, i) => rocks.setMatrixAt(i, q)); rocks.castShadow = rocks.receiveShadow = true; rocks.computeBoundingSphere(); this.group.add(rocks);
+    const hull = shipGeo().build(), wood = solidMat(); wood.side = THREE.DoubleSide; for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(hull, wood); m.scale.setScalar(1.15); m.rotation.order = 'YXZ'; this.group.add(m); this.ships.push({ m, a: i * 2.1 + 0.7, r: 34 + i * 16, v: 0.0045 - i * 0.0007 }); }
+    const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.18, 0.42, 0.13, 0.05, 0.38, 0.13, -0.14, 0, 0, 0.18, 0.38, 0.13, -0.14, 0, 0, -0.14, 0.42, 0.13, 0.05, 0.95, 0.02, -0.16, 0.38, 0.13, -0.14, 0, 0, 0.18, -0.38, 0.13, -0.14, -0.42, 0.13, 0.05, 0, 0, 0.18, 0, 0, -0.14, -0.38, 0.13, -0.14, -0.42, 0.13, 0.05, -0.38, 0.13, -0.14, -0.95, 0.02, -0.16, 0, 0.04, 0.4, 0.06, 0, 0, -0.06, 0, 0, 0, 0.02, -0.4, -0.05, 0, 0, 0.05, 0, 0], 3));
+    this.gulls = new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ color: '#f4f1ea', side: THREE.DoubleSide }), this.flock.length); this.gulls.frustumCulled = false; this.group.add(this.gulls);
+    for (let i = 0; i < 9000 && this.nests.length < 6; i++) { const x = (r() - 0.5) * 2 * GROUND.x, z = r() * (GROUND.n + GROUND.s) - GROUND.n, d = shore(x, z); if (d < 3 && d > -4 && this.nests.every((q) => Math.hypot(q.x - x, q.z - z) > 150)) this.nests.push({ x, z }); }
+  }
+  update(dt: number, t: number, view: { x: number; z: number; d: number }) {
+    for (const s of this.ships) { s.a += s.v * dt; const X = GROUND.x + s.r, Z = (GROUND.n + GROUND.s) / 2 + s.r, z0 = (GROUND.s - GROUND.n) / 2, p = (a: number) => { const c = Math.cos(a), q = Math.sin(a), k = 1 / (Math.abs(c) ** 6 + Math.abs(q) ** 6) ** (1 / 6); return [c * k * X, q * k * Z + z0]; }, [x, z] = p(s.a), [x1, z1] = p(s.a + 0.01); s.m.position.set(x, -1.1 + Math.sin(t * 0.9 + s.r) * 0.14, z); s.m.rotation.set(Math.sin(t * 0.8 + s.r) * 0.03, Math.atan2(x1 - x, z1 - z), Math.sin(t * 0.6 + s.r) * 0.05); }
+    this.gulls.visible = view.d < 260; if (!this.gulls.visible) return;
+    this.flock.forEach((b, i) => { const n = this.nests[b.c % Math.max(1, this.nests.length)] ?? { x: 0, z: 9999 }, a = b.a + t * b.v; this.o.position.set(n.x + Math.cos(a) * b.r, b.h + Math.sin(t * 0.5 + b.k) * 1.6, n.z + Math.sin(a) * b.r); this.o.rotation.set(0, -a, 0.35, 'YXZ'); const flap = Math.sin(t * 7 + b.k) * Math.max(0, Math.sin(t * 0.6 + b.k * 2)); this.o.scale.set(1.25, 1.25 * (1 + flap * 2.2), 1.25); this.o.updateMatrix(); this.gulls.setMatrixAt(i, this.o.matrix); }); this.gulls.instanceMatrix.needsUpdate = true;
+  }
 }

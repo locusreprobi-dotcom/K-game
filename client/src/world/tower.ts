@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MAP } from '../../../shared/map.ts';
 import type { Side } from '../../../shared/types.ts';
 import { C, Geo, WORN, glowMat, rng, solidMat } from './geo.ts';
 import { archer, brazier, cloth, door, flag, ivy, masonry, slit, spire } from './parts.ts';
@@ -6,7 +7,7 @@ import { archer, brazier, cloth, door, flag, ivy, masonry, slit, spire } from '.
 const mat = solidMat(), glow = glowMat(); mat.side = THREE.DoubleSide;
 /** Timber lookout, stone tower, roofed keep: every level is taller and sturdier. */
 export function shape(side: Side, level: number) {
-  const g = new Geo(60 + level), l = new Geo(1), r = rng(9 + level), s = WORN[side], H = [4.6, 5.6, 6.8, 7.8][level], w = [1.5, 1.7, 1.95, 2.3][level];
+  const g = new Geo(60 + level), l = new Geo(1), r = rng(9 + level), s = WORN[side], H = [4.6, 5.6, 6.8, 7.8][level] + (MAP === 'realm' ? 1.7 : 0), w = [1.5, 1.7, 1.95, 2.3][level];
   const four = (fn: (k: number) => void) => { for (let k = 0; k < 4; k++) g.at(0, 0, 0, k * 1.5708, () => l.at(0, 0, 0, k * 1.5708, () => fn(k))); };
   if (level === 0) {
     for (const x of [-1, 1]) for (const z of [-1, 1]) { g.loft([[x * w * 1.02, 0, z * w * 1.02, 0.2], [x * w * 0.8, H, z * w * 0.8, 0.16]], 7, C.timber); g.lump(0.48, C.stone, x * w * 1.02, 0.12, z * w * 1.02, 0.15, 1, 0.7); g.cyl(0.24, 0.24, 0.16, 7, '#c0a67c', x * w * 0.91, H * 0.5, z * w * 0.91); }
@@ -43,10 +44,11 @@ export class Tower {
   constructor(side: Side, x: number, y: number, z: number) { this.side = side; this.root.position.set(x, y - 0.1, z); this.root.rotation.y = side ? Math.PI : 0; this.poles.castShadow = true; this.root.add(this.walls, this.poles); }
   set(level: number, built: number, busy: boolean) {
     if (level !== this.level) { this.level = level; for (const c of this.walls.children) (c as THREE.Mesh).geometry.dispose(); this.walls.clear(); const q = shape(this.side, level), m = new THREE.Mesh(q.body, mat); m.castShadow = m.receiveShadow = true; this.walls.add(m, new THREE.Mesh(q.light, glow)); this.top = q.top; }
-    this.walls.scale.y = 0.06 + 0.94 * built; this.poles.visible = built < 1 || busy;
+    if (this.done < 1 && built >= 1) { this.pop = 1; this.onDone?.(); } this.done = built; this.walls.visible = built >= 1; this.poles.visible = built < 1 || busy; this.poles.scale.set(1, built < 1 ? 0.45 + Math.min(1, Math.floor(built * 3 + 1) / 3) * 0.75 : 1.2, 1);
   }
   collapse() { this.fall = 0; }
   /** False once the ruin has sunk out of sight. */
-  update(dt: number) { if (this.fall < 0) return true; this.fall += dt; this.walls.rotation.z = this.fall * this.fall * 0.5; this.root.position.y -= dt * 4.5; return this.fall < 1.8; }
+  private done = 1; private pop = 0; onDone: (() => void) | null = null;
+  update(dt: number) { if (this.pop > 0) { this.pop = Math.max(0, this.pop - dt * 2.2); const b = Math.sin(this.pop * Math.PI * 2) * this.pop * 0.07; this.walls.scale.set(1 - b * 0.6, 1 + b, 1 - b * 0.6); } if (this.fall < 0) return true; this.fall += dt; this.walls.rotation.z = this.fall * this.fall * 0.5; this.root.position.y -= dt * 4.5; return this.fall < 1.8; }
   dispose() { for (const c of this.walls.children) (c as THREE.Mesh).geometry.dispose(); }
 }

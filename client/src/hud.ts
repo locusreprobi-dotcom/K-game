@@ -8,7 +8,7 @@ import { drawValley } from './minimap.ts';
 import * as T from './text.ts';
 import { uiOf } from './world/geo.ts';
 
-const ROLES: Role[] = ['king', 'knight', 'thief', 'witch', 'peasant', 'ram'], BUY: Buyable[] = ['peasant', 'thief', 'witch', 'knight', 'ram'], S = CFG.siege;
+const ROLES: Role[] = ['king', 'knight', 'thief', 'witch', 'archer', 'peasant', 'ram', 'ladder'], BUY: Buyable[] = ['peasant', 'thief', 'witch', 'knight', 'archer', 'ram', 'ladder'], S = CFG.siege;
 /** The building bar of the stronghold mode. */
 const WORKS = [['hut', 'Chata drwala', 'L'], ['farm', 'Farma', 'O'], ['quarry', 'Kamieniołom', 'P'], ['cottage', 'Chata', 'I'], ['wall', 'Mur', 'N'], ['gate', 'Brama', 'J'], ['tower', 'Baszta', 'B'], ['barracks', 'Koszary', 'U'], ['trap', 'Wilczy dół', 'M']] as const;
 const QUICK = [['food', 'food', 'Koś zboże', 'Z'], ['wood', 'wood', 'Ścinaj drzewa', 'C'], ['guard', 'shield', 'Strzeż króla', 'G'], ['tower', 'tower', 'Strażnica', 'B'], ['wall', 'wall', 'Mur: przeciągnij linię', 'N'], ['trap', 'trap', 'Wilczy dół', 'M'], ['crown', 'crown', 'Udawaj króla: złote ślady', 'V']] as const;
@@ -50,7 +50,7 @@ export class Hud {
     this.root.addEventListener('pointerout', (e) => { const t = (e.target as HTMLElement).closest?.('[data-tip]'), to = e.relatedTarget as Element | null; if (t && !t.contains(to)) { this.uiTip = false; this.tipBox.classList.remove('on'); } });
   }
   show(on: boolean) { this.root.hidden = !on; }
-  bind(g: Game | null) { this.game = g; clearTimeout(this.talkT); this.talk.classList.remove('on'); if (g) { this.mapT = drawValley(this.mapBg, 440); this.hamlets = HAMLETS.map(() => el('i', { class: 'ham', html: ICON.pennant })); this.hams.replaceChildren(...this.hamlets); this.works.hidden = this.stonePurse.hidden = this.freePurse.hidden = !g.siege; this.shop[0].hidden = g.siege; this.shop[4].hidden = !g.siege; this.shop.forEach((b, i) => { b.dataset.tip = `${T.ROLE[BUY[i]]}. ${(g.siege && T.SIEGE_SKILL[BUY[i]]) || T.SKILL[BUY[i]]}`; }); } this.labelMap.forEach((c) => c.remove()); this.labelMap.clear(); this.placeMap.forEach((c) => c.remove()); this.placeMap.clear(); this.toasts.replaceChildren(); this.banner.className = 'banner'; this.tutorial.hidden = true; this.uiTip = false; this.tip(null); this.pings = []; this.keepKey = ''; this.pick.hidden = this.keep.hidden = true; this.root.classList.toggle('left-side', g !== null); }
+  bind(g: Game | null) { this.game = g; clearTimeout(this.talkT); this.talk.classList.remove('on'); if (g) { this.mapT = drawValley(this.mapBg, 440); this.hamlets = HAMLETS.map(() => el('i', { class: 'ham', html: ICON.pennant })); this.hams.replaceChildren(...this.hamlets); this.works.hidden = this.stonePurse.hidden = this.freePurse.hidden = !g.siege; this.shop[0].hidden = g.siege; for (const i of [4, 5, 6]) this.shop[i].hidden = !g.siege; this.shop.forEach((b, i) => { b.dataset.tip = `${T.ROLE[BUY[i]]}. ${(g.siege && T.SIEGE_SKILL[BUY[i]]) || T.SKILL[BUY[i]]}`; }); } this.labelMap.forEach((c) => c.remove()); this.labelMap.clear(); this.placeMap.forEach((c) => c.remove()); this.placeMap.clear(); this.toasts.replaceChildren(); this.banner.className = 'banner'; this.tutorial.hidden = true; this.uiTip = false; this.tip(null); this.pings = []; this.keepKey = ''; this.pick.hidden = this.keep.hidden = true; this.root.classList.toggle('left-side', g !== null); }
 
   update(s: Snapshot, g: Game) {
     this.food.textContent = String(s.stock.food); this.wood.textContent = String(s.stock.wood); this.clock.textContent = T.time(s.time);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MAP, GRANARIES, ROCKS, BRIDGES, CASTLES, FIELDS, H, HAMLETS, HOMES, HOUSES, ROADS, VILLAGE_R, W, bank, biomeAt, onBridge } from '../../../shared/map.ts';
 import { C, GROUND, Geo, U, VIS_GLSL, duskify, rng, solidMat } from './geo.ts';
 import { groundTexture } from './ground.ts';
+import { shore, steepness } from './coast.ts';
 import { LAND } from './theme.ts';
 
 const hash = (i: number, j: number) => { const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return n - Math.floor(n); };
@@ -11,12 +12,6 @@ function noise(x: number, z: number) {
 }
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** Uneven columns of rock, like basalt: every cell has its own edge and height. */
-function cliff(x: number, z: number) {
-  const s = 4.6, i = Math.floor(x / s), j = Math.floor(z / s); let best = 9, id = 0;
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const px = (i + a + 0.15 + hash(i + a, j + b) * 0.7) * s, pz = (j + b + 0.15 + hash(j + b, i + a + 7) * 0.7) * s, d = Math.hypot(px - x, pz - z); if (d < best) { best = d; id = hash(i + a + 3, j + b + 11); } }
-  return id;
-}
 /** How far roads and buildings are, on a coarse grid: the land is level around them. */
 const LV = 2; let LW = 0, LH = 0, LEVEL = new Float32Array(0);
 function settle() {
@@ -34,11 +29,13 @@ function rough(x: number, z: number) { let s = 0; for (const [a, b] of [[0, 0], 
 export function height(x: number, z: number): number {
   const p = { x, z }, k = level(x, z); let y = 0;
   if (k > 0.01) { const n = noise(x * 0.042 + 5, z * 0.042), m = noise(x * 0.11, z * 0.11 + 9); y = k * rough(x, z) * (Math.max(0, n - 0.32) * 6.4 + (m - 0.5) * 1.3); }
-  const ex = Math.max(0, Math.abs(x) - W / 2 + 2), north = Math.max(0, -z - H / 2 + 2), south = Math.max(0, z - H / 2 + 2), out = Math.max(ex * (1 - smooth(20, 90, z) * 0.75), north);
-  if (out > 0) { const id = cliff(x, z); y += (out > 0.8 + id * 5 ? 2.6 + id * 3.2 : 0) + (out > 11 + id * 6 ? 3 + id * 3.5 : 0) + smooth(20, 42, out) * 5; }
-  y += smooth(0, 12, south) * (0.5 + noise(x * 0.12, z * 0.12) * 1.4);
+  // The land ends in beaches, and here and there in cliffs that fall straight into the sea.
+  const s = shore(x, z); if (s < 13) {
+    const cut = steepness(x, z), up = y + cut * (0.8 + noise(x * 0.09, z * 0.09) * 2.2) * smooth(13, 7, s), beach = s > 0 ? THREE.MathUtils.lerp(-1.32, y + 0.15, smooth(0, 11, s)) : -1.32 - Math.min(3.4, -s * 0.3), edge = s > 1.6 + noise(x * 0.3, z * 0.3) * 2.4 ? up : -4.2;
+    y = cut > 0.5 ? edge : beach + (cut > 0 && s > 5 ? (up - beach) * cut * smooth(5, 9, s) : 0);
+  }
   const d = bank(p);
-  return THREE.MathUtils.lerp(-2.6, y, smooth(-0.6, 0.75 + Math.min(out, 6) * 0.3, d + (hash(Math.floor(x * 0.7), Math.floor(z * 0.7)) - 0.5) * 0.5));
+  return THREE.MathUtils.lerp(Math.min(-2.6, y), y, smooth(-0.6, 0.75, d + (hash(Math.floor(x * 0.7), Math.floor(z * 0.7)) - 0.5) * 0.5));
 }
 /** Height a unit stands at, bridges included. */
 export function standY(x: number, z: number): number {
@@ -61,7 +58,7 @@ export function buildTerrain(): THREE.Object3D {
   const tints = new Map(Object.entries(LAND).map(([n, l]) => [n, new THREE.Color(l.cliff)])), tint = (x: number, z: number) => tints.get(biomeAt({ x, z }))!;
   const face = (a: number, b: number, c: number) => {
     const x = (px[a] + px[b] + px[c]) / 3, z = (pz[a] + pz[b] + pz[c]) / 3, slope = Math.max(py[a], py[b], py[c]) - Math.min(py[a], py[b], py[c]), d = bank({ x, z });
-    const river = d < 1.5 && d > -4, k = slope > (river ? 0.42 : Math.abs(x) < W / 2 - 4 && Math.abs(z) < H / 2 - 4 ? 9 : 1.1) || d < -0.3 ? 1 : 0;
+    const river = d < 1.5 && d > -4, k = slope > (river ? 0.42 : Math.abs(x) < W / 2 - 4 && Math.abs(z) < H / 2 - 4 ? 9 : 1.25) || d < -0.3 ? 1 : 0;
     out.copy((river && Math.abs(x) < W / 2 ? soil : rock)[Math.floor(r() * 4)]).multiply(tint(x, z)).multiplyScalar(0.94 + r() * 0.12);
     const key = `${Math.floor((x + 500) / chunk)},${Math.floor((z + 500) / chunk)}`;
     let q = chunks.get(key); if (!q) chunks.set(key, (q = { p: [], c: [], k: [] }));
@@ -84,25 +81,27 @@ export function buildTerrain(): THREE.Object3D {
 function water() {
   const g0 = new THREE.PlaneGeometry(2 * GROUND.x, GROUND.n + GROUND.s, GROUND.x, (GROUND.n + GROUND.s) / 2).rotateX(-Math.PI / 2).toNonIndexed(), p = g0.attributes.position;
   // Keep only triangles near the river.
-  const pos: number[] = [], bk: number[] = [];
+  const pos: number[] = [], bk: number[] = [], sea: number[] = [];
   for (let i = 0; i < p.count; i += 3) {
-    const t = [0, 1, 2].map((k) => ({ x: p.getX(i + k), z: p.getZ(i + k) + (GROUND.s - GROUND.n) / 2 })), d = t.map(bank);
+    const t = [0, 1, 2].map((k) => ({ x: p.getX(i + k), z: p.getZ(i + k) + (GROUND.s - GROUND.n) / 2 })), e = t.map((q) => shore(q.x, q.z)), d = t.map((q, k) => Math.min(bank(q), e[k]));
     if (Math.min(...d) > 2.6) continue;
-    t.forEach((q, k) => { pos.push(q.x, 0, q.z); bk.push(d[k]); });
+    t.forEach((q, k) => { pos.push(q.x, 0, q.z); bk.push(d[k]); sea.push(smooth(9, -3, e[k])); });
   }
+  // The open sea in large squares, as far as the eye reaches.
+  { const X = GROUND.x, N = GROUND.n, S = GROUND.s, F = 1500, tile = (x0: number, x1: number, z0: number, z1: number) => { const nx = Math.ceil((x1 - x0) / 70), nz = Math.ceil((z1 - z0) / 70); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const a = x0 + ((x1 - x0) * i) / nx, b = x0 + ((x1 - x0) * (i + 1)) / nx, c = z0 + ((z1 - z0) * j) / nz, e = z0 + ((z1 - z0) * (j + 1)) / nz; for (const [x, z] of [[a, c], [a, e], [b, e], [a, c], [b, e], [b, c]]) { pos.push(x, 0, z); bk.push(-30); sea.push(1); } } }; tile(-F, F, -F, -N); tile(-F, F, S, F); tile(-F, -X, -N, S); tile(X, F, -N, S); }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aBank', new THREE.Float32BufferAttribute(bk, 1));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aBank', new THREE.Float32BufferAttribute(bk, 1)); g.setAttribute('aSea', new THREE.Float32BufferAttribute(sea, 1));
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: U, blending: THREE.NoBlending,
-    vertexShader: /* glsl */ `attribute float aBank; varying float vB; varying vec3 vW; uniform float uTime;
+    vertexShader: /* glsl */ `attribute float aBank, aSea; varying float vB, vS; varying vec3 vW; uniform float uTime;
       void main() { vec3 q = position; float u = 0.8 * q.x - 0.6 * q.z, v = 0.6 * q.x + 0.8 * q.z;
-        q.y = -1.25 + sin(u * 0.35 + uTime * 0.9) * 0.05; vB = aBank; vW = q; gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0); }`,
-    fragmentShader: /* glsl */ `varying float vB; varying vec3 vW; ${VIS_GLSL}
+        q.y = -1.25 + sin(u * 0.35 + uTime * 0.9) * 0.05; vB = aBank; vS = aSea; vW = q; gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0); }`,
+    fragmentShader: /* glsl */ `varying float vB, vS; varying vec3 vW; ${VIS_GLSL}
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       void main() { float u = 0.8 * vW.x - 0.6 * vW.z, v = 0.6 * vW.x + 0.8 * vW.z, t = uTime * 0.55;
         // Teal near the shallows, violet where the sky is reflected.
-        vec3 teal = mix(vec3(0.075, 0.235, 0.245), vec3(0.035, 0.125, 0.16), uDusk), blue = mix(vec3(0.075, 0.175, 0.265), vec3(0.045, 0.085, 0.165), uDusk), viol = mix(vec3(0.165, 0.215, 0.30), vec3(0.12, 0.085, 0.195), uDusk);
+        vec3 teal = mix(vec3(0.05, 0.27, 0.27), vec3(0.035, 0.125, 0.16), uDusk), blue = mix(vec3(0.045, 0.185, 0.30), vec3(0.045, 0.085, 0.165), uDusk), viol = mix(vec3(0.11, 0.22, 0.33), vec3(0.12, 0.085, 0.195), uDusk);
         float w = noise(vec2(u * 0.07 - t * 0.1, v * 0.16));
         vec3 c = mix(blue, viol, smoothstep(-30.0, 75.0, u + (w - 0.5) * 60.0)); c = mix(c, teal, smoothstep(0.45, 0.8, noise(vec2(u * 0.11 - t * 0.15, v * 0.2 + 7.0))) * 0.7);
         float n = noise(vec2(u * 0.16 - t * 0.5, v * 0.75 + noise(vec2(u * 0.12 - t * 0.3, v * 0.3)) * 2.6));
@@ -111,6 +110,15 @@ function water() {
         float l = abs(fract(v * 0.42 + noise(vec2(u * 0.1 - t * 0.35, v * 0.25)) * 1.5) - 0.5); c += vec3(0.16, 0.24, 0.31) * smoothstep(0.035, 0.0, l) * smoothstep(0.45, 0.8, noise(vec2(u * 0.2 - t * 0.9, v * 0.6 + 3.0)));
         float shore = -0.22 + sin(u * 0.9 + uTime * 0.8) * 0.1 + noise(vec2(u, v) * 0.8) * 0.25;
         c = mix(c, c * 0.72, smoothstep(-1.6, -0.5, vB)); c += vec3(0.15, 0.23, 0.28) * smoothstep(shore - 0.12, shore, vB) * 0.6;
+        if (vS > 0.001) {
+          // The sea: turquoise over the sand, deep blue farther out, swell, breakers that roll in, a few white caps.
+          vec2 p = vW.xz; float swell = noise(p * 0.035 + vec2(t * 0.12, t * 0.07)), chop = noise(p * vec2(0.22, 0.5) + vec2(t * 0.5, -t * 0.35)), fine = noise(p * vec2(0.7, 1.3) - vec2(t * 0.7, t * 0.4));
+          vec3 deep = mix(vec3(0.018, 0.115, 0.215), vec3(0.03, 0.06, 0.14), uDusk), mid = mix(vec3(0.03, 0.215, 0.31), vec3(0.05, 0.10, 0.19), uDusk), low = mix(vec3(0.085, 0.42, 0.42), vec3(0.09, 0.19, 0.26), uDusk);
+          vec3 s = mix(deep, mid, smoothstep(-34.0, -13.0, vB + (swell - 0.5) * 16.0)); s = mix(s, low, smoothstep(-13.0, -1.0, vB + (swell - 0.5) * 5.0)); s *= 0.82 + swell * 0.26 + (chop - 0.5) * 0.3; s += vec3(0.10, 0.17, 0.19) * smoothstep(0.66, 0.82, chop * 0.65 + fine * 0.35) * 0.55;
+          float near = 1.0 - smoothstep(130.0, 420.0, distance(cameraPosition, vW)); chop = mix(0.5, chop, 0.25 + near * 0.75); fine *= near; float roll = fract(vB * 0.085 + uTime * 0.05 + noise(p * 0.05) * 1.1), torn = noise(p * 0.42 + t * 0.15), br = smoothstep(0.86, 0.97, roll) * (1.0 - smoothstep(0.97, 1.0, roll)) * smoothstep(-20.0, -6.0, vB) * smoothstep(0.34, 0.6, torn);
+          float caps = smoothstep(0.80, 0.87, noise(p * vec2(0.16, 0.34) + vec2(t * 0.4, t * 0.2))) * smoothstep(0.5, 0.75, fine) * smoothstep(-8.0, -20.0, vB), wash = smoothstep(-1.9, -0.2, vB + sin(uTime * 0.7 + noise(p * 0.08) * 9.0) * 0.8) * smoothstep(0.3, 0.62, noise(p * 0.9 + t * 0.3) + 0.12);
+          s = mix(s, mix(vec3(0.62, 0.70, 0.70), vec3(0.34, 0.36, 0.46), uDusk), clamp(br * 0.75 + caps * 0.4 * near + wash * 0.8, 0.0, 0.9)); c = mix(c, s, vS);
+        }
         // Zero alpha tells the last pass where to draw reflections.
         gl_FragColor = vec4(dusk(c, vW), uPlain);
         #include <tonemapping_fragment>

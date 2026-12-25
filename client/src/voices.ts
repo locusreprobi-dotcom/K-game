@@ -52,6 +52,7 @@ const LINES = {
   'troll-die': 3,
   'cry-hurt': 4,
   'cry-die': 3,
+  'beast-dog': 2,
   'beast-wolf': 2,
   'beast-sheep': 2,
   'beast-deer': 2,
