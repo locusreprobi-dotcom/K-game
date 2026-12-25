@@ -27,13 +27,16 @@ export class Warlord {
   private next = 0; private plan: Plan[]; private tries = new Map<number, number>(); private busy = new Map<number, number>();
   private war: { since: number; force: number; on: number; walls: number } | null = null; private rest = 0; private again = 240; private manned = 0; private goal: { hamlet: number; until: number } | null = null;
   private side: Side; private level: 'easy' | 'normal'; private rnd: () => number;
-  constructor(side: Side, level: 'easy' | 'normal', rnd: () => number = Math.random) { this.side = side; this.level = level; this.rnd = rnd; this.plan = feed(LAYOUTS[Math.floor(rnd() * LAYOUTS.length) % LAYOUTS.length]); }
-  private to = (x: number, z: number): P => { const c = CASTLES[this.side], k = this.side ? -1 : 1; return { x: c.x + x * k, z: c.z + z * k }; };
+  constructor(side: Side, level: 'easy' | 'normal', rnd: () => number = Math.random, teams: readonly number[] = [0, 1]) { this.foes = teams.map((_, s) => s as Side).filter((s) => teams[s] !== teams[side]); this.side = side; this.level = level; this.rnd = rnd; this.plan = feed(LAYOUTS[Math.floor(rnd() * LAYOUTS.length) % LAYOUTS.length]); }
+  private to = (x: number, z: number): P => { const c = CASTLES[this.side], [a, b] = [[1, 1], this.duo ? [-1, -1] : [-1, 1], [-1, -1], [1, -1]][this.side]; return { x: c.x + x * a, z: c.z + z * b }; };
+  /** `foe` is the rival whose castle comes next: the closest one still standing. */
+  private foes: Side[]; private duo = true; private foe: Side = 0; private ours = (o: Side | null) => o !== null && !this.foes.includes(o);
 
+  due(time: number) { return time >= this.next; }
   think(s: Snapshot): Order[] {
-    if (s.time < this.next) return []; useMap('realm'); const easy = this.level === 'easy', out: Order[] = []; this.next = s.time + (easy ? 3 : 1.2) + this.rnd() * 0.5;
+    if (s.time < this.next) return []; this.duo = s.out.length < 3; useMap(this.duo ? 'realm' : 'crown'); { const c = CASTLES[this.side], left = this.foes.filter((q) => !s.out[q]); if (!left.length) return []; if (!left.includes(this.foe)) this.war = null; if (!this.war) this.foe = left.sort((p, q) => dist(CASTLES[p], c) - dist(CASTLES[q], c) + (this.rnd() - 0.5) * 40)[0]; } const easy = this.level === 'easy', out: Order[] = []; this.next = s.time + (easy ? 3 : 1.2) + this.rnd() * 0.5;
     const king = s.units.find((u) => u.role === 'king'); if (!king) return out;
-    const home = HOMES[this.side], yard = CASTLES[this.side], bows = s.units.filter((u) => u.role === 'archer'), men = [...s.units.filter((u) => FIGHT.includes(u.role)), ...bows.slice(6)], lads = s.units.filter((u) => u.role === 'ladder'), rams = s.units.filter((u) => u.role === 'ram'), foes = s.foes.filter((f) => f.role !== 'wolf' && f.role !== 'troll'), own = s.towers.filter((t) => t.side === this.side);
+    const home = HOMES[this.side], yard = CASTLES[this.side], bows = s.units.filter((u) => u.role === 'archer'), men = [...s.units.filter((u) => FIGHT.includes(u.role)), ...bows.slice(6)], lads = s.units.filter((u) => u.role === 'ladder'), rams = s.units.filter((u) => u.role === 'ram'), foes = s.foes.filter((f) => f.role !== 'wolf' && f.role !== 'troll'), own = s.towers.filter((t) => t.side === this.side); s = { ...s, towers: s.towers.filter((t) => t.side === this.side || this.foes.includes(t.side)) };
     this.build(s, own, out); this.buy(s, men.length, rams.length, bows.length, lads.length, own, out); this.garrison(s, bows.slice(0, 6), own, foes, out);
     if (dist(king, home) > 9 && king.mode !== 'fight' && this.free(king, s, 6)) out.push({ t: 'move', ids: [king.id], ...home });
 
@@ -41,17 +44,17 @@ export class Warlord {
     if (close.length && (!this.war || close.length > 3)) { const t = close.sort((a, b) => dist(a, yard) - dist(b, yard))[0]; this.send(s, army.filter((u) => dist(u, home) < 150), out, { t: 'attack', ids: [], target: t.id }, 3); return out; }
 
     // March when strong enough, go home when beaten.
-    const want = Math.min(easy ? 18 : 30, (easy ? 9 : 8) + s.time / (easy ? 90 : 52)), ready = men.filter((u) => u.hp > 0.6);
+    const want = this.duo ? Math.min(easy ? 18 : 30, (easy ? 9 : 8) + s.time / (easy ? 90 : 52)) : Math.min(easy ? 14 : 24, 6 + s.time / 70), ready = men.filter((u) => u.hp > 0.6);
     if (this.war && men.length < this.war.force * 0.3) { this.war = null; this.rest = s.time + (easy ? 120 : 60); this.send(s, [...men, ...rams], out, { t: 'move', ids: [], ...this.to(10, 38) }, 0); return out; }
-    if (!this.war && s.time > (easy ? 660 : 500) && s.time > this.rest && ready.length >= want && (rams.length > 0 || s.time > 2400)) this.war = { since: s.time, force: ready.length, on: 0, walls: 0 };
+    if (!this.war && s.time > (easy ? 660 : this.duo ? 500 : 400) && s.time > this.rest && ready.length >= want && (rams.length > 0 || s.time > 2400)) this.war = { since: s.time, force: ready.length, on: 0, walls: 0 };
     if (this.war) {
       // A quarter of the soldiers stays behind, or both castles would fall to each other at once.
-      const stay = new Set([...men].sort((a, b) => dist(a, yard) - dist(b, yard)).slice(0, easy ? 2 : Math.floor(men.length / 4)).filter((u) => dist(u, yard) < 90).map((u) => u.id)); this.attack(s, men.filter((u) => !stay.has(u.id)), army.filter((u) => !stay.has(u.id)), rams, out); if (this.war.on) for (const l of lads) if (l.mode !== 'work') { const t = s.towers.filter((q) => q.side !== this.side && isWall(q.kind) && !q.ladder && dist(q, l) < 70).sort((a, b) => dist(a, l) - dist(b, l))[0]; this.send(s, [l], out, t ? { t: 'attack', ids: [], target: t.key } : { t: 'move', ids: [], ...(rams[0] ?? HOMES[1 - this.side]) }, t ? 8 : 5); } return out; }
+      const stay = new Set([...men].sort((a, b) => dist(a, yard) - dist(b, yard)).slice(0, easy ? 2 : this.duo || s.time < 1200 ? Math.floor(men.length / 4) : 0).filter((u) => dist(u, yard) < 90).map((u) => u.id)); this.attack(s, men.filter((u) => !stay.has(u.id)), army.filter((u) => !stay.has(u.id)), rams, out); if (this.war.on) for (const l of lads) if (l.mode !== 'work') { const t = s.towers.filter((q) => q.side !== this.side && isWall(q.kind) && !q.ladder && dist(q, l) < 70).sort((a, b) => dist(a, l) - dist(b, l))[0]; this.send(s, [l], out, t ? { t: 'attack', ids: [], target: t.key } : { t: 'move', ids: [], ...(rams[0] ?? HOMES[this.foe]) }, t ? 8 : 5); } return out; }
     if (rams.length) this.send(s, rams.filter((u) => dist(u, this.to(18, 26)) > 14), out, { t: 'move', ids: [], ...this.to(18, 24) }, 8);
 
     // Otherwise the whole troop takes villages one by one, starting with the closest.
     if (men.length >= 3) {
-      if (!this.goal || s.time > this.goal.until || s.hamlets[this.goal.hamlet].owner === this.side) { const n = HAMLETS.map((h, i) => ({ i, d: dist(h, yard) })).filter((q) => s.hamlets[q.i].owner !== this.side && q.d < 270).sort((a, b) => a.d - b.d)[0]; this.goal = n ? { hamlet: n.i, until: s.time + 90 } : null; }
+      if (!this.goal || s.time > this.goal.until || this.ours(s.hamlets[this.goal.hamlet].owner)) { const n = HAMLETS.map((h, i) => ({ i, d: dist(h, yard) })).filter((q) => !this.ours(s.hamlets[q.i].owner) && q.d < (this.duo ? 270 : 210)).sort((a, b) => a.d - b.d)[0]; this.goal = n ? { hamlet: n.i, until: s.time + 90 } : null; }
       if (this.goal) { const h = HAMLETS[this.goal.hamlet]; this.send(s, army.filter((u) => dist(u, h) > 6), out, { t: 'move', ids: [], ...h }, 7); return out; }
     }
     this.send(s, army.filter((u) => dist(u, this.to(24, 36)) > 18), out, { t: 'move', ids: [], ...this.to(22, 36) }, 10); return out;
@@ -59,13 +62,13 @@ export class Warlord {
   /** The first archers keep watch on the walls, where the rival is closest. */
   private garrison(s: Snapshot, bows: MyUnit[], own: Snapshot['towers'], foes: Snapshot['foes'], out: Order[]) {
     const idle = bows.filter((u) => !u.high && u.mode === 'idle'); if (!idle.length || s.time < this.manned || !own.some((t) => (t.kind === 'gate' || t.kind === 'tower') && t.built === 1)) return; this.manned = s.time + 9;
-    const home = CASTLES[this.side], foe = foes.filter((f) => f.role !== 'peasant' && dist(f, home) < 90)[0] ?? HOMES[1 - this.side], w = own.filter((t) => isWall(t.kind) && t.built === 1 && t.id !== null).sort((a, b) => dist(a, foe) - dist(b, foe))[0]; if (w) out.push({ t: 'man', ids: idle.map((u) => u.id), id: w.id! });
+    const home = CASTLES[this.side], foe = foes.filter((f) => f.role !== 'peasant' && dist(f, home) < 90)[0] ?? HOMES[this.foe], w = own.filter((t) => isWall(t.kind) && t.built === 1 && t.id !== null).sort((a, b) => dist(a, foe) - dist(b, foe))[0]; if (w) out.push({ t: 'man', ids: idle.map((u) => u.id), id: w.id! });
   }
   private free(u: MyUnit, s: Snapshot, hold: number) { if ((this.busy.get(u.id) ?? 0) > s.time) return false; this.busy.set(u.id, s.time + hold); return true; }
   private send(s: Snapshot, us: MyUnit[], out: Order[], o: Extract<Order, { t: 'move' | 'attack' }>, hold: number) { const ids = us.filter((u) => hold === 0 || this.free(u, s, hold)).map((u) => u.id).slice(0, 80); if (ids.length) out.push({ ...o, ids }); }
 
   private attack(s: Snapshot, men: MyUnit[], army: MyUnit[], rams: MyUnit[], out: Order[]) {
-    const there = HOMES[1 - this.side], keep = CASTLES[1 - this.side], foe = s.foes.find((f) => f.role === 'king'), walls = s.towers.filter((t) => t.side !== this.side && t.kind !== 'trap');
+    const there = HOMES[this.foe], keep = CASTLES[this.foe], foe = s.foes.find((f) => f.role === 'king'), walls = s.towers.filter((t) => t.side !== this.side && t.kind !== 'trap');
     if (foe && men.some((u) => dist(u, foe) < 34)) this.send(s, army, out, { t: 'attack', ids: [], target: foe.id }, 3);
     else {
       // Rams are slow. Everybody meets before the last stretch, then walks beside them until there is a way in.
@@ -88,10 +91,11 @@ export class Warlord {
       if (p.kind === 'stone') { const soft = own.find((t) => isWall(t.kind) && t.level === 0 && t.up === null); if (!soft || soft.id === null) continue; need = 0; if ((s.stock.stone ?? 0) < 60) continue; order = { t: 'upgrade', id: soft.id }; }
       else if (p.kind === 'wall') { const a = this.to(...p.a), b = this.to(...p.b), miss = course(a, b).filter((t) => !things.some((q) => isWall(q.kind) && dist(q, t) < 0.5) && fits(t)); if (!miss.length) continue; need = Math.min(60, miss.length * cost.wall.wood); order = { t: 'wall', ids: [], ax: a.x, az: a.z, bx: b.x, bz: b.z }; }
       else { const q = snap(p.kind, this.to(p.x, p.z), things); if (things.some((t) => t.kind === p.kind && dist(t, q) < 3)) continue; need = cost[p.kind].wood; order = { t: 'build', ids: [], x: q.x, z: q.z, what: p.kind }; }
-      if (s.stock.wood < need) return; this.tries.set(i, (this.tries.get(i) ?? 0) + (p.kind === 'wall' ? 0.25 : 1)); this.busy.set(-1, s.time); out.push(order); return;
+      // Where wood is scarce, some of it is kept for soldiers and rams.
+      if (s.stock.wood < need + (!this.duo && s.time > 400 ? 46 : 0)) return; this.tries.set(i, (this.tries.get(i) ?? 0) + (p.kind === 'wall' ? 0.25 : 1)); this.busy.set(-1, s.time); out.push(order); return;
     }
     // Soldiers need beds: another cottage whenever the castle is full.
-    if (s.people >= s.limit - 1 && s.limit < CFG.siege.roomMax && s.stock.wood >= 15) { const n = own.filter((t) => t.kind === 'cottage').length, p = this.to(-44 - (n % 2) * 8, -48 - Math.floor((n % 6) / 2) * 8); out.push({ t: 'build', ids: [], x: p.x, z: p.z, what: 'cottage' }); return; }
+    if (s.people >= s.limit - 1 && s.limit < (this.duo ? CFG.siege.roomMax : CFG.siege.roomCrowd) && s.stock.wood >= 15) { const n = own.filter((t) => t.kind === 'cottage').length, p = this.to(-44 - (n % 2) * 8, -48 - Math.floor((n % 6) / 2) * 8); out.push({ t: 'build', ids: [], x: p.x, z: p.z, what: 'cottage' }); return; }
     const up = own.find((t) => t.kind === 'tower' && t.level < 2 && t.up === null), c = up && CFG.siege.towerUp[up.level]; if (up && c && up.id !== null && s.time > 300 && s.stock.wood > c.wood + 20 && (s.stock.stone ?? 0) >= c.stone) out.push({ t: 'upgrade', id: up.id });
   }
   private buy(s: Snapshot, men: number, rams: number, bows: number, lads: number, own: Snapshot['towers'], out: Order[]) {

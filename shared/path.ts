@@ -35,10 +35,10 @@ export function nearestFree(p: P): P {
 }
 
 /**
- * What was built during a match. Bits 1 and 2 are walls of the blue and the red side: others may break through, so paths lead
- * across them at a price. Bits 4 and 8 stop the blue and the red side for good, like houses and one's own walls.
+ * What was built during a match. The low four bits are walls of each side: rivals may break through, so paths lead
+ * across them at a price. The high four bits stop the friends of each side for good, like houses and one's own walls.
  */
-export const HARD = 12;
+export const HARD = 0xf0;
 export const newFence = () => new Uint8Array(N);
 export const cell = (p: P) => cj(p.z) * W + ci(p.x);
 export function clear(a: P, b: P, fence?: Uint8Array, bit = 0): boolean {

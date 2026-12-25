@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { Side } from '../../../shared/types.ts';
-import type { Skin } from '../skins.ts';
+import { PLAIN, type Skin } from '../skins.ts';
 import { cloak, costume, arm, hood, ladderGeo, logs, off } from './figure.ts';
-import { Geo, WORN } from './geo.ts';
+import { CORNER, Geo, WORN } from './geo.ts';
 import { shape } from './tower.ts';
 import { Beast } from './beasts.ts';
 import { trapGeo, wallGeo } from './fort.ts';
@@ -71,7 +71,7 @@ const made = new Map<string, string>(); let sheet: HTMLStyleElement | null = nul
 /** Draws the icons for both sides. `mine` is the side that the plain classes refer to. */
 export function drawIcons(r: THREE.WebGLRenderer, mine: Side) {
   const css: string[] = [], rule = (sel: string, k: string, url: string) => css.push(`${sel}.ic.${k}{background-image:url(${url})}`), get = (key: string, q: () => Shot) => { let u = made.get(key); if (!u) made.set(key, (u = shoot(r, q()))); return u; };
-  for (const side of [0, 1] as Side[]) { const s = WORN[side], all = people(s); for (const k of Object.keys(all)) { const u = get(`${s.name}${k}`, () => all[k]); if (side === mine) rule('', k, u); rule(side === mine ? '.ours ' : '.foe ', k, u); rule(side ? '.red ' : '.blue ', k, u); } }
-  const s = WORN[mine], t = things(mine); for (const k of Object.keys(t)) rule('', k, get(['tower', 'up', 'shield', 'wall', 'trap', 'fort', 'might', 'gate', 'barracks', 'cottage', 'ram', 'hut', 'farm', 'quarry'].includes(k) ? `${s.name}${k}` : k, () => t[k])); { const f = things((1 - mine) as Side); rule('.foe ', 'tower', get(`${WORN[1 - mine].name}tower`, () => f.tower)); }
+  for (const side of WORN.keys()) { if (WORN[side] === PLAIN) continue; const s = WORN[side], all = people(s); for (const k of Object.keys(all)) { const u = get(`${s.name}${k}`, () => all[k]); if (side === mine) rule('', k, u); if (side === mine) rule('.ours ', k, u); rule(`.${CORNER[side]} `, k, u); } }
+  const s = WORN[mine], t = things(mine); for (const k of Object.keys(t)) rule('', k, get(['tower', 'up', 'shield', 'wall', 'trap', 'fort', 'might', 'gate', 'barracks', 'cottage', 'ram', 'hut', 'farm', 'quarry'].includes(k) ? `${s.name}${k}` : k, () => t[k])); for (const side of WORN.keys()) if (side !== mine && WORN[side] !== PLAIN) rule(`.${CORNER[side]} `, 'tower', get(`${WORN[side].name}tower`, () => things(side as Side).tower));
   if (!sheet) document.head.append((sheet = document.createElement('style'))); sheet.textContent = css.join('\n');
 }

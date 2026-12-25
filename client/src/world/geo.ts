@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { H, W, onMap } from '../../../shared/map.ts';
-import { SKINS, type Skin } from '../skins.ts';
+import { PLAIN, SKINS, type Skin } from '../skins.ts';
 
 export const C = {
   grass: '#6f8a52', pine: '#3f7458', leaf: '#6b9a4c', path: '#b08d64', stone: '#7f8393', stoneLight: '#a0a3b0', stoneDark: '#5d6172',
@@ -8,19 +8,21 @@ export const C = {
   gold: '#d2a03c', skin: '#d9a986', steel: '#a9b0c2',
 };
 /** Skin of each side, and the plain team colour taken from it. */
-export const WORN: [Skin, Skin] = [SKINS[0], SKINS[1]];
-export const TEAM = [SKINS[0].main, SKINS[1].main];
+export const WORN: Skin[] = [SKINS[0], SKINS[1], SKINS[2], SKINS[3]];
+export const TEAM = WORN.map((s) => s.main);
+/** Class of each side in the style sheet. */
+export const CORNER = ['blue', 'red', 'green', 'amber'];
 /** Bright team colour for rings, dots and labels. */
 export const uiOf = (side: number) => WORN[side]?.ui ?? '#f0dcb0';
 /** Placeholders for scenery that is repainted whenever the skins change. */
-export const ROOF = ['@0', '@1'];
+export const ROOF = ['@0', '@1', '@2', '@3'];
 /** Forgets roofs of scenery that is gone: everything painted after `from`. */
 export const painted = () => PAINTED.length;
 export const unpaint = (from: number, to: number) => { PAINTED.splice(from, to - from); };
 const PAINTED: { col: THREE.BufferAttribute; base: Float32Array; marks: [number, number, number][] }[] = [];
-export function wear(a: number, b: number) {
-  WORN[0] = SKINS[a]; WORN[1] = SKINS[b]; TEAM[0] = SKINS[a].main; TEAM[1] = SKINS[b].main;
-  const c = [new THREE.Color(SKINS[a].roof), new THREE.Color(SKINS[b].roof)];
+export function wear(skins: Skin[]) {
+  for (let i = 0; i < 4; i++) { WORN[i] = skins[i] ?? PLAIN; TEAM[i] = WORN[i].main; }
+  const c = WORN.map((s) => new THREE.Color(s.roof));
   for (const q of PAINTED) { for (const [from, to, side] of q.marks) for (let i = from; i < to; i += 3) { q.col.array[i] = q.base[i] * c[side].r; q.col.array[i + 1] = q.base[i + 1] * c[side].g; q.col.array[i + 2] = q.base[i + 2] * c[side].b; } q.col.needsUpdate = true; }
 }
 
@@ -97,7 +99,7 @@ export class Geo {
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    if (this.marks.length) { PAINTED.push({ col: g.attributes.color as THREE.BufferAttribute, base: Float32Array.from(this.col), marks: this.marks }); const c = [0, 1].map((k) => new THREE.Color(WORN[k].roof)); for (const [f, t, k] of this.marks) for (let i = f; i < t; i += 3) { const a = g.attributes.color.array; a[i] *= c[k].r; a[i + 1] *= c[k].g; a[i + 2] *= c[k].b; } }
+    if (this.marks.length) { PAINTED.push({ col: g.attributes.color as THREE.BufferAttribute, base: Float32Array.from(this.col), marks: this.marks }); const c = WORN.map((k) => new THREE.Color(k.roof)); for (const [f, t, k] of this.marks) for (let i = f; i < t; i += 3) { const a = g.attributes.color.array; a[i] *= c[k].r; a[i + 1] *= c[k].g; a[i + 2] *= c[k].b; } }
     g.computeVertexNormals(); g.computeBoundingSphere();
     return g;
   }

@@ -6,6 +6,13 @@ export const ROLE: Record<Role, string> = { king: 'Król', knight: 'Rycerz', thi
 export const ROLE_ACC: Record<Role, string> = { king: 'króla', knight: 'rycerza', thief: 'szpiega', witch: 'wiedźmę', peasant: 'chłopa', tower: 'strażnicę', wall: 'mur', trap: 'wilczy dół', wolf: 'wilka', troll: 'trolla', gate: 'bramę', barracks: 'koszary', cottage: 'chatę', house: 'dom', lair: 'jaskinię', ram: 'taran', hut: 'chatę drwala', farm: 'farmę', quarry: 'kamieniołom', archer: 'łucznika', ladder: 'drabinę' };
 export const MANY: Record<Role, string> = { king: 'Król', knight: 'Rycerze', thief: 'Szpiedzy', witch: 'Wiedźmy', peasant: 'Chłopi', tower: 'Strażnice', wall: 'Mury', trap: 'Wilcze doły', wolf: 'Wilki', troll: 'Trolle', gate: 'Bramy', barracks: 'Koszary', cottage: 'Chaty', house: 'Domy', lair: 'Jaskinie', ram: 'Tarany', hut: 'Chaty drwali', farm: 'Farmy', quarry: 'Kamieniołomy', archer: 'Łucznicy', ladder: 'Drabiny' };
 export const SKY = { sun: 'Pogodnie', rain: 'Deszcz zmywa ślady', fog: 'Mgła: widać bliżej', storm: 'Burza zmywa ślady' } as const;
+/** Words for a ruler: who, whom, whose, to whom, with whom. */
+export const ruler = (queen = false) => (queen ? { nom: 'Królowa', acc: 'królową', gen: 'królowej', dat: 'królowej', ins: 'królową' } : { nom: 'Król', acc: 'króla', gen: 'króla', dat: 'królowi', ins: 'królem' });
+/** Names the own ruler everywhere. */
+export function crown(queen: boolean) { const r = ruler(queen); ROLE.king = MANY.king = r.nom; ROLE_ACC.king = r.acc; }
+export const fell = (queen: boolean) => (queen ? 'Twoja królowa poległa' : 'Twój król poległ');
+export const beaten = (queen: boolean) => (queen ? 'Wroga królowa pokonana' : 'Wrogi król pokonany');
+export const itIs = (queen: boolean) => (queen ? 'To wroga królowa!' : 'To wrogi król!');
 /** The one thing each role is for. */
 export const SKILL: Record<Role, string> = {
   king: 'Gdy zginie, przegrywasz.', knight: 'Zmiata wszystkich dookoła.', thief: 'Zagląda pod kaptury i dźga zajętych walką.', witch: 'Zrzuca ogień na całą grupę.', peasant: 'Zbiera i buduje.', tower: 'Strzela do wrogów w zasięgu.', wall: 'Przepuszcza tylko swoich.', trap: 'Rywal go nie widzi.', wolf: 'Pilnuje leża. ', troll: 'Bije mocno, ale strzeże skarbu. ', gate: 'Przepuszcza Twoich ludzi, zatrzymuje obcych.', barracks: 'Tu najmujesz żołnierzy.', cottage: 'Miejsce dla 8 ludzi.', house: 'Mieszka tu jeden pracownik wioski.', lair: 'Zburz ją, a bestie nie wrócą.', ram: 'Kruszy mury i domy. Ludzi nie rusza.', hut: 'Drwal ścina drzewa. Stawiaj blisko lasu.', farm: 'Dwoje ludzi uprawia zboże.', quarry: 'Tylko na jasnych skałach. Daje kamień.', archer: 'Strzela z daleka, a z muru jeszcze dalej.', ladder: 'Przystaw ją do wrogiego muru, a Twoi wejdą górą.',
@@ -13,14 +20,16 @@ export const SKILL: Record<Role, string> = {
 /** The same people do other things in the stronghold mode. */
 export const SIEGE_SKILL: Partial<Record<Role, string>> = { thief: 'Dźga zajętych walką i widzi wilcze doły.', tower: 'Baszta z łucznikami.', peasant: 'Sam przychodzi i sam znajduje pracę.', wall: 'Zatrzymuje wszystkich. Przeciągnij od rogu do rogu.' };
 const REALM = ['Wrzosowa Wioska', 'Jesienna Wioska', 'Śnieżna Wioska', 'Lodowa Wioska', 'Gliniana Wioska', 'Palmowa Wioska', 'Bagienna Wioska', 'Olchowa Wioska'];
-export const hamlet = (i: number) => (MAP === 'realm' ? REALM : HAMLET)[i];
+const CROWN = ['Lipowa Wioska', 'Śnieżna Wioska', 'Palmowa Wioska', 'Jesienna Wioska', 'Dębowe Pole', 'Lodowe Pole', 'Gliniane Pole', 'Klonowe Pole'];
+export const hamlet = (i: number) => (MAP === 'realm' ? REALM : MAP === 'crown' ? CROWN : MAP === 'glen' ? [...CROWN.slice(0, 4), 'Wyspa', ...CROWN.slice(4)] : HAMLET)[i];
 const HAMLET = ['Lipowa Wioska', 'Wyspa', 'Gliniana Wioska', 'Śnieżna Wioska', 'Bagienna Wioska', 'Lodowy Przysiółek', 'Olchowy Przysiółek'];
 export const DENIED = { food: 'Za mało zboża', wood: 'Za mało drewna', limit: 'Brak miejsca dla ludzi', barracks: 'Najpierw postaw koszary', stone: 'Za mało kamienia', hands: 'Brak wolnych ludzi. Postaw chatę', place: 'Tu nie można budować', many: 'Więcej już nie można' };
 export const BOON: Record<Boon, [string, string]> = { might: ['Dar siły', 'Twoi ludzie biją mocniej'], swift: ['Dar szybkości', 'Twoi ludzie biegną szybciej'], sight: ['Dar wzroku', 'Widzisz wszystkich w dolinie'] };
 export const BOON_COLOR: Record<Boon, string> = { might: '#ff8a5c', swift: '#7fe0ff', sight: '#ffe27a' };
+/** Why it is over, for the winners and for the others. */
 export const REASON: Record<EndReason, [string, string]> = {
-  king: ['Król rywala został pokonany.', 'Twój król został pokonany.'],
-  zone: ['Król rywala zgubił się we mgle.', 'Twój król zgubił się we mgle.'],
+  king: ['Ostatni wrogi władca został pokonany.', 'Twoja strona straciła władcę.'],
+  zone: ['Wrogi władca zgubił się we mgle.', 'Twój władca zgubił się we mgle.'],
   hamlets: ['Czas minął, a Ty masz więcej wiosek.', 'Czas minął, a rywal ma więcej wiosek.'],
   goods: ['Czas minął, a Ty masz większe zbiory.', 'Czas minął, a rywal ma większe zbiory.'],
   left: ['Rywal opuścił grę.', 'Opuszczono grę.'],
@@ -46,7 +55,7 @@ export const time = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t 
 export const LEVEL = { light: 'Łatwiej', even: 'Równo', heavy: 'Trudniej' } as const;
 export const LEVEL_INFO = { light: 'szybciej zbierasz, mocniej bijesz, więcej wytrzymujesz i masz większy zapas na start.', even: 'zwykłe zasady, bez ułatwień i utrudnień.', heavy: 'wolniej zbierasz, słabiej bijesz i mniej wytrzymujesz.' } as const;
 
-export const MODE: Record<GameMode, [string, string]> = { siege: ['Twierdza', 'Budujesz zamek od zera, wioski pracują dla Ciebie, a mury kruszy taran.'], hoods: ['Kaptury', 'Szukasz króla ukrytego wśród ludzi w kapturach.'] };
+export const MODE: Record<GameMode, [string, string]> = { siege: ['Twierdza', 'Budujesz zamek od zera, wioski pracują dla Ciebie, a mury kruszy taran.'], hoods: ['Kaptury', 'Szukasz władcy ukrytego wśród ludzi w kapturach.'] };
 export const SIEGE_RULES = [
   'Zaczynasz z wieżą i spichlerzem. Tych dwóch budowli nie da się zburzyć.', 'Budujesz na siatce, w dowolnym miejscu, które widzisz. Budynki powstają same.', 'Ludzie przychodzą do zamku, póki mają miejsce i zboże. Chata daje miejsce dla 8 osób, a na pracę czeka najwyżej 10.', 'Każdy sam znajduje pracę w chacie drwala, na farmie albo w kamieniołomie.',
   'Wolny człowiek z ogniska może zostać żołnierzem w koszarach.', 'Wszyscy jedzą zboże. Gdy go zabraknie, ludzie odchodzą.', 'Kamień wzmacnia mury i baszty. Kamieniołom stoi tylko na jasnych skałach.', 'Zajęta wioska pracuje dla Ciebie sama.',

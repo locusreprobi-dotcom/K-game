@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BRIDGES, FORESTS, HAMLETS, MAP, ROCKS, bank, biomeAt, dist, roadDist } from '../../../shared/map.ts';
+import { H, W, BRIDGES, FORESTS, HAMLETS, OPEN, ROCKS, bank, biomeAt, dist, roadDist } from '../../../shared/map.ts';
 import { blocked } from '../../../shared/path.ts';
 import type { P } from '../../../shared/types.ts';
 import { C, Geo, duskify, rng, solidMat } from './geo.ts';
@@ -26,7 +26,7 @@ function boat(g: Geo) {
 }
 /** Small things that make the open realm feel lived in. They stand where nobody may build and nobody bumps into them. */
 export function buildDetails(): THREE.Group {
-  const group = new THREE.Group(); if (MAP !== 'realm') return group; const r = rng(77);
+  const group = new THREE.Group(); if (!OPEN) return group; const r = rng(77);
   HAMLETS.forEach((h, k) => {
     const g = new Geo(90 + k); [85, 175, 265, 355].forEach((deg, i) => { const a = (deg * Math.PI) / 180 + (k % 2) * 0.1, p = { x: h.x + Math.cos(a) * 11.6, z: h.z + Math.sin(a) * 11.6 }; if (roadDist(p) < 2.6 || bank(p) < 2) return; const face = Math.atan2(h.x - p.x, h.z - p.z), what = (i + k) % 4; g.at(p.x, height(p.x, p.z), p.z, face, () => { if (what === 0) well(g, r); else if (what === 1) stall(g, r, CLOTH[k % 4]); else if (what === 2) cart(g, r, biomeAt(h) === 'desert' ? '#c98a4a' : '#d9b45c'); else { for (const [x, z] of [[0, 0], [0.9, 0.2], [0.4, 0.9]]) keg(g, x, 0, z); g.box(0.9, 0.8, 0.9, '#a07a50', -1.1, 0.4, 0.2, [0, 0.3, 0]); g.box(0.7, 0.6, 0.7, '#8f6b47', -1, 1.1, 0.2, [0, 0.6, 0]); } }); });
     const m = new THREE.Mesh(g.ground(0.66, 1.6).build(), solidMat()); m.castShadow = m.receiveShadow = true; group.add(m);
@@ -39,13 +39,13 @@ export function buildDetails(): THREE.Group {
       if (i < 2) put(p, a, () => { g.cyl(0.36, 0.44, 3.6, 8, '#6d5140', 0, 0.36, 0, [0, 0, Math.PI / 2], 0.1); g.cyl(0.3, 0.3, 0.05, 8, '#d8b283', 1.82, 0.36, 0, [0, 0, Math.PI / 2]); g.lump(0.4, '#7c9a55', -0.4, 0.66, 0, 0.2, 1, 0.35); g.cyl(0.12, 0.16, 0.9, 6, '#6d5140', -0.9, 0.85, 0.1, [0.3, 0, 0.6]); });
       else put(p, a, () => { for (let k = 0; k < 7; k++) { const b = k * 0.898, q = 0.16 + r() * 0.12, x = Math.cos(b) * 0.95, z = Math.sin(b) * 0.95; g.cyl(q * 0.35, q * 0.45, q * 2, 6, '#efe4d0', x, q, z); g.lump(q * 1.15, i === 2 ? '#c8463a' : '#c99a5a', x, q * 2.1, z, 0.04, 1, 0.6); } });
     }
-    BRIDGES.slice(0, 5).forEach((b, i) => { if (i % 2 !== half) return; for (let k = 0; k < 60; k++) { const a = r() * 6.283, d = 9 + r() * 9, p = { x: b.x + Math.cos(a) * d, z: b.z + Math.sin(a) * d }, q = bank(p); if (q > 0.6 && q < 1.5) { put(p, r() * 6.283, () => boat(g)); break; } } });
+    BRIDGES.slice(-8).forEach((b, i) => { if (i % 2 !== half) return; for (let k = 0; k < 60; k++) { const a = r() * 6.283, d = 9 + r() * 9, p = { x: b.x + Math.cos(a) * d, z: b.z + Math.sin(a) * d }, q = bank(p); if (q > 0.6 && q < 1.5) { put(p, r() * 6.283, () => boat(g)); break; } } });
     for (const q of ROCKS.slice((half * ROCKS.length) / 2, ((half + 1) * ROCKS.length) / 2)) { const a = r() * 6.283, p = { x: q.x + Math.cos(a) * 7.6, z: q.z + Math.sin(a) * 7.6 }; if (!blocked(p)) put(p, a, () => { cart(g, r, '#a8abb8'); g.cyl(0.05, 0.05, 1.5, 5, '#8a5f3c', 1.5, 0.75, 0.4, [0, 0, 0.3]); g.box(0.9, 0.12, 0.14, '#9aa2b4', 1.3, 1.45, 0.4, [0, 0, 0.3]); }); }
     const m = new THREE.Mesh(g.ground(0.66, 1.6).build(), solidMat()); m.castShadow = m.receiveShadow = true; group.add(m);
   }
   // Water lilies near the banks.
   const pad = new Geo(120); pad.cyl(0.5, 0.5, 0.05, 9, '#6fa05a', 0, 0, 0, undefined, 0.1); pad.cyl(0.32, 0.32, 0.05, 8, '#82b066', 0.72, 0, 0.35, undefined, 0.1); for (let i = 0; i < 6; i++) pad.cone(0.09, 0.32, 4, i % 2 ? '#f7dbe4' : '#ffffff', Math.cos(i * 1.047) * 0.12, 0.15, Math.sin(i * 1.047) * 0.12, [Math.sin(i * 1.047) * 0.6, 0, -Math.cos(i * 1.047) * 0.6]); pad.ball(0.07, '#f0c040', 0, 0.16, 0);
-  const at: P[] = []; for (let i = 0; i < 9000 && at.length < 120; i++) { const p = { x: (r() - 0.5) * 470, z: (r() - 0.5) * 350 }, b = bank(p); if (b < -0.9 && b > -2.2 && !['snow', 'desert'].includes(biomeAt(p)) && BRIDGES.every((q) => dist(q, p) > 8)) { at.push(p); for (let k = 0; k < 3; k++) { const q = { x: p.x + (r() - 0.5) * 3, z: p.z + (r() - 0.5) * 3 }; if (bank(q) < -0.7) at.push(q); } } }
+  const at: P[] = []; for (let i = 0; i < 9000 && at.length < 120; i++) { const p = { x: (r() - 0.5) * (W - 10), z: (r() - 0.5) * (H - 10) }, b = bank(p); if (b < -0.9 && b > -2.2 && !['snow', 'desert'].includes(biomeAt(p)) && BRIDGES.every((q) => dist(q, p) > 8)) { at.push(p); for (let k = 0; k < 3; k++) { const q = { x: p.x + (r() - 0.5) * 3, z: p.z + (r() - 0.5) * 3 }; if (bank(q) < -0.7) at.push(q); } } }
   const lily = new THREE.InstancedMesh(pad.build(), duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), at.length), o = new THREE.Object3D(); at.forEach((p, i) => { o.position.set(p.x, WATER + 0.05, p.z); o.rotation.y = r() * 6.28; o.scale.setScalar(0.7 + r() * 0.7); o.updateMatrix(); lily.setMatrixAt(i, o.matrix); }); lily.computeBoundingSphere(); group.add(lily); return group;
 }
 export let WATER = -1.05;

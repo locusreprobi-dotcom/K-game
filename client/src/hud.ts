@@ -6,7 +6,7 @@ import { CASTLE, type Game } from './game.ts';
 import { ICON } from './icons.ts';
 import { drawValley } from './minimap.ts';
 import * as T from './text.ts';
-import { uiOf } from './world/geo.ts';
+import { CORNER, uiOf } from './world/geo.ts';
 
 const ROLES: Role[] = ['king', 'knight', 'thief', 'witch', 'archer', 'peasant', 'ram', 'ladder'], BUY: Buyable[] = ['peasant', 'thief', 'witch', 'knight', 'archer', 'ram', 'ladder'], S = CFG.siege;
 /** The building bar of the stronghold mode. */
@@ -50,7 +50,7 @@ export class Hud {
     this.root.addEventListener('pointerout', (e) => { const t = (e.target as HTMLElement).closest?.('[data-tip]'), to = e.relatedTarget as Element | null; if (t && !t.contains(to)) { this.uiTip = false; this.tipBox.classList.remove('on'); } });
   }
   show(on: boolean) { this.root.hidden = !on; }
-  bind(g: Game | null) { this.game = g; if (g) { this.mapT = drawValley(this.mapBg, 440); this.hamlets = HAMLETS.map(() => el('i', { class: 'ham', html: ICON.pennant })); this.hams.replaceChildren(...this.hamlets); this.works.hidden = this.stonePurse.hidden = this.freePurse.hidden = !g.siege; this.shop[0].hidden = g.siege; for (const i of [4, 5, 6]) this.shop[i].hidden = !g.siege; this.shop.forEach((b, i) => { b.dataset.tip = `${T.ROLE[BUY[i]]}. ${(g.siege && T.SIEGE_SKILL[BUY[i]]) || T.SKILL[BUY[i]]}`; }); } this.labelMap.forEach((c) => c.remove()); this.labelMap.clear(); this.placeMap.forEach((c) => c.remove()); this.placeMap.clear(); this.toasts.replaceChildren(); this.banner.className = 'banner'; this.tutorial.hidden = true; this.uiTip = false; this.tip(null); this.pings = []; this.keepKey = ''; this.pick.hidden = this.keep.hidden = true; this.root.classList.toggle('left-side', g !== null); }
+  bind(g: Game | null) { this.game = g; if (g) { this.mapT = drawValley(this.mapBg, 440); this.hamlets = HAMLETS.map(() => el('i', { class: 'ham', html: ICON.pennant })); this.hams.replaceChildren(...this.hamlets); this.works.hidden = this.stonePurse.hidden = this.freePurse.hidden = !g.siege; this.shop[0].hidden = g.siege; for (const i of [4, 5, 6]) this.shop[i].hidden = !g.siege; const key = this.chips.get('king'); if (key) { key.setAttribute('aria-label', T.MANY.king); key.dataset.tip = `Tylko ${T.MANY.king.toLowerCase()} (Shift: bez nich)`; } { const i = QUICK.findIndex(([k]) => k === 'guard'); this.quick[i].dataset.tip = `Strzeż ${T.ruler(g.realms[g.me].look.queen).gen} (G)`; } this.shop.forEach((b, i) => { b.dataset.tip = `${T.ROLE[BUY[i]]}. ${(g.siege && T.SIEGE_SKILL[BUY[i]]) || T.SKILL[BUY[i]]}`; }); } this.labelMap.forEach((c) => c.remove()); this.labelMap.clear(); this.placeMap.forEach((c) => c.remove()); this.placeMap.clear(); this.toasts.replaceChildren(); this.banner.className = 'banner'; this.tutorial.hidden = true; this.uiTip = false; this.tip(null); this.pings = []; this.keepKey = ''; this.pick.hidden = this.keep.hidden = true; this.root.classList.toggle('left-side', g !== null); }
 
   update(s: Snapshot, g: Game) {
     this.food.textContent = String(s.stock.food); this.wood.textContent = String(s.stock.wood); this.clock.textContent = T.time(s.time);
@@ -58,7 +58,7 @@ export class Hud {
     if (this.sky.dataset.k !== s.weather) { this.sky.dataset.k = s.weather; this.sky.innerHTML = ICON[s.weather]; this.sky.dataset.tip = T.SKY[s.weather]; }
     this.people.textContent = `${g.siege ? s.people : s.units.length}/${s.limit}`; this.stone.textContent = String(s.stock.stone ?? 0); this.free.textContent = String(s.free); this.boon.hidden = !s.boon; if (s.boon) { const k = s.boon.kind; if (this.boon.dataset.k !== k) { this.boon.dataset.k = k; this.boon.firstElementChild!.innerHTML = ICON[k]; this.boon.dataset.tip = `${T.BOON[k][0]}. ${T.BOON[k][1]}`; } this.boon.lastElementChild!.textContent = String(s.boon.left); }
     const a = g.advice(); if (this.goalText.textContent !== a.text) { this.goalText.textContent = a.text; this.goalIcon.innerHTML = ICON[a.icon]; this.goal.classList.remove('new'); void this.goal.offsetWidth; this.goal.classList.add('new'); } this.goal.classList.toggle('urgent', !!a.urgent); this.goal.hidden = !this.tutorial.hidden;
-    s.hamlets.forEach((h, i) => { const e = this.hamlets[i]; e.className = `ham ${h.owner === null ? '' : h.owner ? 'red' : 'blue'} ${h.flag ? 'busy' : ''}`; e.dataset.tip = `${T.hamlet(i)}: ${h.owner === null ? 'niczyja' : h.owner === s.side ? 'Twoja' : 'rywala'}`; });
+    s.hamlets.forEach((h, i) => { const e = this.hamlets[i]; e.className = `ham ${h.owner === null ? '' : CORNER[h.owner]} ${h.flag ? 'busy' : ''}`; e.dataset.tip = `${T.hamlet(i)}: ${h.owner === null ? 'niczyja' : h.owner === s.side ? 'Twoja' : g.nameOf(h.owner)}`; });
     const idle = g.siege && !s.towers.some((t) => t.side === s.side && t.kind === 'barracks' && t.built === 1); if (g.siege) WORKS.forEach(([k], i) => { this.bricks[i].disabled = s.stock.wood < S.cost[k].wood; this.bricks[i].classList.toggle('on', g.placing === k); });
     const full = g.siege ? !s.free : s.units.length + s.queue.length >= s.limit;
     BUY.forEach((r, i) => { const b = this.shop[i], c = CFG.cost[r], q = s.queue.filter((v) => v.role === r); b.disabled = full || (idle && r !== 'peasant') || s.stock.food < c.food || s.stock.wood < c.wood; b.dataset.n = q.length ? String(q.length) : ''; (b.lastElementChild as HTMLElement).style.width = q.length ? `${(1 - Math.max(0, q[0].left) / (CFG.spawnTime - s.castle)) * 100}%` : '0'; });
@@ -94,7 +94,8 @@ export class Hud {
     for (const t of s.towers) if (t.kind !== 'wall' && t.kind !== 'gate') { x.fillStyle = uiOf(t.side); if (t.kind === 'trap') { x.beginPath(); x.arc(X(t.x), Z(t.z), 3, 0, 7); x.fill(); continue; } x.strokeStyle = '#17142a'; x.lineWidth = 2; x.fillRect(X(t.x) - 5, Z(t.z) - 5, 10, 10); x.strokeRect(X(t.x) - 5, Z(t.z) - 5, 10, 10); }
     const dot = (p: P, c: string, r: number, line = '#17142a') => { x.fillStyle = c; x.strokeStyle = line; x.lineWidth = 2; x.beginPath(); x.arc(X(p.x), Z(p.z), r, 0, 7); x.fill(); x.stroke(); };
     for (const w of s.folk) { x.fillStyle = '#fff'; x.beginPath(); x.arc(X(w.x), Z(w.z), 3, 0, 7); x.fill(); }
-    for (const f of s.foes) if (f.role === 'wolf' || f.role === 'troll') dot(f, '#d9c8a4', f.role === 'troll' ? 7 : 4); else dot(f, uiOf(1 - s.side), 6, '#fff');
+    for (const f of s.foes) if (f.role === 'wolf' || f.role === 'troll') dot(f, '#d9c8a4', f.role === 'troll' ? 7 : 4); else dot(f, uiOf(f.side), 6, '#fff');
+    for (const f of s.mates) dot(f, f.role === 'king' ? '#ffd15c' : uiOf(f.side), f.role === 'king' ? 6.5 : 5);
     for (const u of s.units) dot(u, u.role === 'king' ? '#ffd15c' : uiOf(s.side), u.role === 'king' ? 7 : 5.5, g.selected.has(u.id) ? '#fff' : '#17142a');
     this.pings = this.pings.filter((q) => now - q.t < 2600); for (const q of this.pings) { const a = ((now - q.t) % 870) / 870; x.strokeStyle = q.c; x.globalAlpha = 1 - a; x.lineWidth = 3; x.beginPath(); x.arc(X(q.p.x), Z(q.p.z), 5 + a * 26, 0, 7); x.stroke(); x.globalAlpha = 1; }
     if (g.kingSeen && s.time - g.kingSeen.time < 60) { const q = g.kingSeen.at; x.strokeStyle = '#ffd15c'; x.lineWidth = 4; x.beginPath(); x.arc(X(q.x), Z(q.z), 15 + Math.sin(now / 200) * 3, 0, 7); x.stroke(); }
@@ -130,7 +131,7 @@ export class Hud {
   private battle(g: Game) {
     const b = g.battle(); this.bat.parentElement!.hidden = !b; if (!b) return; const cls = b.share > 0.6 ? 'good' : b.share > 0.42 ? '' : 'bad', key = `${b.ours}${b.theirs}${cls}${b.beast}`;
     if (key !== this.batKey) { this.batKey = key; this.bat.className = `panel battle ${cls}`; this.bat.replaceChildren(el('span', { class: 'ours' }, el('i', { html: ICON.knight }), String(b.ours)), el('div', { class: 'tug' }, el('b')), el('span', { class: 'foe' }, String(b.theirs), el('i', { html: ICON[b.beast ?? 'unknown'] }))); }
-    const bar = this.bat.querySelector('.tug') as HTMLElement, t = bar.firstElementChild as HTMLElement; t.style.width = `${b.share * 100}%`; bar.style.background = uiOf(1 - g.snap!.side); t.style.background = uiOf(g.snap!.side); this.bat.onclick = () => g.lookAt(b.at.x, b.at.z);
+    const bar = this.bat.querySelector('.tug') as HTMLElement, t = bar.firstElementChild as HTMLElement; t.style.width = `${b.share * 100}%`; bar.style.background = uiOf(b.rival ?? g.rivals()[0]); t.style.background = uiOf(g.snap!.side); this.bat.onclick = () => g.lookAt(b.at.x, b.at.z);
   }
   private tipOff = 0; private tipOn = 0;
   /** Hint about the valley itself, after a short rest of the pointer. `html` holds only our own fixed sentences. */

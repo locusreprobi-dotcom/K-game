@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FORESTS } from '../../../shared/map.ts';
 import type { Print, Side } from '../../../shared/types.ts';
 import type { Built, Glow } from './buildings.ts';
-import { Geo, U, duskify, radialTexture, rng } from './geo.ts';
+import { Geo, TEAM, U, duskify, radialTexture, rng } from './geo.ts';
 import { height, standY } from './terrain.ts';
 
 const MAXP = 1400;
@@ -35,7 +35,7 @@ export class Effects {
   mists: THREE.Sprite[] = [];
   private foe = { value: new THREE.Color('#d8323c') }; private shots: { m: THREE.Mesh; a: THREE.Vector3; b: THREE.Vector3; t: number; life: number; arc: number }[] = [];
   /** Footprints wear the rival's colour; those of a king are golden. */
-  setFoe(side: Side) { this.foe.value.set(side ? '#c8202c' : '#1f5fd8'); }
+  setFoe(side: Side) { this.foe.value.set(TEAM[side]); }
 
   constructor(built: Built, glows: Glow[], time: () => number) {
     this.built = built; this.glows = glows; this.time = time;

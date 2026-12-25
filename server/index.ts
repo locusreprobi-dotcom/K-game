@@ -81,7 +81,7 @@ setInterval(() => {
 }, 15);
 setInterval(() => {
   const now = Date.now() / 1000;
-  for (const [code, r] of rooms) if (!r.seats.some((s) => s?.send) && now - r.emptySince > 180) rooms.delete(code);
+  for (const [code, r] of rooms) if (!r.used && now - r.emptySince > 180) rooms.delete(code);
 }, 20000);
 
 http.listen(PORT, () => console.log(`Kaptury: http://localhost:${PORT}`));

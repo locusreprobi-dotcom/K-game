@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CASTLES, CASTLE_SCALE, MAP } from '../../../shared/map.ts';
+import { CASTLES, CASTLE_SCALE, MAP, OPEN } from '../../../shared/map.ts';
 import type { Side, TowerView } from '../../../shared/types.ts';
 import { SIZE } from '../../../shared/siege.ts';
 import { ladderGeo } from './figure.ts';
 import { WILD, wildGeo, wildPart } from './beasts.ts';
 import { crowd } from './crowd.ts';
-import { KINDS, MOVING, WALK, barracksGeo, cottageGeo, farmGeo, gateGeo, hutGeo, leafGeo, quarryGeo, rampartGeo } from './strong.ts';
+import { KINDS, MOVING, PATCHES, patchAt, WALK, barracksGeo, cottageGeo, farmGeo, gateGeo, hutGeo, leafGeo, quarryGeo, rampartGeo } from './strong.ts';
 import { brazier, cloth, flag, masonry, slit, spire } from './parts.ts';
 import { C, Geo, ROOF, WORN, glowMat, rng, solidMat } from './geo.ts';
 
@@ -54,17 +54,17 @@ export function scaffoldGeo(kind: Kind, storey: number) {
 }
 /** Which of the looks a building at this place has. The same for both players. */
 export const look = (kind: Kind, x: number, z: number) => { const n = (KINDS as Partial<Record<Kind, number>>)[kind]; return n ? Math.floor((((Math.sin(Math.round(x) * 12.99 + Math.round(z) * 78.23) * 43758.55) % 1) + 1) % 1 * n) : 0; };
-export const MODEL: Record<Kind, (s: Side, level: number) => Geo> = { wall: (s, l) => (MAP === 'realm' ? rampartGeo(s, l) : wallGeo(s, l)), trap: trapGeo, gate: gateGeo, barracks: barracksGeo, cottage: cottageGeo, hut: hutGeo, farm: farmGeo, quarry: quarryGeo };
+export const MODEL: Record<Kind, (s: Side, level: number) => Geo> = { wall: (s, l) => (OPEN ? rampartGeo(s, l) : wallGeo(s, l)), trap: trapGeo, gate: gateGeo, barracks: barracksGeo, cottage: cottageGeo, hut: hutGeo, farm: farmGeo, quarry: quarryGeo };
 /** Everything that is built except towers. A wall or a pit in the valley. Walls sink like a gate when their own people pass. */
 export class Piece {
   root = new THREE.Group(); top = 3; tint = 0; ring = null; plain = true; private hull: THREE.Object3D | null = null; private fall = -1; private gate = 0; open = false; private built = 1; readonly crowdSide = WILD;
-  readonly owner: Side; readonly kind: Kind; private leaf: THREE.Object3D | null = null; private part: THREE.Object3D | null = null; private t = Math.random() * 9; private pop = 0; private frame: THREE.Object3D[] = []; /** Called once when the last plank is in place. */ onDone: (() => void) | null = null; private steps: THREE.Object3D | null = null; private crops: THREE.Object3D[] = []; private grown = [1, 1, 1];
-  /** Somebody harvests at `x`: that strip is cut down, and grows again later. */
-  reap(x: number, dt: number) { const i = x - this.root.position.x < -1.8 ? 0 : x - this.root.position.x < 1.8 ? 1 : 2; this.grown[i] = Math.max(0.1, this.grown[i] - dt * 0.42); }
+  readonly owner: Side; readonly kind: Kind; private leaf: THREE.Object3D | null = null; private part: THREE.Object3D | null = null; private t = Math.random() * 9; private pop = 0; private frame: THREE.Object3D[] = []; /** Called once when the last plank is in place. */ onDone: (() => void) | null = null; private steps: THREE.Object3D | null = null; private crops: THREE.Object3D[] = []; private grown = Array(PATCHES).fill(1) as number[];
+  /** The scythe or a hand reached (x, z): the patch right there falls, and grows again later. */
+  reap(x: number, z: number, all: boolean) { const i = patchAt(x - this.root.position.x, z - this.root.position.z); this.grown[i] = all ? 0.12 : Math.max(0.12, this.grown[i] - 0.45); }
   private readonly kindOf: number; busy = false; get side() { return WILD; } private shown = '';
   constructor(owner: Side, kind: Kind, x: number, y: number, z: number, rot: number) { this.owner = owner; this.kind = kind; this.kindOf = look(kind, x, z); this.root.position.set(x, y - 0.08, z); this.root.rotation.y = rot; this.top = { wall: 3, trap: 0.5, gate: 6, barracks: 6.5, cottage: 5.5, hut: 4, farm: 3.5, quarry: 4.5 }[kind]; crowd.people.add(this); }
   set(level: number, built: number, busy: boolean) {
-    const v = this.kindOf || level, key = `${this.kind}${MAP}${WORN[this.owner].name}${v}`; if (this.built < 1 && built === 1) { this.pop = 1; this.onDone?.(); } if (key !== this.shown) { this.shown = key; this.root.clear(); this.frame = []; this.steps = null; this.hull = wildPart(wildGeo(key, () => (this.kind === 'farm' ? farmGeo(this.owner, v, 'yard') : MODEL[this.kind](this.owner, v))), this.root); const mv = MOVING[this.kind]; if (mv) { this.part = wildPart(wildGeo(`mv${this.kind}${WORN[this.owner].name}`, () => mv.geo(this.owner)), this.hull, ...mv.at); this.part.rotation.y = mv.turn; } this.crops = this.kind === 'farm' ? [0, 1, 2].map((i) => wildPart(wildGeo(`${key}c${i}`, () => farmGeo(this.owner, v, i)), this.hull!)) : []; this.leaf = this.kind === 'gate' ? wildPart(wildGeo(`leaf${level}`, () => leafGeo(level)), this.hull) : null; } this.built = built;
+    const v = this.kindOf || level, key = `${this.kind}${MAP}${WORN[this.owner].name}${v}`; if (this.built < 1 && built === 1) { this.pop = 1; this.onDone?.(); } if (key !== this.shown) { this.shown = key; this.root.clear(); this.frame = []; this.steps = null; this.hull = wildPart(wildGeo(key, () => (this.kind === 'farm' ? farmGeo(this.owner, v, 'yard') : MODEL[this.kind](this.owner, v))), this.root); const mv = MOVING[this.kind]; if (mv) { this.part = wildPart(wildGeo(`mv${this.kind}${WORN[this.owner].name}`, () => mv.geo(this.owner)), this.hull, ...mv.at); this.part.rotation.y = mv.turn; } this.crops = this.kind === 'farm' ? Array.from({ length: PATCHES }, (_, i) => wildPart(wildGeo(`crop${v}/${i}`, () => farmGeo(this.owner, v, i)), this.hull!)) : []; this.leaf = this.kind === 'gate' ? wildPart(wildGeo(`leaf${level}`, () => leafGeo(level)), this.hull) : null; } this.built = built;
     // First the scaffolding, storey by storey; the whole building appears when the work is done.
     if (built < 1 && !this.frame.length) this.frame = (this.kind === 'farm' || this.kind === 'trap' ? [0] : this.kind === 'wall' ? [0, 1] : [0, 1, 2]).map((i) => wildPart(wildGeo(`sc${this.kind}${i}`, () => scaffoldGeo(this.kind, i)), this.root)); if (built >= 1 && this.frame.length) { for (const f of this.frame) this.root.remove(f); this.frame = []; } this.frame.forEach((f, i) => { f.visible = built >= (i / this.frame.length) * 0.85; }); if (this.hull) this.hull.visible = built >= 1; void busy;
   }
@@ -73,7 +73,7 @@ export class Piece {
   collapse() { this.fall = 0; }
   update(dt: number) {
     if (this.fall >= 0) { this.fall += dt; this.root.position.y -= dt * 2.6; this.root.rotation.z = this.fall * 0.5; return this.fall < 1.3; }
-    this.gate += ((this.open ? 1 : 0) - this.gate) * Math.min(1, dt * 7); this.t += dt; this.pop = Math.max(0, this.pop - dt * 2.2); this.crops.forEach((c, i) => { this.grown[i] = Math.min(1, this.grown[i] + dt / 26); if (this.kindOf === 2) c.visible = this.grown[i] > 0.45; else c.scale.y = this.grown[i]; }); if (this.part) MOVING[this.kind]!.move(this.part, this.t, this.busy); if (this.hull) { const p = this.pop, b = Math.sin(p * Math.PI * 2) * p * 0.09; this.hull.scale.set(1 - b * 0.6, 1 + b, 1 - b * 0.6); if (this.leaf) this.leaf.position.y = this.gate * 3.1; else this.hull.position.y = -this.gate * 2.75; } return true;
+    this.gate += ((this.open ? 1 : 0) - this.gate) * Math.min(1, dt * 7); this.t += dt; this.pop = Math.max(0, this.pop - dt * 2.2); this.crops.forEach((c, i) => { this.grown[i] = Math.min(1, this.grown[i] + dt / 34); const now = c.userData.h ?? 1, h = now + (this.grown[i] - now) * Math.min(1, dt * 9); c.userData.h = h; if (this.kindOf === 2) c.visible = h > 0.5; else c.scale.y = h; }); if (this.part) MOVING[this.kind]!.move(this.part, this.t, this.busy); if (this.hull) { const p = this.pop, b = Math.sin(p * Math.PI * 2) * p * 0.09; this.hull.scale.set(1 - b * 0.6, 1 + b, 1 - b * 0.6); if (this.leaf) this.leaf.position.y = this.gate * 3.1; else this.hull.position.y = -this.gate * 2.75; } return true;
   }
   dispose() { crowd.people.delete(this); }
 }
@@ -81,7 +81,7 @@ export class Piece {
 /** What every level adds to a castle: roofs and hoardings, then an outer ring, then the golden spire. */
 export function buildForts(): { group: THREE.Group; tiers: THREE.Group[][] } {
   const group = new THREE.Group(), mat = solidMat(), glow = glowMat(), T = 9.7;
-  const tiers = [0, 1].map((side) => {
+  const tiers = CASTLES.map((_, side) => {
     const q = CASTLES[side], root = new THREE.Group(), team = ROOF[side]; root.position.set(q.x, 0, q.z); root.rotation.y = q.rot; root.scale.setScalar(CASTLE_SCALE); group.add(root); const corners: [number, number, number][] = [[-T, -T, 8.6], [T, -T, 8.6], [-T, T, 7.4], [T, T, 7.4]];
     return [0, 1, 2].map((lv) => {
       const g = new Geo(70 + lv), l = new Geo(1);

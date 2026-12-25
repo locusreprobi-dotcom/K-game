@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CFG } from '../../shared/config.ts';
-import { ISLE, ROCKS, GRANARIES, HOUSES, CASTLES, SHRINES, FORESTS, HAMLETS, HOMES, FIELDS, NEAR_WOOD, SITES, VILLAGE_R, inSite, bank, dist, inCastle, onBridge, roadDist } from '../../shared/map.ts';
-import type { Build, Buyable, Foe, GameEvent, GameMode, Level, MyUnit, Order, P, Role, Side, Snapshot, Summary, TowerView } from '../../shared/types.ts';
+import { HOME_HAMLET, HOUSE_OF, ISLE, ROCKS, GRANARIES, CASTLES, SHRINES, FORESTS, HAMLETS, HOMES, FIELDS, NEAR_WOOD, SITES, VILLAGE_R, inSite, bank, dist, anyCastle, onBridge, roadDist } from '../../shared/map.ts';
+import type { Build, Buyable, Foe, GameEvent, GameMode, MyUnit, Order, P, Realm, Role, Side, Snapshot, Summary, TowerView } from '../../shared/types.ts';
 import type { Music } from './music.ts';
 import type { Sfx, Surface } from './sfx.ts';
 import * as T from './text.ts';
@@ -16,7 +16,8 @@ import { Tension } from './tension.ts';
 import type { Stage } from './world/stage.ts';
 import { Sim } from '../../shared/sim.ts';
 import { Tower, shape as towerShape } from './world/tower.ts';
-import { U, uiOf } from './world/geo.ts';
+import { CORNER, U, uiOf } from './world/geo.ts';
+import { WILD } from './world/crowd.ts';
 import { standY } from './world/terrain.ts';
 
 type Place = Build | 'wall';
@@ -27,13 +28,13 @@ const isBeast = (r?: Role | null) => r === 'wolf' || r === 'troll';
 const dayAt = (t: number) => { const k = Math.max(0, Math.min(1, (t - 540) / 360)); return k * k * (3 - 2 * k) * 0.9; };
 /** `tower` holds this value while the own castle is selected. */
 export const CASTLE = -1;
-interface Actor { fig: Figure | Beast | Ram; buf: { t: number; x: number; z: number }[]; gone: number; mine: MyUnit | null; foe: Foe | null; step: number; chop: number; hold: number; wait: number; nap: number; x: number; z: number; lift: number; shot: number; id: number; px: number; pz: number; ox: number; oz: number; duty: Duty | null; think: number; leap: number }
+interface Actor { fig: Figure | Beast | Ram; buf: { t: number; x: number; z: number }[]; gone: number; mine: MyUnit | null; foe: Foe | null; mate: Foe | null; step: number; chop: number; hold: number; wait: number; nap: number; x: number; z: number; lift: number; shot: number; id: number; px: number; pz: number; ox: number; oz: number; duty: Duty | null; think: number; leap: number }
 const DELAY = 0.14, s0 = (t: number) => t.toFixed(1);
 /** What to do next, in one sentence, with a place to look at. */
 export interface Advice { icon: 'king' | 'archer' | 'ladder' | 'food' | 'wood' | 'flag' | 'eye' | 'knight' | 'peasant' | 'shield' | 'tower' | 'fight' | 'chest' | 'fort' | 'might' | 'barracks' | 'cottage' | 'wall' | 'gate' | 'ram' | 'hut' | 'farm' | 'quarry'; text: string; at: P | null; pick?: number[]; urgent?: boolean }
 export const FIGHTERS: Role[] = ['knight', 'thief', 'witch', 'archer'];
 
-const surface = (p: P): Surface => (onBridge(p) ? 'wood' : inCastle(0, p) || inCastle(1, p) ? 'stone' : roadDist(p) < 2 ? 'dirt' : bank(p) < 1.6 ? 'mud' : 'grass');
+const surface = (p: P): Surface => (onBridge(p) ? 'wood' : anyCastle(p) ? 'stone' : roadDist(p) < 2 ? 'dirt' : bank(p) < 1.6 ? 'mud' : 'grass');
 /** What a listener at this point would hear, from 0 to 1. */
 export function soundscape(p: P, zoom: number) {
   const near = Math.max(0.25, 1 - Math.max(0, zoom - 30) / 130), fall = (d: number, r: number) => Math.max(0, 1 - Math.max(0, d) / r);
@@ -52,18 +53,25 @@ export class Game {
   private mouse = { x: innerWidth / 2, y: innerHeight / 2, in: false }; private drag: { x: number; y: number; on: boolean } | null = null; private pan: { x: number; y: number; x0: number; y0: number; moved: boolean; order: boolean } | null = null; private leftAt = 0;
   private marker: THREE.Mesh; private ended: { t: number; at: P | null } | null = null; private off = new AbortController(); 
   private stage: Stage; private hud: Hud; private sfx: Sfx; private music: Music; private send: (o: Order) => void;
-  edgePan = true;
+  edgePan = true; /** Told when the player switches it with a key. */ onEdge: ((on: boolean) => void) | null = null;
 
-  private levels: [Level, Level]; readonly siege: boolean; private tension = new Tension(); private stand: Thing[] = [];
-  constructor(mode: GameMode, side: Side, levels: [Level, Level], stage: Stage, hud: Hud, sfx: Sfx, music: Music, send: (o: Order) => void) {
-    this.siege = mode === 'siege'; this.stand = this.siege ? standing() : []; stage.stands?.reset(); this.side = side; this.levels = levels; this.stage = stage; this.hud = hud; this.sfx = sfx; this.music = music;
+  readonly realms: Realm[]; readonly siege: boolean; private tension = new Tension(); private stand: Thing[] = [];
+  constructor(mode: GameMode, side: Side, realms: Realm[], stage: Stage, hud: Hud, sfx: Sfx, music: Music, send: (o: Order) => void) {
+    this.siege = mode === 'siege'; this.stand = this.siege ? standing() : []; stage.stands?.reset(); this.side = side; this.realms = realms; this.stage = stage; this.hud = hud; this.sfx = sfx; this.music = music;
     this.send = (o) => { send(o); if (!('ids' in o) && o.t !== 'crown') return; const ids = 'ids' in o ? o.ids : [o.id]; this.told = { ids: new Set(ids), t: performance.now() }; this.answer(o, ids); };
-    stage.fx.clear(); stage.fx.lift = (x, z) => this.actorNear(x, z)?.lift ?? 0; stage.dogs.master = (k) => { if (!this.siege) return null; for (const a of this.actors.values()) if (a.fig.role === 'king' && a.fig.side === k && a.lift < 0.5) return a; return null; }; stage.danger = (i) => { const h = HAMLETS[i]; for (const a of this.actors.values()) if (a.fig.mode === 'fight' && Math.abs(a.x - h.x) < 22 && Math.abs(a.z - h.z) < 22) return true; return false; }; stage.woods.reset(); stage.wonders.clear(); stage.setFort(0, 0); stage.setFort(1, 0); stage.folk = this.actors.values(); stage.fx.setFoe((1 - side) as Side); stage.orbit = null; stage.look(HOMES[side].x * 0.97, HOMES[side].z * 0.97, this.siege ? 96 : 74, false); stage.setTime(0);
+    stage.fx.clear(); stage.fx.lift = (x, z) => this.actorNear(x, z)?.lift ?? 0; stage.dogs.master = (k) => { if (!this.siege) return null; for (const a of this.actors.values()) if (a.fig.role === 'king' && a.fig.side === k && a.lift < 0.5) return a; return null; }; stage.danger = (i) => { const h = HAMLETS[i]; for (const a of this.actors.values()) if (a.fig.mode === 'fight' && Math.abs(a.x - h.x) < 22 && Math.abs(a.z - h.z) < 22) return true; return false; }; stage.woods.reset(); stage.wonders.clear(); realms.forEach((_, s) => stage.setFort(s as Side, 0)); stage.dogs.onBark = (p) => this.sfx.voices.world('dachshund', 0.2 * Math.max(0.3, this.near(p)), 5, 0.96 + Math.random() * 0.1); stage.folk = this.actors.values(); stage.fx.setFoe(this.rivals()[0]); stage.orbit = null; stage.look(HOMES[side].x * 0.97, HOMES[side].z * 0.97, this.siege ? 96 : 74, false); stage.setTime(0);
     this.marker = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.1, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd58a', transparent: true, depthTest: false, toneMapped: false })); this.marker.visible = false; this.marker.renderOrder = 9; stage.scene.add(this.marker);
     this.reach = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: 0.85, depthTest: false, toneMapped: false })); this.reach.visible = false; this.reach.renderOrder = 9; stage.scene.add(this.reach); stage.sky2.onThunder = () => sfx.thunder();
     this.listen();
   }
-  dispose() { this.off.abort(); this.stage.wonders.clear(); this.stage.folk = []; for (const m of this.line) this.stage.scene.remove(m); this.stage.sky2.onThunder = null; this.stage.weather = 'sun'; for (const k of this.keeps.values()) { this.stage.scene.remove(k.t.root); k.t.dispose(); } for (const t of this.ruins) { this.stage.scene.remove(t.root); t.dispose(); } if (this.ghost) this.stage.scene.remove(this.ghost.root); this.stage.scene.remove(this.reach, this.threads); if (this.edgeBox) this.stage.scene.remove(this.edgeBox); if (this.grid) { this.stage.scene.remove(this.grid); this.grid.geometry.dispose(); } if (this.shape) this.stage.scene.remove(this.shape); document.body.classList.remove('aiming'); this.endPan(); for (const a of [...this.actors.values(), ...this.dying]) this.remove(a); this.stage.scene.remove(this.marker); U.uZone.value = 999; this.stage.setVision(null); this.stage.setHamlets(null); }
+  /** Do we play together with this side? */
+  friend(s: number) { return s === this.side || this.realms[s]?.team === this.realms[this.side].team; }
+  /** Rivals still in the game, the closest first. */
+  rivals(): Side[] { const h = HOMES[this.side], all = this.realms.map((_, s) => s as Side).filter((s) => !this.friend(s)), left = all.filter((s) => !this.snap?.out[s]); return (left.length ? left : all).sort((a, b) => dist(HOMES[a], h) - dist(HOMES[b], h)); }
+  nameOf(s: number) { return this.realms[s]?.name || 'Rywal'; }
+  get me() { return this.side; }
+  private get duel() { return this.realms.length < 3; }
+  dispose() { this.off.abort(); this.stage.dogs.onBark = null; this.stage.wonders.clear(); this.stage.folk = []; for (const m of this.line) this.stage.scene.remove(m); this.stage.sky2.onThunder = null; this.stage.weather = 'sun'; for (const k of this.keeps.values()) { this.stage.scene.remove(k.t.root); k.t.dispose(); } for (const t of this.ruins) { this.stage.scene.remove(t.root); t.dispose(); } if (this.ghost) this.stage.scene.remove(this.ghost.root); this.stage.scene.remove(this.reach, this.threads); if (this.edgeBox) this.stage.scene.remove(this.edgeBox); if (this.grid) { this.stage.scene.remove(this.grid); this.grid.geometry.dispose(); } if (this.shape) this.stage.scene.remove(this.shape); document.body.classList.remove('aiming'); this.endPan(); for (const a of [...this.actors.values(), ...this.dying]) this.remove(a); this.stage.scene.remove(this.marker); U.uZone.value = 999; this.stage.setVision(null); this.stage.setHamlets(null); }
   private remove(a: Actor) { a.fig.hide(); }
   mark(p: P | null) { this.marker.visible = !!p; if (p) this.marker.position.set(p.x, standY(p.x, p.z) + 0.3, p.z); }
 
@@ -79,7 +87,7 @@ export class Game {
       seen.add(key);
       let a = this.actors.get(key);
       if (!a) {
-        a = { fig: role === 'wolf' || role === 'troll' ? new Beast(role, u) : role === 'ram' ? new Ram(side) : new Figure(side), buf: [], gone: 0, mine: null, foe: null, step: 0, chop: 0, hold: 0, wait: 0, nap: this.actors.size % 3, x: u.x, z: u.z, lift: 0, shot: 0, id: Number(/\d+/.exec(key)?.[0] ?? 0), px: u.x, pz: u.z, ox: 0, oz: 0, duty: null, think: Math.random() * 0.3, leap: 0 }; a.fig.root.position.set(u.x, standY(u.x, u.z), u.z); a.fig.heading = Math.atan2(-u.x, -u.z); a.fig.root.rotation.y = a.fig.heading;
+        a = { fig: role === 'wolf' || role === 'troll' ? new Beast(role, u) : role === 'ram' ? new Ram(side) : new Figure(side), buf: [], gone: 0, mine: null, foe: null, mate: null, step: 0, chop: 0, hold: 0, wait: 0, nap: this.actors.size % 3, x: u.x, z: u.z, lift: 0, shot: 0, id: Number(/\d+/.exec(key)?.[0] ?? 0), px: u.x, pz: u.z, ox: 0, oz: 0, duty: null, think: Math.random() * 0.3, leap: 0 }; a.fig.root.position.set(u.x, standY(u.x, u.z), u.z); a.fig.heading = Math.atan2(-u.x, -u.z); a.fig.root.rotation.y = a.fig.heading;
         this.actors.set(key, a); if (a.fig instanceof Figure) { const who = a, f = a.fig; f.kind = Math.floor(Math.abs(Math.sin(a.id * 12.9898 + 4.1) * 43758.5)) % 4; f.trade = this.siege && role === 'peasant' ? 'none' : null; f.onBeat = (t) => this.beat(who, t); } a.fig.ring = { size: role === 'troll' || role === 'ram' ? 1.9 : 1, color: new THREE.Color(isBeast(role) ? '#f0dcb0' : uiOf(side)) }; a.fig.show();
       }
       if (a.fig.masked && !u.masked) this.sfx.hood();
@@ -88,7 +96,8 @@ export class Game {
       return a;
     };
     for (const u of s.units) { const a = put(`m${u.id}`, s.side, u, u.role); a.mine = u; a.fig.own = true; a.fig.load = u.load; }
-    for (const f of s.foes) { const a = put(`f${f.id}`, (1 - s.side) as Side, f, f.role ?? null); a.foe = f; a.fig.load = f.load; }
+    for (const f of s.foes) { const a = put(`f${f.id}`, isBeast(f.role) ? WILD : f.side, f, f.role ?? null); a.foe = f; a.fig.load = f.load; }
+    for (const f of s.mates) { const a = put(f.id, f.side, f, f.role!); a.mate = f; a.fig.own = true; a.fig.load = f.load; }
     for (const w of s.folk) { const a = put(`w${w.id}`, s.side, { ...w, masked: false }, 'peasant'); a.fig.own = true; a.fig.load = w.load; }
     for (const [i, hp] of s.standing) if (this.stage.stands?.set(i, hp)) { const q = this.stand[i]; this.stage.fx.burst(q.x, q.z, q.kind === 'lair' ? '#8f8580' : '#a5815a', 34, 9); this.sfx.fall(1); this.sfx.tree(this.near(q)); this.stage.shake(0.35 * this.near(q)); }
     for (const [k, a] of this.actors) if (!seen.has(k)) {
@@ -99,7 +108,7 @@ export class Game {
     for (const q of s.prints) if (q.king && q.age < 50 && (!this.crownAt || s.time - q.age > this.crownAt.time)) { if (!this.crownAt || s.time - this.crownAt.time > 45) { this.hud.toast('Złote ślady!', 'good'); this.hud.ping(q, '#ffd15c'); } this.crownAt = { at: { x: q.x, z: q.z }, time: s.time - q.age }; }
     this.stage.fx.addPrints(s.prints); this.stage.weather = s.weather;
     const w = this.stage.wonders, there = w.setChests(s.chests); for (const k of w.chestKeys()) if (!there.has(k)) { const [x, z] = k.split(',').map(Number), taken = s.events.some((e) => e.e === 'chest' && Math.abs(e.x - x) + Math.abs(e.z - z) < 0.1); if (taken || s.units.some((u) => dist(u, { x, z }) < 14)) w.drop(k, taken); }
-    w.shine(s.shrines); this.stage.setFort(s.side, s.castle); if (s.foeCastle !== null) this.stage.setFort((1 - s.side) as Side, s.foeCastle);
+    w.shine(s.shrines); this.stage.setFort(s.side, s.castle); s.castles.forEach((c, q) => { if (c !== null && q !== s.side) this.stage.setFort(q as Side, c); });
     // Towers stay on the map once seen, until somebody can see that they are gone.
     for (const k of this.keeps.values()) k.seen = false;
     this.stage.fx.hearths = this.siege ? s.towers.filter((t) => t.kind === 'cottage' && t.built === 1).map((t) => { const c = CHIMNEY[look('cottage', t.x, t.z)]; return new THREE.Vector3(t.x + c[0], standY(t.x, t.z) + c[1], t.z + c[2]); }) : [];
@@ -108,18 +117,21 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
     for (const v of s.towers) {
       let key = [...this.keeps.keys()].find((q) => { const o = this.keeps.get(q)!.v; return o.kind === v.kind && o.side === v.side && Math.abs(o.x - v.x) + Math.abs(o.z - v.z) < 0.1; });
       if (!key) { key = v.key; const t = v.kind === 'tower' ? new Tower(v.side, v.x, standY(v.x, v.z), v.z) : new Piece(v.side, v.kind, v.x, standY(v.x, v.z), v.z, v.rot); this.keeps.set(key, { t, v, seen: true }); if (v.built < 1) t.onDone = () => { const q = isWall(v.kind) ? [1.8, 1.8] : v.kind === 'trap' ? [1.5, 1.5] : SIZE[v.kind as Build].map((k) => k / 2 + 0.4); if (this.near(v) > 0.05) this.stage.fx.puff(v.x, v.z, q[0], q[1], isWall(v.kind) ? 5 : 20, 1.8, isWall(v.kind) ? 0.8 : 1.25); }; if (t instanceof Tower) this.stage.scene.add(t.root); if (this.siege) { const w = isWall(v.kind) ? (Math.abs(Math.sin(v.rot)) > 0.5 ? [2.2, 1] : [1, 2.2]) : SIZE[v.kind as Build].map((q) => q / 2 + 0.3); this.stage.woods.tidy(v.x, v.z, w[0], w[1]); } }
-      const k = this.keeps.get(key)!; k.v = v; k.seen = true; k.t.set(v.level, v.built, v.up !== null); if (k.t instanceof Piece) { if (v.kind === 'wall') k.t.ladder(!!v.ladder, v.level); else k.t.busy = v.built === 1 && (v.crew ? v.crew[0] > 0 : v.side !== s.side); }
+      const k = this.keeps.get(key)!; k.v = v; k.seen = true; k.t.set(v.level, v.built, v.up !== null); if (k.t instanceof Piece) { if (v.kind === 'wall') k.t.ladder(!!v.ladder, v.level); else k.t.busy = v.built === 1 && (v.crew ? v.crew[0] > 0 : true); }
     }
-    for (const [key, k] of this.keeps) if (!k.seen && (k.v.side === s.side || (this.siege && s.towers.some((t) => t.kind === 'gate' && k.v.kind === 'wall' && dist(t, k.v) < 0.5)) || (k.v.kind !== 'trap' && s.units.some((u) => dist(u, k.v) < 16)))) { this.keeps.delete(key); k.t.collapse(); this.ruins.push(k.t); if (this.tower === k.v.id) this.tower = null; }
+    for (const [key, k] of this.keeps) if (!k.seen && (this.friend(k.v.side) || s.out[k.v.side] || (this.siege && s.towers.some((t) => t.kind === 'gate' && k.v.kind === 'wall' && dist(t, k.v) < 0.5)) || (k.v.kind !== 'trap' && s.units.some((u) => dist(u, k.v) < 16)))) { this.keeps.delete(key); k.t.collapse(); this.ruins.push(k.t); if (this.tower === k.v.id) this.tower = null; }
     this.stage.setHamlets(s.hamlets);
     U.uZone.value = s.zone ?? 999;
-    const src: { x: number; z: number; r: number }[] = s.units.map((u) => ({ x: u.x, z: u.z, r: CFG.visionUnit })); for (const w of s.folk) src.push({ x: w.x, z: w.z, r: CFG.visionUnit }); if (s.weather === 'fog') for (const q of src) q.r *= CFG.fogSight; src.push({ ...HOMES[s.side], r: this.siege ? S.sight : CFG.visionHome }); for (const t of s.towers) if (t.side === s.side && t.kind === 'tower') src.push({ x: t.x, z: t.z, r: CFG.tower.vision }); s.hamlets.forEach((h, i) => { if (h.owner === s.side) src.push({ ...HAMLETS[i], r: CFG.visionHamlet }); }); this.stage.setVision(src);
+    const src: { x: number; z: number; r: number }[] = s.units.map((u) => ({ x: u.x, z: u.z, r: CFG.visionUnit })); for (const w of s.folk) src.push({ x: w.x, z: w.z, r: CFG.visionUnit }); if (s.weather === 'fog') for (const q of src) q.r *= CFG.fogSight; for (const f of s.mates) src.push({ x: f.x, z: f.z, r: CFG.visionUnit }); s.out.forEach((o, q) => { if (!o && this.friend(q)) src.push({ ...HOMES[q], r: this.siege ? S.sight : CFG.visionHome }); }); for (const t of s.towers) if (this.friend(t.side) && t.kind === 'tower') src.push({ x: t.x, z: t.z, r: CFG.tower.vision }); s.hamlets.forEach((h, i) => { if (h.owner !== null && this.friend(h.owner)) src.push({ ...HAMLETS[i], r: CFG.visionHamlet }); }); this.stage.setVision(this.lost(s) ? null : src);
     for (const e of s.events) this.event(e);
     const kf = s.foes.find((f) => f.role === 'king'); if (kf) this.kingSeen = { at: { x: kf.x, z: kf.z }, time: s.time, name: 'w polu widzenia' };
     this.music.setTension(this.tension.read(s, HOMES[s.side], this.kingHurt), s.zone !== null);
     this.hud.update(s, this);
   }
 
+  /** Our whole team is out, and we watch the rest from above. */
+  private lost(s: Snapshot) { return s.out.every((o, q) => o || !this.friend(q)); }
+  private held: (Side | null)[] = []; /** The words for the own ruler. */ private get crown() { return T.ruler(this.realms[this.side].look.queen); }
   private swept = ''; private told = { ids: new Set<number>(), t: -9999 };
   private near(p: P) { return Math.max(0, 1 - Math.hypot(p.x - this.stage.cam.x, p.z - this.stage.cam.z) / (40 + this.stage.cam.d * 0.7)) * Math.max(0.35, 1 - this.stage.cam.d / 260); }
   private event(e: GameEvent) {
@@ -138,7 +150,7 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
         this.pops.push({ x: e.x + (Math.random() - 0.5) * 1.2, z: e.z, t: performance.now(), el: String(e.n), kind: `dmg ${own ? 'ours' : 'theirs'} ${e.kind === 'stab' || e.kind === 'sweep' ? 'big' : ''}` });
         if (e.kind === 'arrow') { const bow = this.actorNear(e.fx, e.fz); fx.shot(e.fx, e.fz, e.x, e.z, false, bow?.fig.role !== 'archer'); this.sfx.shot(near, false); break; }
         if (e.kind === 'magic') break; fx.sparks(e.fx, e.fz, e.x, e.z, e.king ? '#ffc65a' : '#ffe0a8', e.kind === 'blade' ? 4 : 8);
-        if (e.kind === 'sweep') { if (this.swept !== key) { this.swept = key; fx.slash(e.fx, e.fz, e.x, e.z, uiOf(1 - e.side), true); this.sfx.sweep(near); this.stage.shake(0.2 * near); } }
+        if (e.kind === 'sweep') { if (this.swept !== key) { this.swept = key; fx.slash(e.fx, e.fz, e.x, e.z, uiOf(this.actorNear(e.fx, e.fz)?.fig.side ?? this.side), true); this.sfx.sweep(near); this.stage.shake(0.2 * near); } }
         else { fx.slash(e.fx, e.fz, e.x, e.z, e.kind === 'stab' ? '#b48ae0' : '#e8dcc0'); if (e.kind === 'stab') this.sfx.stab(near); else this.sfx.hit(near); }
         break;
       }
@@ -146,16 +158,17 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
       case 'fort': { const c = CASTLES[this.side]; this.sfx.flag(true); fx.pulse(c.x, c.z, 4, 24, 1.6, '#ffe2a8'); fx.burst(c.x, c.z, '#ffd15c', 40, 12); h.big(`Zamek: poziom ${e.level + 1}`, ''); break; }
       case 'trap': fx.burst(e.x, e.z, '#6a4c3e', 22, 7); this.sfx.stab(this.near(e)); this.sfx.tree(this.near(e)); this.stage.shake(0.25 * this.near(e)); break;
       case 'chest': this.sfx.chest(); if (e.gift !== 'wolves') this.sfx.voices.news('news-chest'); fx.burst(e.x, e.z, '#ffd84a', 26, 8); if (e.gift === 'food' || e.gift === 'wood') this.pops.push({ x: e.x, z: e.z, t: performance.now(), el: `+${e.n}`, kind: e.gift }); else h.toast(e.gift === 'knight' ? 'W skrzyni czekał rycerz!' : e.gift === 'wolves' ? 'Zasadzka! Wilki!' : 'Magiczna skrzynia!', e.gift === 'wolves' ? 'bad' : 'good'); break;
-      case 'boon': if (e.mine) { this.sfx.flag(true); this.sfx.voices.reply('news-boon'); h.big(T.BOON[e.kind][0], T.BOON[e.kind][1]); for (const a of this.actors.values()) if (a.mine) fx.pulse(a.x, a.z, 0.5, 2.6, 0.9, T.BOON_COLOR[e.kind]); } else { h.toast(`Rywal: ${T.BOON[e.kind][0].toLowerCase()}`, 'bad'); this.sfx.horn(); } break;
+      case 'boon': if (e.mine) { this.sfx.flag(true); this.sfx.voices.reply('news-boon'); h.big(T.BOON[e.kind][0], T.BOON[e.kind][1]); for (const a of this.actors.values()) if (a.mine) fx.pulse(a.x, a.z, 0.5, 2.6, 0.9, T.BOON_COLOR[e.kind]); } else { h.toast(`${this.nameOf(e.side)}: ${T.BOON[e.kind][0].toLowerCase()}`, this.friend(e.side) ? 'good' : 'bad'); if (!this.friend(e.side)) this.sfx.horn(); } break;
+      case 'fallen': { const own = e.side === this.side, name = this.nameOf(e.side); this.sfx.found(); this.stage.shake(0.4); if (own) this.selected.clear(); h.big(own ? T.fell(this.realms[e.side].look.queen) : `${name}: koniec panowania`, own ? 'Możesz oglądać dalej albo wyjść z menu' : this.friend(e.side) ? 'Sojusznik odpadł' : 'Jeden rywal mniej'); h.ping(HOMES[e.side], '#ffd15c'); break; }
       case 'vet': this.sfx.coin(); this.sfx.voices.reply('news-vet', 0.5); fx.pulse(e.x, e.z, 0.5, 3, 0.9, '#ffd15c'); h.toast(`${T.ROLE[e.role]} zostaje weteranem`, 'good'); break;
       case 'weather': if (e.kind === 'rain' || e.kind === 'storm') fx.clear(); break;
-      case 'slain': if (e.role === 'ladder') { fx.burst(e.x, e.z, '#a5815a', 12, 5); this.sfx.tree(this.near(e)); break; } if (e.role === 'house' || e.role === 'lair') { if (e.role === 'lair') h.toast('Jaskinia zburzona', 'good'); break; } if (e.role === 'barracks' || e.role === 'cottage' || e.role === 'ram' || e.role === 'hut' || e.role === 'farm' || e.role === 'quarry') { fx.burst(e.x, e.z, '#a5815a', 34, 9); this.sfx.fall(1); this.sfx.tree(this.near(e)); if (e.mine || e.role !== 'ram') h.toast(e.role === 'ram' ? 'Taran stracony' : `${T.ROLE[e.role]}: ${e.mine ? 'strata' : 'zburzone'}`, e.mine ? 'bad' : 'good'); h.ping(e, '#ff6a70'); break; } if (e.role === 'wall' || e.role === 'gate') { fx.burst(e.x, e.z, '#a5815a', 16, 6); this.sfx.tree(this.near(e)); if (e.mine) h.ping(e, '#ff6a70'); break; } if (isBeast(e.role)) { fx.burst(e.x, e.z, '#c9b48a', e.role === 'troll' ? 34 : 10, e.role === 'troll' ? 10 : 5); this.sfx.fall(e.role === 'troll' ? 1 : 0.5); if (e.role === 'troll') { this.sfx.voices.world('troll-die', 0.8 * Math.max(0.4, this.near(e)), 0); this.stage.shake(0.5 * this.near(e)); h.toast('Troll pokonany!', 'good'); } break; } if (e.role === 'tower') { fx.burst(e.x, e.z, '#cdb79a', 30, 7); this.sfx.fall(1); this.sfx.tree(this.near(e)); h.toast(e.mine ? 'Strażnica stracona' : 'Strażnica zburzona', e.mine ? 'bad' : 'good'); h.ping(e, '#ff6a70'); break; } fx.soul(e.x, e.z, uiOf(e.mine ? this.side : 1 - this.side)); this.tally[e.mine ? 1 : 0]++; fx.burst(e.x, e.z, '#c9b48a', 8); this.sfx.fall(0.4 + this.near(e) * 0.6); this.sfx.voices.world('cry-die', 0.42 * this.near(e), 0.2, 0.92 + Math.random() * 0.16); break;
-      case 'found': this.sfx.found(); h.big('To ich król!', ''); h.ping(e, '#ffd15c'); break;
-      case 'alarm': if (e.king) { this.kingHurt = this.snap!.time; this.sfx.found(); this.sfx.voices.news('news-danger'); h.big('Ratuj króla!', ''); } h.ping(e, '#ff6a70'); break;
+      case 'slain': if (e.role === 'ladder') { fx.burst(e.x, e.z, '#a5815a', 12, 5); this.sfx.tree(this.near(e)); break; } if (e.role === 'house' || e.role === 'lair') { if (e.role === 'lair') h.toast('Jaskinia zburzona', 'good'); break; } if (e.role === 'barracks' || e.role === 'cottage' || e.role === 'ram' || e.role === 'hut' || e.role === 'farm' || e.role === 'quarry') { fx.burst(e.x, e.z, '#a5815a', 34, 9); this.sfx.fall(1); this.sfx.tree(this.near(e)); if (e.mine || e.role !== 'ram') h.toast(e.role === 'ram' ? 'Taran stracony' : `${T.ROLE[e.role]}: ${e.mine ? 'strata' : 'zburzone'}`, this.friend(e.side) ? 'bad' : 'good'); h.ping(e, '#ff6a70'); break; } if (e.role === 'wall' || e.role === 'gate') { fx.burst(e.x, e.z, '#a5815a', 16, 6); this.sfx.tree(this.near(e)); if (e.mine) h.ping(e, '#ff6a70'); break; } if (isBeast(e.role)) { fx.burst(e.x, e.z, '#c9b48a', e.role === 'troll' ? 34 : 10, e.role === 'troll' ? 10 : 5); this.sfx.fall(e.role === 'troll' ? 1 : 0.5); if (e.role === 'troll') { this.sfx.voices.world('troll-die', 0.8 * Math.max(0.4, this.near(e)), 0); this.stage.shake(0.5 * this.near(e)); h.toast('Troll pokonany!', 'good'); } break; } if (e.role === 'tower') { fx.burst(e.x, e.z, '#cdb79a', 30, 7); this.sfx.fall(1); this.sfx.tree(this.near(e)); h.toast(e.mine ? 'Strażnica stracona' : 'Strażnica zburzona', this.friend(e.side) ? 'bad' : 'good'); h.ping(e, '#ff6a70'); break; } fx.soul(e.x, e.z, uiOf(e.side)); if (e.mine || !this.friend(e.side)) this.tally[e.mine ? 1 : 0]++; fx.burst(e.x, e.z, '#c9b48a', 8); this.sfx.fall(0.4 + this.near(e) * 0.6); this.sfx.voices.world('cry-die', 0.42 * this.near(e), 0.2, 0.92 + Math.random() * 0.16); break;
+      case 'found': this.sfx.found(); h.big(this.duel ? T.itIs(this.realms[this.rivals()[0]].look.queen) : 'Tu jest wrogi władca!', ''); h.ping(e, '#ffd15c'); break;
+      case 'alarm': if (e.king) { this.kingHurt = this.snap!.time; this.sfx.found(); this.sfx.voices.news('news-danger'); h.big(`Ratuj ${this.crown.acc}!`, ''); } h.ping(e, '#ff6a70'); break;
       case 'gain': this.pops.push({ x: e.x, z: e.z, t: performance.now(), el: `+${e.n}`, kind: e.kind }); if (e.loot) { this.sfx.coin(); } break;
       case 'tree': fx.flock(e.x, e.z, 4); this.sfx.tree(this.near(e)); if (Math.random() < 0.3 && this.actorNear(e.x, e.z)?.mine) this.sfx.voices.world('news-timber', 0.5 * this.near(e), 12); break;
       case 'raid': h.toast(`${T.hamlet(e.hamlet)}: atak!`, 'bad'); h.ping(HAMLETS[e.hamlet], '#ff6a70'); this.lastEvent = HAMLETS[e.hamlet]; break;
-      case 'captured': this.sfx.flag(e.side === this.side); if (e.side === this.side) this.sfx.voices.reply('news-village'); this.lastEvent = HAMLETS[e.hamlet]; fx.pulse(HAMLETS[e.hamlet].x, HAMLETS[e.hamlet].z, 2, 12, 1.4, uiOf(e.side)); h.ping(HAMLETS[e.hamlet], '#ffd15c'); h.toast(e.side === this.side ? `${T.hamlet(e.hamlet)}: Twoja` : `${T.hamlet(e.hamlet)}: stracona`, e.side === this.side ? 'good' : 'bad'); break;
+      case 'captured': this.sfx.flag(e.side === this.side); if (e.side === this.side) this.sfx.voices.reply('news-village'); this.lastEvent = HAMLETS[e.hamlet]; fx.pulse(HAMLETS[e.hamlet].x, HAMLETS[e.hamlet].z, 2, 12, 1.4, uiOf(e.side)); h.ping(HAMLETS[e.hamlet], '#ffd15c'); { const was = this.held[e.hamlet]; if (e.side === this.side) h.toast(`${T.hamlet(e.hamlet)}: Twoja`, 'good'); else if (was === this.side) h.toast(`${T.hamlet(e.hamlet)}: stracona`, 'bad'); else if (this.duel) h.toast(`${T.hamlet(e.hamlet)}: rywala`, 'bad'); this.held[e.hamlet] = e.side; } break;
       case 'spawn': this.sfx.spawn(); break;
       case 'zone': if (e.stage === 'unmask') this.sfx.unhood(); else this.sfx.horn(); if (e.stage === 'warn') this.sfx.voices.news('news-fog'); if (e.stage === 'warn') h.big('Nadciąga mgła', 'Za pół minuty dolina zacznie się zamykać'); if (e.stage === 'start') h.big('Dolina się zamyka', 'Kieruj wszystkich ku wyspie'); if (e.stage === 'unmask') h.big('Kaptury opadają', 'Od teraz nikt się nie ukryje'); break;
       case 'zoneLoss': h.toast(`${T.ROLE[e.role]} ginie we mgle.`, 'bad'); break;
@@ -165,7 +178,7 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
 
   /** Final moment: the camera flies to the losing king. */
   finish(sum: Summary) {
-    const loser = sum.winner === null ? null : ((1 - sum.winner) as Side), path = loser === null ? null : sum.paths[loser], at = path?.[path.length - 1] ?? null;
+    const loser = sum.winner === null ? null : (this.realms.map((_, s) => s).filter((s) => sum.teams[s] !== sum.winner).sort((a, b) => sum.paths[b].length - sum.paths[a].length)[0] as Side), path = loser === null ? null : sum.paths[loser], at = path?.[path.length - 1] ?? null;
     this.ended = { t: 0, at }; this.selected.clear(); this.stage.setVision(null);
     if (at && (sum.reason === 'king' || sum.reason === 'zone')) { this.stage.look(at.x, at.z, 26); this.stage.fx.burst(at.x, at.z, '#ffd15c', 34, 8); }
   }
@@ -193,12 +206,13 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
   private employ(a: Actor, f: Figure, dt: number) {
     if ((a.think -= dt) < 0) { a.think = 0.25; const d = duty(a as Actor & { fig: Figure }, this.hands(), this.keeps.values(), this.stage.woods, this.siege, this.clock); a.duty = d; f.task = d.task; const t = toolOf(d.task); if (t) f.trade = t; else if (this.siege && f.mode === 'idle' && !d.task) f.trade = 'none'; if (d.task === 'saw') f.sawn = true; else if (d.task === 'chop') f.sawn = false; }
     const d = a.duty; if (d && d.face !== null && f.moving < 0.4 && f.mode !== 'fight') f.heading = d.face;
-    if (f.task && f.moving < 0.4 && (f.task === 'scythe' || f.task === 'pickup' || f.task === 'reach')) for (const { t, v } of this.keeps.values()) if (v.kind === 'farm' && t instanceof Piece && Math.abs(v.x - a.x) < 6 && Math.abs(v.z + 1.5 - a.z) < 5) t.reap(a.x, dt);
   }
   private *hands() { for (const a of this.actors.values()) if (a.fig instanceof Figure && a.fig.role === 'peasant') yield a as Actor & { fig: Figure }; }
   /** The tool meets wood, straw or stone. */
   private beat(a: Actor, t: string) {
     const n = this.near(a), f = a.fig, x = a.x + Math.sin(f.heading) * 1.3, z = a.z + Math.cos(f.heading) * 1.3, fx = this.stage.fx, close = this.stage.cam.d < 110;
+    // Every stroke of the scythe and every reach of the hand takes the very patch in front.
+    if (t === 'scythe' || t === 'pickup' || t === 'reach') for (const { t: p, v } of this.keeps.values()) if (v.kind === 'farm' && p instanceof Piece && Math.abs(v.x - a.x) < 6.5 && Math.abs(v.z + 1.5 - a.z) < 5.5) { p.reap(x, z, t === 'reach'); break; }
     if (t === 'chop') { this.sfx.chop(n); if (a.duty) this.stage.woods.hit(a.duty.tree); if (close) fx.burst(x, z, '#e0bd90', 3, 3); } else if (t === 'mine') { this.sfx.mine(n); if (close) fx.burst(x, z, '#c9cbd4', 3, 3.5); } else if (t === 'saw') { this.sfx.saw(n); if (close) fx.burst(x, z, '#e0bd90', 1, 1); } else if (t === 'scythe') { this.sfx.mow(n); if (close) fx.burst(x, z, '#e6c878', 2, 2.5); } else if (t === 'build') this.sfx.nail(n); else this.sfx.pluck(n);
   }
   private animate(a: Actor, dt: number) {
@@ -212,23 +226,24 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
     const c = this.stage.cam, far = c.d > 150 || Math.hypot(x - c.x, z - c.z) > c.d * 1.1 + 15; if (!far || ++a.nap > 2) { f.update(a.wait); a.wait = 0; a.nap = 0; }
     if (f.mode === 'work' && !(f instanceof Figure && f.task) && (a.chop += dt) > 1.1) { a.chop = 0; if (FORESTS.some((q) => dist(q, a) < q.r + 1)) this.sfx.chop(this.near(a)); }
     a.step += sp * dt; if (a.step > 2.1) { a.step = 0; this.sfx.step(this.near(a) * (this.stage.cam.d < 95 ? 1 : 0), surface(a)); }
-    const sel = !!a.mine && this.selected.has(a.mine.id), ring = a.fig.ring; if (ring) { const k = f.role === 'troll' || f.role === 'ram' ? 1.9 : 1; ring.size = (sel ? 1.2 : a === this.hot ? 1.25 : 1) * k; ring.color.set(sel ? '#fff0c4' : uiOf(f.side)); }
+    const sel = !!a.mine && this.selected.has(a.mine.id), ring = a.fig.ring; if (ring) { const k = f.role === 'troll' || f.role === 'ram' ? 1.9 : 1; ring.size = (sel ? 1.12 : 1.18) * k; ring.on = sel || a === this.hot; ring.color.set(sel ? '#fff0c4' : uiOf(f.side)); }
   }
   /** The single most useful thing to do now. */
   advice(): Advice {
+    if (this.snap!.out[this.side]) return { icon: 'eye', text: 'Oglądasz grę do końca', at: null };
     if (this.siege) return this.counsel();
-    const s = { ...this.snap!, foes: this.snap!.foes.filter((f) => !isBeast(f.role)) }, us = s.units, king = us.find((u) => u.role === 'king'), n = (...r: Role[]) => us.filter((u) => r.includes(u.role)), ids = (q: MyUnit[]) => q.map((u) => u.id), own = s.side ? 2 : 0, men = n(...FIGHTERS), foe = s.foes.find((f) => f.role === 'king'), wood = NEAR_WOOD[s.side];
-    if (king && s.time - this.kingHurt < 6) return { icon: 'king', text: 'Ratuj króla!', at: king, pick: ids(men), urgent: true };
+    const s = { ...this.snap!, foes: this.snap!.foes.filter((f) => !isBeast(f.role)) }, us = s.units, king = us.find((u) => u.role === 'king'), n = (...r: Role[]) => us.filter((u) => r.includes(u.role)), ids = (q: MyUnit[]) => q.map((u) => u.id), own = HOME_HAMLET[s.side], foes = this.rivals(), men = n(...FIGHTERS), foe = s.foes.find((f) => f.role === 'king'), wood = NEAR_WOOD[s.side];
+    if (king && s.time - this.kingHurt < 6) return { icon: 'king', text: `Ratuj ${this.crown.acc}!`, at: king, pick: ids(men), urgent: true };
     const fight = this.battle(); if (fight && fight.share < 0.4) return { icon: 'shield', text: 'Przegrywasz. Odwrót (R)', at: fight.at, urgent: true };
-    const force = foe ? men.filter((u) => dist(u, foe) < 40).length : 0, against = foe ? s.foes.filter((f) => f.role !== 'peasant' && f.mode !== 'work' && dist(f, foe) < 14).length + (dist(foe, HOMES[1 - s.side]) < CFG.towerRange ? 3 : 0) : 0;
-    if (foe && force > against) return { icon: 'king', text: 'To ich król. Atakuj!', at: foe, pick: ids(men.filter((u) => dist(u, foe) < 60)), urgent: true };
-    if (foe) return { icon: 'eye', text: 'Król ma silną obronę. Zbierz ludzi', at: foe };
-    if (s.zone !== null && king && Math.hypot(king.x, king.z) > s.zone - 14) return { icon: 'king', text: 'Uciekaj królem na wyspę!', at: king, pick: [king.id], urgent: true };
+    const force = foe ? men.filter((u) => dist(u, foe) < 40).length : 0, against = foe ? s.foes.filter((f) => f.role !== 'peasant' && f.mode !== 'work' && dist(f, foe) < 14).length + (foes.some((q) => dist(foe, HOMES[q]) < CFG.towerRange) ? 3 : 0) : 0;
+    if (foe && force > against) return { icon: 'king', text: 'To wrogi władca. Atakuj!', at: foe, pick: ids(men.filter((u) => dist(u, foe) < 60)), urgent: true };
+    if (foe) return { icon: 'eye', text: 'Wrogi władca ma silną obronę', at: foe };
+    if (s.zone !== null && king && Math.hypot(king.x, king.z) > s.zone - 14) return { icon: 'king', text: `Uciekaj ${this.crown.ins} na wyspę!`, at: king, pick: [king.id], urgent: true };
     const hands = n('peasant'), idle = hands.filter((u) => u.site === null && u.mode === 'idle'), onWood = hands.filter((u) => u.site !== null && u.site >= FIELDS.length).length;
     if (idle.length && s.zone === null) { const w = onWood === 0 && hands.length > idle.length; return { icon: w ? 'wood' : 'food', text: w ? 'Wyślij chłopa do lasu' : 'Wyślij chłopów na pole', at: SITES[w ? wood : own], pick: ids(w ? idle : idle.slice(0, Math.max(1, idle.length - 1))) }; }
     if (!onWood && hands.length > 1 && s.zone === null) return { icon: 'wood', text: 'Wyślij chłopa do lasu', at: SITES[wood], pick: ids(hands.slice(0, 1)) };
     if (s.hamlets[own].owner !== s.side) return { icon: 'flag', text: 'Zajmij wioskę', at: HAMLETS[own], pick: ids(men.filter((u) => !u.guard)) };
-    if (king && !men.some((u) => u.guard)) return { icon: 'shield', text: 'Daj królowi straż', at: king, pick: ids(n('knight').slice(0, 1)) };
+    if (king && !men.some((u) => u.guard)) return { icon: 'shield', text: `Daj ${this.crown.dat} straż`, at: king, pick: ids(n('knight').slice(0, 1)) };
     if (hands.length < 4 && s.zone === null && s.stock.food >= CFG.cost.peasant.food) return { icon: 'peasant', text: 'Najmij chłopa', at: null };
     if (this.crownAt && s.time - this.crownAt.time < 40 && men.length > 3) return { icon: 'eye', text: 'Idź za złotymi śladami', at: this.crownAt.at, pick: ids(men.filter((u) => !u.guard)) };
     if (s.stock.wood >= CFG.tower.cost[0].wood + 5 && s.towers.filter((t) => t.side === s.side && t.kind === 'tower').length < 2) return { icon: 'tower', text: 'Postaw strażnicę', at: HAMLETS[own], pick: ids(hands.slice(0, 1)) };
@@ -236,14 +251,14 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
     const up = CFG.fort.cost[s.castle]; if (up && s.time > 180 && s.stock.food >= up.food && s.stock.wood >= up.wood) return { icon: 'fort', text: 'Rozbuduj zamek', at: HOMES[s.side] };
     if (s.shrines[s.side].rest === 0 && s.time > 90 && men.length > 2 && s.zone === null) return { icon: 'might', text: 'Pomódl się w kamiennym kręgu', at: SHRINES[s.side], pick: ids(men.filter((u) => !u.guard).slice(0, 2)) };
     if (us.length + s.queue.length < s.limit && s.stock.food >= CFG.cost.knight.food && s.stock.wood >= CFG.cost.knight.wood) return { icon: 'knight', text: 'Najmij rycerza', at: null };
-    if (s.hamlets[1].owner !== s.side) return { icon: 'flag', text: 'Zajmij wyspę', at: HAMLETS[1], pick: ids(men.filter((u) => !u.guard)) };
+    if (s.hamlets[ISLE].owner !== s.side) return { icon: 'flag', text: 'Zajmij wyspę', at: HAMLETS[ISLE], pick: ids(men.filter((u) => !u.guard)) };
     if (men.length < 6) return { icon: 'knight', text: 'Zbierz sześciu wojowników', at: null };
-    return { icon: 'eye', text: 'Szukaj króla rywala', at: SITES[own ? 0 : 2], pick: ids(men.filter((u) => !u.guard)) };
+    return { icon: 'eye', text: 'Szukaj wrogiego władcy', at: HAMLETS[HOME_HAMLET[foes[0]]], pick: ids(men.filter((u) => !u.guard)) };
   }
   /** The same for the stronghold mode. */
   private counsel(): Advice {
     const s = this.snap!, us = s.units, king = us.find((u) => u.role === 'king'), men = us.filter((u) => FIGHTERS.includes(u.role)), ids = (q: MyUnit[]) => q.map((u) => u.id), own = s.towers.filter((t) => t.side === s.side), has = (k: string) => own.filter((t) => t.kind === k).length, home = HOMES[s.side], rich = (k: keyof typeof S.cost) => s.stock.wood >= S.cost[k].wood;
-    if (king && s.time - this.kingHurt < 6) return { icon: 'king', text: 'Ratuj króla!', at: king, pick: ids(men), urgent: true };
+    if (king && s.time - this.kingHurt < 6) return { icon: 'king', text: `Ratuj ${this.crown.acc}!`, at: king, pick: ids(men), urgent: true };
     const fight = this.battle(); if (fight && fight.share < 0.35 && dist(fight.at, home) > 50) return { icon: 'shield', text: 'Przegrywasz. Odwrót (R)', at: fight.at, urgent: true };
     const raid = s.foes.filter((f) => f.role !== 'peasant' && !isBeast(f.role) && dist(f, home) < 62); if (raid.length > 1) return { icon: 'fight', text: 'Wróg pod zamkiem!', at: raid[0], pick: ids(men), urgent: true };
     const near = HAMLETS.map((h, i) => ({ h, i, d: dist(h, home) })).filter((q) => s.hamlets[q.i].owner !== s.side).sort((a, b) => a.d - b.d)[0], mine = s.hamlets.filter((h) => h.owner === s.side).length;
@@ -254,7 +269,7 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
     if (s.stock.food < 15 && s.time > 60) return { icon: 'food', text: 'Brakuje zboża. Postaw farmę (O)', at: home, urgent: true };
     if (s.people >= s.limit - 1 && s.limit < S.roomMax) return { icon: 'cottage', text: 'Postaw chatę dla ludzi (I)', at: home };
     if (has('farm') < 2) return { icon: 'farm', text: 'Postaw drugą farmę (O)', at: home };
-    if (!has('quarry')) return { icon: 'quarry', text: 'Postaw kamieniołom na skałach (P)', at: ROCKS[s.side * (ROCKS.length / 2)] };
+    if (!has('quarry')) return { icon: 'quarry', text: 'Postaw kamieniołom na skałach (P)', at: ROCKS.slice().sort((a, b) => dist(a, home) - dist(b, home))[0] };
     if (mine < 2 && near && men.length) return { icon: 'flag', text: 'Zajmij drugą wioskę', at: near.h, pick: ids(men.filter((u) => !u.guard)) };
     if (has('wall') < 8 && rich('gate')) return { icon: 'wall', text: 'Otocz się murem (N)', at: home };
     if (has('wall') >= 8 && !has('gate')) return { icon: 'gate', text: 'Wstaw bramę (J)', at: home };
@@ -262,34 +277,34 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
     if (men.length < 12) return { icon: 'knight', text: s.free ? 'Najmij żołnierzy' : 'Zbieraj wojsko', at: null };
     if (!us.some((u) => u.role === 'archer') && has('wall') > 6) return { icon: 'archer', text: 'Najmij łuczników na mury', at: null };
     if (!us.some((u) => u.role === 'ram')) return { icon: 'ram', text: 'Zbuduj taran', at: null };
-    return { icon: 'fight', text: 'Szturmuj wrogi zamek', at: HOMES[1 - s.side], pick: ids(us.filter((u) => u.role === 'ram' || u.role === 'ladder' || (!u.high && FIGHTERS.includes(u.role) && !u.guard))) };
+    return { icon: 'fight', text: 'Szturmuj wrogi zamek', at: HOMES[this.rivals()[0]], pick: ids(us.filter((u) => u.role === 'ram' || u.role === 'ladder' || (!u.high && FIGHTERS.includes(u.role) && !u.guard))) };
   }
   follow(a: Advice) { if (a.at) this.stage.look(a.at.x, a.at.z, Math.min(this.stage.goal.d, 90)); if (a.pick?.length) { this.selected = new Set(a.pick); this.refresh(); } }
   /** Named places and passing numbers, drawn over the valley. */
   places() {
     const s = this.snap; if (!s) return []; const now = performance.now(), out: { key: string; x: number; y: number; cls: string; icon: keyof typeof import('./icons.ts').ICON | null; text: string }[] = [];
     const add = (key: string, p: P, y: number, cls: string, icon: (typeof out)[0]['icon'], text: string) => { const q = this.stage.project(p.x, y, p.z); if (q.ok) out.push({ key, x: q.x, y: q.y, cls, icon, text }); };
-    HAMLETS.forEach((h, i) => { const q = s.hamlets[i]; if (q.flag) add(`h${i}`, h, 11, `place ${q.flag.side ? 'red' : 'blue'}`, q.flag.paused ? 'fight' : 'flag', q.flag.paused ? '' : `${Math.round(q.flag.k * 100)}%`); });
-    for (const [k, { v }] of this.keeps) if ((v.built < 1 && (v.kind !== 'wall' && v.kind !== 'trap' || v.built > 0)) || (v.up !== null && v.kind === 'tower')) add(`b${k}`, v, v.kind === 'wall' || v.kind === 'trap' ? 4 : 9, `place ${v.side ? 'red' : 'blue'}`, v.kind, `${Math.round((v.built < 1 ? v.built : v.up!) * 100)}%`);
+    HAMLETS.forEach((h, i) => { const q = s.hamlets[i]; if (q.flag) add(`h${i}`, h, 11, `place ${CORNER[q.flag.side]}`, q.flag.paused ? 'fight' : 'flag', q.flag.paused ? '' : `${Math.round(q.flag.k * 100)}%`); });
+    for (const [k, { v }] of this.keeps) if ((v.built < 1 && (v.kind !== 'wall' && v.kind !== 'trap' || v.built > 0)) || (v.up !== null && v.kind === 'tower')) add(`b${k}`, v, v.kind === 'wall' || v.kind === 'trap' ? 4 : 9, `place ${CORNER[v.side]}`, v.kind, `${Math.round((v.built < 1 ? v.built : v.up!) * 100)}%`);
     s.shrines.forEach((q, i) => { if (q.k > 0) add(`s${i}`, SHRINES[i], 10, 'place seen', 'might', `${Math.round(q.k * 100)}%`); });
     if (this.siege) for (const [k, { v }] of this.keeps) if (v.built === 1 && v.crew && v.crew[0] < v.crew[1] && v.side === this.side) add(`c${k}`, v, 7, 'place seen', 'peasant', `${v.crew[0]}/${v.crew[1]}`);
-    if (this.lineCost) add('cost', this.lineCost.at, 6, `place ${this.lineCost.ok ? '' : 'red'}`, 'wood', String(this.lineCost.n * (this.siege ? S.cost.wall.wood : CFG.wall.cost)));
+    if (this.lineCost) add('cost', this.lineCost.at, 6, `place ${this.lineCost.ok ? '' : 'no'}`, 'wood', String(this.lineCost.n * (this.siege ? S.cost.wall.wood : CFG.wall.cost)));
     if (this.kingSeen && s.time - this.kingSeen.time < 60) add('k', this.kingSeen.at, 15, 'place seen foe', 'king', `${Math.round(s.time - this.kingSeen.time)} s`);
     this.pops = this.pops.filter((p) => now - p.t < (p.kind.startsWith('dmg') && !p.kind.endsWith('love') ? 900 : 1500)); this.pops.forEach((p) => add(`p${p.t}${p.x}`, p, 5 + (now - p.t) / (p.kind.startsWith('dmg') ? 330 : 450), `pop ${p.kind}`, p.kind.startsWith('dmg') ? null : (p.kind as 'food' | 'wood' | 'stone'), p.el));
     return out;
   }
   /** The fight that matters most right now, and how it is going. */
   private tally: [number, number] = [0, 0]; private battleOn = 0; private battleAt: P = { x: 0, z: 0 };
-  battle(): { at: P; ours: number; theirs: number; share: number; ids: number[]; beast: 'wolf' | 'troll' | null } | null {
+  battle(): { at: P; ours: number; theirs: number; share: number; ids: number[]; beast: 'wolf' | 'troll' | null; rival?: Side } | null {
     const s = this.snap; if (!s) return null; const now = s.time, busy = s.units.filter((u) => u.mode === 'fight');
     if (busy.length) { if (now - this.battleOn > 7) this.tally = [0, 0]; this.battleOn = now; this.battleAt = { x: busy.reduce((a, u) => a + u.x, 0) / busy.length, z: busy.reduce((a, u) => a + u.z, 0) / busy.length }; if (busy.some((u) => dist(u, this.battleAt) > 30)) this.battleAt = busy[0]; }
     else if (this.battleOn && now - this.battleOn > 5) { this.battleOn = 0; const [won, lost] = this.tally; if (won + lost > 1) this.hud.toast(`${won > lost ? 'Wygrana potyczka' : won < lost ? 'Przegrana potyczka' : 'Wyrównana potyczka'}. ${won} : ${lost}`, won >= lost ? 'good' : 'bad'); }
     if (!this.battleOn) return null;
     const here = (q: P) => dist(q, this.battleAt) < 22, us = s.units.filter((u) => here(u) && !HARMLESS.includes(u.role)), them = s.foes.filter((f) => here(f) && !HARMLESS.includes(f.role ?? 'thief')), power = (r: Role | undefined, hp: number) => hp * CFG.hp[r ?? 'thief'] * (CFG.dmg[r ?? 'thief'] / CFG.strike[r ?? 'thief']) * (r === 'witch' ? 2 : 1);
     if (!them.length) return null;
-    const edge = (side: number) => (CFG.handicap[this.levels[side]].deal / CFG.handicap[this.levels[side]].take) ** 0.5;
-    const a = us.reduce((n, u) => n + power(u.role, u.hp), 0) ** 0.5 * edge(this.side) * us.length ** 0.5, b = them.reduce((n, f) => n + power(f.role, f.hp ?? 1), 0) ** 0.5 * (them.every((f) => isBeast(f.role)) ? 1 : edge(1 - this.side)) * them.length ** 0.5 + s.towers.filter((t) => t.kind === 'tower' && t.side !== s.side && dist(t, this.battleAt) < CFG.tower.range[t.level]).length * 45;
-    return { at: this.battleAt, ours: us.length, theirs: them.length, share: a / (a + b || 1), ids: s.units.filter((u) => here(u)).map((u) => u.id), beast: them.every((f) => isBeast(f.role)) ? (them.some((f) => f.role === 'troll') ? 'troll' : 'wolf') : null };
+    const edge = (side: number) => (CFG.handicap[this.realms[side].level].deal / CFG.handicap[this.realms[side].level].take) ** 0.5, rival = them.find((f) => !isBeast(f.role))?.side;
+    const a = us.reduce((n, u) => n + power(u.role, u.hp), 0) ** 0.5 * edge(this.side) * us.length ** 0.5, b = them.reduce((n, f) => n + power(f.role, f.hp ?? 1), 0) ** 0.5 * (rival === undefined ? 1 : edge(rival)) * them.length ** 0.5 + s.towers.filter((t) => t.kind === 'tower' && !this.friend(t.side) && dist(t, this.battleAt) < CFG.tower.range[t.level]).length * 45;
+    return { at: this.battleAt, rival, ours: us.length, theirs: them.length, share: a / (a + b || 1), ids: s.units.filter((u) => here(u)).map((u) => u.id), beast: them.every((f) => isBeast(f.role)) ? (them.some((f) => f.role === 'troll') ? 'troll' : 'wolf') : null };
   }
   retreat() { const b = this.battle(); if (!b?.ids.length) return; this.send({ t: 'move', ids: b.ids, ...HOMES[this.side] }); this.sfx.order(); }
   /** Lines from the selected people to their goal: pale for a walk, red for a fight. */
@@ -301,11 +316,12 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
   }
   /** Dots and health bars that float above heads. Rivals show a hood until they are recognised. */
   labels() {
-    const out: { key: string; x: number; y: number; role: Role | 'unknown'; cls: string; hp: number | null; icon: boolean }[] = [], team = (s: number) => (s ? 'red' : 'blue');
+    const out: { key: string; x: number; y: number; role: Role | 'unknown'; cls: string; hp: number | null; icon: boolean }[] = [];
     for (const [key, a] of this.actors) {
       const p = this.stage.project(a.x, a.fig.root.position.y + (a.fig.role === 'troll' ? 7.4 : a.fig.role === 'ram' ? 5.6 : a.fig.role === 'wolf' ? 3.2 : 4.3), a.z); if (!p.ok) continue; const m = a.mine;
-      if (m) { const sel = this.selected.has(m.id), hurt = m.hp < 1; out.push({ key, x: p.x, y: p.y, role: m.role, cls: `ours ${team(this.side)} ${sel ? 'sel' : ''} ${m.outside > 0 || (m.role === 'king' && !m.masked) ? 'warn' : ''} ${m.shield ? 'shield' : ''} ${m.vet ? 'vet' : ''}`, hp: hurt || sel ? m.hp : null, icon: true }); }
-      else if (a.foe) { const hurt = a.foe.hp !== undefined && a.foe.hp < 1; out.push({ key, x: p.x, y: p.y, role: a.foe.role ?? 'unknown', cls: isBeast(a.foe.role) ? 'foe wild' : `foe ${team(1 - this.side)} ${a.foe.vet ? 'vet' : ''}`, hp: hurt ? a.foe.hp! : null, icon: true }); }
+      if (m) { const sel = this.selected.has(m.id), hurt = m.hp < 1; out.push({ key, x: p.x, y: p.y, role: m.role, cls: `ours ${CORNER[this.side]} ${sel ? 'sel' : ''} ${m.outside > 0 || (m.role === 'king' && !m.masked) ? 'warn' : ''} ${m.shield ? 'shield' : ''} ${m.vet ? 'vet' : ''}`, hp: hurt || sel ? m.hp : null, icon: true }); }
+      else if (a.foe) { const hurt = a.foe.hp !== undefined && a.foe.hp < 1; out.push({ key, x: p.x, y: p.y, role: a.foe.role ?? 'unknown', cls: isBeast(a.foe.role) ? 'foe wild' : `foe ${CORNER[a.foe.side]} ${a.foe.vet ? 'vet' : ''}`, hp: hurt ? a.foe.hp! : null, icon: true }); }
+      else if (a.mate) out.push({ key, x: p.x, y: p.y, role: a.mate.role ?? 'unknown', cls: `mate ${CORNER[a.mate.side]}`, hp: (a.mate.hp ?? 1) < 1 ? a.mate.hp! : null, icon: true });
     }
     for (const [k, { t, v }] of this.keeps) if ((v.hp < 1 && v.built === 1) || (v.id !== null && v.id === this.tower)) { const p = this.stage.project(v.x, t.root.position.y + t.top + 4, v.z); if (p.ok) out.push({ key: `w${k}`, x: p.x, y: p.y, role: 'tower', cls: v.side === this.side ? 'ours' : 'foe', hp: v.hp, icon: false }); }
     this.stand.forEach((q, i) => { const hp = this.stage.stands?.hp(i) ?? 1; if (hp >= 1 || hp <= 0) return; const p = this.stage.project(q.x, 9, q.z); if (p.ok) out.push({ key: `s${i}`, x: p.x, y: p.y, role: 'tower', cls: 'foe', hp, icon: false }); });
@@ -362,6 +378,7 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
       else if (e.code === 'KeyH') this.castle();
       else if (e.code === 'Tab') { e.preventDefault(); this.cycle(e.shiftKey ? -1 : 1); }
       else if (e.code === 'Space') { e.preventDefault(); if (this.lastEvent) this.stage.look(this.lastEvent.x, this.lastEvent.z); }
+      else if (e.code === 'KeyY') { this.edgePan = !this.edgePan; this.onEdge?.(this.edgePan); this.hud.toast(this.edgePan ? 'Widok jedzie za kursorem' : 'Widok nie jedzie za kursorem'); }
       else if (e.code === 'KeyK') { const k = this.snap?.units.find((u) => u.role === 'king'); if (k) this.focus(k.id); }
       else if (e.code === 'KeyX' && this.selected.size) this.send({ t: 'stop', ids: [...this.selected] });
       else if (e.code === 'KeyE') { this.selected = new Set(this.snap?.units.map((u) => u.id)); this.refresh(); }
@@ -428,7 +445,7 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
     this.ghost.root.position.set(m.x, standY(m.x, m.z) - 0.1, m.z); this.reach.visible = true; this.ringAt(m, CFG.tower.range[0], this.canPlant(m) ? '#8ff0a4' : '#ff6a70');
   }
   /** Is this place in own sight, and far enough from the rival castle? */
-  private lit(p: P) { const s = this.snap!; return dist(p, HOMES[1 - this.side]) >= (this.siege ? S.keepOut : CFG.tower.keepOut) && (s.folk.some((u) => dist(u, p) < CFG.visionUnit) || dist(p, HOMES[this.side]) < (this.siege ? S.sight : CFG.visionHome) || s.units.some((u) => dist(u, p) < CFG.visionUnit * (s.weather === 'fog' ? CFG.fogSight : 1)) || HAMLETS.some((h, i) => s.hamlets[i].owner === this.side && dist(h, p) < CFG.visionHamlet) || s.towers.some((t) => t.side === this.side && t.kind === 'tower' && dist(t, p) < CFG.tower.vision)) && !(this.siege && s.foes.some((f) => f.role !== 'peasant' && !isBeast(f.role) && dist(f, p) < S.foeGap)); }
+  private lit(p: P) { const s = this.snap!; return HOMES.every((h, q) => q === this.side || dist(p, h) >= (this.siege ? S.keepOut : CFG.tower.keepOut)) && (s.folk.some((u) => dist(u, p) < CFG.visionUnit) || dist(p, HOMES[this.side]) < (this.siege ? S.sight : CFG.visionHome) || s.units.some((u) => dist(u, p) < CFG.visionUnit * (s.weather === 'fog' ? CFG.fogSight : 1)) || HAMLETS.some((h, i) => s.hamlets[i].owner === this.side && dist(h, p) < CFG.visionHamlet) || s.towers.some((t) => t.side === this.side && t.kind === 'tower' && dist(t, p) < CFG.tower.vision)) && !(this.siege && s.foes.some((f) => f.role !== 'peasant' && !isBeast(f.role) && dist(f, p) < S.foeGap)); }
   private ringAt(p: P, r: number, c: string) { this.reach.position.set(p.x, standY(p.x, p.z) + 0.4, p.z); this.reach.scale.set(r, 1, r); (this.reach.material as THREE.MeshBasicMaterial).color.set(c); }
   private canPlant(p: P) { const k = this.placing; return this.lit(p) && !(k === 'tower' ? Sim.badSpot(p) : Sim.badWall(p)) && this.snap!.towers.every((t) => t.kind !== k || dist(t, p) >= (k === 'tower' ? CFG.tower.spacing : 3)); }
   private plant(x: number, y: number, more: boolean) {
@@ -501,7 +518,7 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
     const men = ids.filter((id) => this.unit(id)?.role !== 'king');
     if (a?.mine?.role === 'king' && men.length) { this.send({ t: 'guard', ids: men }); this.stage.fx.pulse(a.x, a.z, 1, 4, 0.6, '#ffd15c'); this.sfx.order(); return; }
     const keep = this.towerAt(px, py);
-    if (keep && keep.side !== this.side) { this.send({ t: 'attack', ids: men.length ? men : ids, target: keep.key }); this.stage.fx.pulse(keep.x, keep.z, 4, 2.4, 0.5, '#ff8080'); this.sfx.order(); return; }
+    if (keep && !this.friend(keep.side)) { this.send({ t: 'attack', ids: men.length ? men : ids, target: keep.key }); this.stage.fx.pulse(keep.x, keep.z, 4, 2.4, 0.5, '#ff8080'); this.sfx.order(); return; }
     if (keep && !this.siege && (keep.hp < 1 || keep.built < 1)) { this.send({ t: 'help', ids, id: keep.id! }); this.stage.fx.pulse(keep.x, keep.z, 2, 4, 0.5, '#8ff0a4'); this.sfx.order(); return; }
     if (!p) return; const ruin = this.standAt(p); if (ruin >= 0) { const q = this.stand[ruin]; this.send({ t: 'attack', ids: men.length ? men : ids, target: `s${ruin}` }); this.stage.fx.pulse(q.x, q.z, 5, 3, 0.5, '#ff8080'); this.sfx.order(); return; }
     const w = this.siege ? -1 : SITES.findIndex((q) => inSite(q, p, 1));
@@ -511,8 +528,8 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
   }
   private unit(id: number) { return this.snap?.units.find((u) => u.id === id); }
   /** A house or a lair that can still be torn down here. Houses of own villages are left alone. */
-  private standAt(p: P | null): number { return !p ? -1 : this.stand.findIndex((q, i) => dist(q, p) < 5 && (this.stage.stands?.hp(i) ?? 0) > 0 && !(q.kind === 'house' && this.snap!.hamlets[this.homeOf(i)].owner === this.side)); }
-  private homeOf(i: number) { const n = HOUSES.length / 2, m = HAMLETS.length / 2; return Math.floor((i % n) / (n / m)) + (i >= n ? m : 0); }
+  private standAt(p: P | null): number { return !p ? -1 : this.stand.findIndex((q, i) => dist(q, p) < 5 && (this.stage.stands?.hp(i) ?? 0) > 0 && !(q.kind === 'house' && this.ally(this.snap!.hamlets[HOUSE_OF[i]].owner))); }
+  private ally(o: Side | null) { return o !== null && this.friend(o); }
   /** One-click orders for everyone selected. */
   quick(what: 'food' | 'wood' | 'guard' | 'crown' | Place) {
     if (this.siege && what in S.cost) { const k = what as Place; if (this.snap!.stock.wood < S.cost[k].wood) { this.hud.toast(T.DENIED.wood); this.sfx.no(); return; } this.setPlacing(this.placing === k ? null : k); return; } if (this.siege && (what === 'crown' || what === 'food' || what === 'wood')) return;
@@ -541,15 +558,16 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
     if (!this.mouse.in || this.hud.modal() || this.drag?.on || this.pan?.moved) return this.hud.tip(null);
     if (document.elementFromPoint(this.mouse.x, this.mouse.y) !== this.stage.renderer.domElement) return this.hud.tip(null);
     const a = this.actorAt(this.mouse.x, this.mouse.y), u = this.primary(), act = (t: string) => (u ? `<em>Prawy: ${t}</em>` : ''), m = this.mouse; this.hot = a;
-    if (a?.mine) return this.hud.tip(u && a.mine.role === 'king' && u.role !== 'king' ? act('strzeż króla') : null, m);
-    if (a?.foe) { const r = a.foe.role; return this.hud.tip(`<b>${isBeast(r) ? T.ROLE[r!] : r ? `${T.ROLE[r]} rywala` : 'Kto to?'}</b>${isBeast(r) ? T.SKILL[r!] : ''}${act('atakuj')}`, m); }
+    if (a?.mine) return this.hud.tip(u && a.mine.role === 'king' && u.role !== 'king' ? act(`strzeż ${this.crown.gen}`) : null, m);
+    if (a?.foe) { const r = a.foe.role; return this.hud.tip(`<b>${isBeast(r) ? T.ROLE[r!] : r ? `${r === 'king' ? T.ruler(this.realms[a.foe.side]?.look.queen).nom : T.ROLE[r]}: ${this.nameOf(a.foe.side)}` : 'Kto to?'}</b>${isBeast(r) ? T.SKILL[r!] : ''}${act('atakuj')}`, m); }
+    if (a?.mate) return this.hud.tip(`<b>${T.ROLE[a.mate.role!]}: ${this.nameOf(a.mate.side)}</b>Sojusznik`, m);
     if (this.placing) return this.hud.tip(null);
     const ramp = u && this.climbers() ? this.rampart(m.x, m.y) : null; this.edge = ramp; if (ramp) return this.hud.tip(`<b>${T.ROLE[ramp.kind]}</b>${act('wskocz na górę')}`, m);
-    const keep = this.towerAt(m.x, m.y); if (keep) { const own = keep.side === this.side; return this.hud.tip(own && this.siege ? `<b>${T.ROLE[keep.kind]}</b>${keep.crew ? `Pracuje ${keep.crew[0]} z ${keep.crew[1]}` : ''}` : own ? (keep.built < 1 ? act('buduj') : keep.hp < 1 ? act('napraw') : null) : `<b>${T.ROLE[keep.kind]} rywala</b>${act('zburz')}`, m); }
+    const keep = this.towerAt(m.x, m.y); if (keep) { const own = keep.side === this.side; return this.hud.tip(own && this.siege ? `<b>${T.ROLE[keep.kind]}</b>${keep.crew ? `Pracuje ${keep.crew[0]} z ${keep.crew[1]}` : ''}` : own ? (keep.built < 1 ? act('buduj') : keep.hp < 1 ? act('napraw') : null) : `<b>${T.ROLE[keep.kind]}: ${this.nameOf(keep.side)}</b>${this.friend(keep.side) ? 'Sojusznik' : act('zburz')}`, m); }
     const p = this.stage.pick(m.x, m.y); if (!p) return this.hud.tip(null);
     const dog = this.stage.dogs.near(p); if (dog) return this.hud.tip(`<b>${dog.kind === 'jamnik' ? 'Jamnik' : 'Jamniczka'}</b><em>Kliknij: pogłaszcz</em>`, m);
     const t = this.stage.fx.printNear(p.x, p.z), s = this.snap!;
-    if (t) { this.onHoverPrint?.(t.p.king); return this.hud.tip(`<b>${t.p.king ? 'Ślady króla' : 'Ślady rywala'}</b>${Math.max(5, Math.round(t.age / 5) * 5)} s temu`, m); }
+    if (t) { this.onHoverPrint?.(t.p.king); return this.hud.tip(`<b>${t.p.king ? 'Złote ślady' : 'Obce ślady'}</b>${Math.max(5, Math.round(t.age / 5) * 5)} s temu`, m); }
     if (s.chests.some((c) => dist(c, p) < 2.2)) return this.hud.tip(`<b>Skrzynia</b>${act('otwórz')}`, m);
     const k = SHRINES.findIndex((q) => dist(q, p) < 8.5); if (k >= 0) return this.hud.tip(`<b>Kamienny krąg</b>${s.shrines[k].rest ? `Znów gotowy za ${T.time(s.shrines[k].rest)}` : `Postój tu 5 sekund, a zyskasz dar.${act('módl się')}`}`, m);
     const ruin = this.standAt(p); if (ruin >= 0) { const q = this.stand[ruin]; return this.hud.tip(`<b>${T.ROLE[q.kind as Role]}</b>${q.kind === 'lair' ? T.SKILL.lair : ''}${act('zburz')}`, m); }

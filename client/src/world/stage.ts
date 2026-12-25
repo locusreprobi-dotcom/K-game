@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { CFG } from '../../../shared/config.ts';
-import { H, HAMLETS, MAP, W, useMap, type MapId } from '../../../shared/map.ts';
+import { CASTLES, H, HAMLETS, MAP, OPEN, W, useMap, type MapId } from '../../../shared/map.ts';
 import type { HamletView, P, Side, Weather } from '../../../shared/types.ts';
 import { buildBuildings, buildVillages } from './buildings.ts';
 import { Effects } from './effects.ts';
 import { tintFigures } from './figure.ts';
+import type { Skin } from '../skins.ts';
 import { C, Geo, TEAM, U, painted, unpaint, duskify, solidMat, wear } from './geo.ts';
 import { buildNature, type Woods } from './nature.ts';
 import { Dogs, Fauna } from './beasts.ts';
@@ -70,13 +71,13 @@ export class Stage {
     unpaint(this.paint[0], this.paint[1]); this.flags = []; this.scenery = new THREE.Group(); this.vis.fill(0); this.visGoal.fill(0); this.build(); this.setQuality(q); this.fx.warm();
   }
   private build() {
-    const s = this.scenery, from = painted(); this.scene.add(s); this.sea = new Sea(); s.add(buildTerrain(), this.sea.group, buildDetails(), this.moths.mesh); MAX = MAP === 'realm' ? 680 : 440; const b = buildBuildings(); this.stands = null; if (MAP === 'realm') { this.stands = new Stands(b); s.add(this.stands.group); this.forts = [[], []]; } else { const forts = buildForts(); this.forts = forts.tiers; s.add(forts.group); }
+    const s = this.scenery, from = painted(); this.scene.add(s); this.sea = new Sea(); s.add(buildTerrain(), this.sea.group, buildDetails(), this.moths.mesh); MAX = OPEN ? 680 : 440; const b = buildBuildings(); this.stands = null; if (OPEN) { this.stands = new Stands(b); s.add(this.stands.group); this.forts = CASTLES.map(() => []); } else { const forts = buildForts(); this.forts = forts.tiers; s.add(forts.group); }
     this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); this.dogs = new Dogs(); this.life = new Life(); s.add(this.wonders.group); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.lush = n.lush; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
     this.fx = new Effects(b, b.glows, this.gameTime); s.add(this.fx.group); this.buildFlags(); this.paint = [from, painted()];
   }
   private sea!: Sea; private moths = new Butterflies(); private lush!: THREE.Group; wonders!: Wonders; fauna!: Fauna; dogs!: Dogs; life!: Life; danger: (hamlet: number) => boolean = () => false; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
   /** Shows the additions of a castle up to its level. */
-  setFort(side: Side, level: number) { this.forts[side].forEach((t, i) => { t.visible = i < level; }); }
+  setFort(side: Side, level: number) { this.forts[side]?.forEach((t, i) => { t.visible = i < level; }); }
   private sky() {
     this.skyMat = new THREE.ShaderMaterial({ uniforms: { uDusk: U.uDusk }, side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying float h; void main() { h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float h; uniform float uDusk; void main() { vec3 a = mix(vec3(0.98, 0.80, 0.56), vec3(0.62, 0.38, 0.46), uDusk), b = mix(vec3(0.62, 0.74, 0.86), vec3(0.45, 0.30, 0.56), uDusk), c = mix(vec3(0.26, 0.46, 0.74), vec3(0.13, 0.09, 0.27), uDusk); gl_FragColor = vec4(h < 0.12 ? mix(a, b, smoothstep(-0.05, 0.12, h)) : mix(b, c, smoothstep(0.12, 0.6, h)), 1.0); }' });
     const m = new THREE.Mesh(new THREE.SphereGeometry(1350, 24, 12), this.skyMat); m.renderOrder = -20; m.onBeforeRender = (_r, _s, cam) => { m.position.set(cam.position.x, 0, cam.position.z); };
@@ -93,7 +94,7 @@ export class Stage {
     });
   }
   /** Dresses both sides. Scenery is repainted, people are dressed anew. */
-  wear(a: number, b: number, mine: Side = 0) { wear(a, b); tintFigures(); drawIcons(this.renderer, mine); }
+  wear(skins: Skin[], mine: Side = 0) { wear(skins); tintFigures(); drawIcons(this.renderer, mine); }
   private jolt = 0; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   shake(v: number) { if (!this.calm) this.jolt = Math.min(1, Math.max(this.jolt, v)); }
   /**
@@ -180,7 +181,7 @@ export class Stage {
     let pitch = 0.6 + 0.3 * far, yaw = 0, x = c.x, z = c.z;
     if (this.orbit !== null) { yaw = Math.sin(this.orbit) * 0.45; pitch = 0.42; }
     // Seen from far away the whole map should fit.
-    x *= 1 - wide(c.d) * 0.92; z = z * (1 - wide(c.d) * 0.92) + wide(c.d) * (MAP === 'realm' ? 4 : 12);
+    x *= 1 - wide(c.d) * 0.92; z = z * (1 - wide(c.d) * 0.92) + wide(c.d) * (OPEN ? 4 : 12);
     this.camera.position.set(x + Math.sin(yaw) * Math.cos(pitch) * c.d, 1 + Math.sin(pitch) * c.d, z + Math.cos(yaw) * Math.cos(pitch) * c.d); this.camera.lookAt(x, 1, z); this.camera.updateMatrixWorld();
     return { x, z };
   }

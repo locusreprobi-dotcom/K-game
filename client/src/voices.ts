@@ -36,6 +36,7 @@ const LINES = {
   'news-lost': 1,
   'life-village': 12,
   'beast-dog': 2,
+  dachshund: 3,
   'beast-wolf': 2,
   'beast-sheep': 2,
   'beast-deer': 2,

@@ -1,6 +1,7 @@
 /** Every model on one stand, for whoever changes them: `npm run dev`, then /gallery.html. Not part of the build. */
 import * as THREE from 'three';
 import type { Blow, Role, Side } from '../../shared/types.ts';
+import { dress } from './skins.ts';
 import { Figure } from './world/figure.ts';
 import { Beast, KIND, WILD, animal } from './world/beasts.ts';
 import { crowd } from './world/crowd.ts';
@@ -30,6 +31,7 @@ const VIEWS: Record<string, () => [number, number, number]> = {
   people: () => { people(); return [1.7, 14, 0.12]; }, red: () => { people(0.3, 1); return [1.7, 14, 0.12]; }, backs: () => { people(Math.PI + 0.4); return [1.7, 14, 0.12]; },
   looks: () => { row([0, 1, 2, 3], 2.6, (v, x) => { const f = new Figure(0); f.role = 'peasant'; f.kind = v; f.trade = 'none'; f.own = true; f.root.position.set(x, 0, 0); f.heading = f.root.rotation.y = 0.3; f.show(); live.push(f); }); return [1.7, 10, 0.12]; },
   work: () => { row(['chop', 'saw', 'scythe', 'pickup', 'reach', 'mine', 'build', 'sweep', 'warm', 'sit', 'talk'] as const, 2.7, (t, x) => { const f = new Figure(0); f.role = 'peasant'; f.kind = Math.abs(Math.round(x)) % 4; f.mode = 'work'; f.task = t; f.own = true; f.root.position.set(x, 0, 0); f.heading = f.root.rotation.y = 0.9; f.show(); live.push(f); }); return [1.6, 22, 0.12]; },
+  queens: () => { row([0, 1, 2, 3, 4, 5], 2.6, (e, x) => { const s = dress({ skin: [7, 4, 2, 0, 5, 1][e], trim: e % 5, hair: e, extra: e, queen: true }); for (const [role, z] of [['king', 0], ['knight', -2.6], ['witch', -5.2], ['archer', -7.8]] as const) { const f = new Figure(0, s); f.role = role; f.own = true; f.root.position.set(x, 0, z); f.heading = f.root.rotation.y = 0.25; f.show(); live.push(f); } }); return [1.6, 20, 0.3]; },
   loads: () => { row([['wood', false], ['wood', true], ['food', false], ['food', true], ['stone', false], [null, false], [null, true]] as const, 2.7, ([l, b], x) => { const f = new Figure(0); f.role = 'peasant'; f.kind = Math.abs(Math.round(x)) % 4; f.load = l; f.sawn = b; f.trade = l === 'food' ? (b ? 'none' : 'scythe') : b ? 'pick' : 'axe'; f.moving = 4.4; f.own = true; f.root.position.set(x, 0, 0); f.heading = f.root.rotation.y = 0.9; f.show(); live.push(f); }); return [1.6, 16, 0.12]; },
   beasts: () => { for (const [i, b] of ([[-96, -66], [40, -84], [100, 62]] as const).entries()) { const at = { x: b[0], z: b[1] }; for (const k of ['wolf', 'troll'] as const) { const f = new Beast(k, at); f.root.position.set((i - 1) * 7 + (k === 'wolf' ? 3 : 0), 0, k === 'wolf' ? 1.5 : 0); f.heading = f.root.rotation.y = 0.5; f.show(); live.push(f); } } return [2.8, 24, 0.12]; },
   fauna: () => { row(Object.keys(KIND), 2.05, (k, x) => { const { root } = animal(k), i = Math.round(x / 2.05 + 20) % 2; root.position.set(x, 0, i ? 1.4 : -1.6); root.rotation.y = 0.8; const p = { root, side: WILD, tint: 0, ring: null, plain: true }; crowd.people.add(p); live.push({ root, hide: () => { crowd.people.delete(p); } }); }); return [1.3, 17, 0.16]; },
@@ -47,6 +49,6 @@ function frame(dt: number) { for (const q of live) q.update?.(dt); const [y, d, 
 const strike = (kind?: Blow, wind = 0.4) => { for (const q of live) if (q instanceof Figure || q instanceof Beast) q.strike(kind ?? (q.role === 'witch' ? 'magic' : q.role === 'thief' ? 'stab' : 'blade'), wind); };
 const ui = document.getElementById('ui')!, add = (t: string, f: () => void) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; ui.append(b); };
 for (const k of Object.keys(VIEWS)) add(k, () => show(k));
-add('cios', () => strike()); add('zamach', () => strike('sweep')); add('bieg', () => { for (const q of live) if (q instanceof Figure || q instanceof Beast) q.moving = q.moving ? 0 : 6; }); add('strój', () => { wear(Math.floor(Math.random() * 8), 1); }); add('obrót', () => { yaw += 0.6; });
+add('cios', () => strike()); add('zamach', () => strike('sweep')); add('bieg', () => { for (const q of live) if (q instanceof Figure || q instanceof Beast) q.moving = q.moving ? 0 : 6; }); add('strój', () => { wear([0, 1, 2, 3].map(() => dress({ skin: Math.floor(Math.random() * 8), trim: Math.floor(Math.random() * 5), hair: Math.floor(Math.random() * 7), extra: Math.floor(Math.random() * 6), queen: Math.random() < 0.5 }))); }); add('obrót', () => { yaw += 0.6; });
 addEventListener('resize', resize); show('people'); let last = performance.now(); renderer.setAnimationLoop(() => { const now = performance.now(); frame(Math.min(0.05, (now - last) / 1000)); last = now; });
 Object.assign(window, { dbg: { show, frame, strike, renderer, cam, get live() { return live; }, set look(v: [number, number, number]) { look = v; }, set yaw(v: number) { yaw = v; } } });

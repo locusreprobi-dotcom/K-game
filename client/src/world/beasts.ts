@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { MAP, HAMLETS, CASTLES, HOMES, PACKS, FORESTS, H, W, bank, biomeAt, dist, roadDist, solid, type Biome } from '../../../shared/map.ts';
+import { OPEN, HAMLETS, CASTLES, HOMES, PACKS, FORESTS, H, W, bank, biomeAt, dist, roadDist, solid, type Biome } from '../../../shared/map.ts';
 import { blocked } from '../../../shared/path.ts';
-import type { Blow, Goods, Mode, P, Role, Side } from '../../../shared/types.ts';
-import { crowd } from './crowd.ts';
+import type { Blow, Goods, Mode, P, Role } from '../../../shared/types.ts';
+import { WILD, crowd } from './crowd.ts';
+export { WILD };
 import { C, Geo, rng } from './geo.ts';
 import { height } from './terrain.ts';
 
 /** Creatures that belong to nobody. `crowd` draws them with its third, neutral material. */
-export const WILD = 2 as unknown as Side;
 const cache = new Map<string, THREE.BufferGeometry>(), geo = (k: string, f: () => Geo) => { let g = cache.get(k); if (!g) cache.set(k, (g = f().build())); return g; };
 const part = (g: THREE.BufferGeometry, to: THREE.Object3D, x = 0, y = 0, z = 0) => { const m = new THREE.Object3D(); m.userData.geo = g; m.position.set(x, y, z); to.add(m); return m; };
 
@@ -57,7 +57,7 @@ const trollLeg = (c: Hide) => new Geo(14).lump(0.48, c.skin, 0, -0.45, 0, 0.1, 1
 /** Wolf or troll. Has the same handles as `Figure`, so that a match treats both alike. */
 export class Beast {
   root = new THREE.Group(); private hull = new THREE.Group(); private head: THREE.Object3D; private legs: THREE.Object3D[] = []; private arms: THREE.Object3D[] = [];
-  heading = 0; moving = 0; mode: Mode = 'idle'; masked = false; fall = -1; own = false; load: Goods | null = null; tint = 0; ring: { size: number; color: THREE.Color } | null = null; readonly side = WILD; readonly big: boolean;
+  heading = 0; moving = 0; mode: Mode = 'idle'; masked = false; fall = -1; own = false; load: Goods | null = null; tint = 0; ring: { size: number; color: THREE.Color; on?: boolean } | null = null; readonly side = WILD; readonly big: boolean;
   role: Role | null; private phase = Math.random() * 6; private blow: { wind: number; t: number } | null = null; private blows = 0; private guard = 0; private floor = 0; private hips = [0.52, 0.52, -0.5, -0.5]; private to = new THREE.Vector3(); private hurt = 0; private back = new THREE.Vector2();
   constructor(role: 'wolf' | 'troll', at: P) {
     this.root.rotation.order = 'YXZ'; this.role = role; this.big = role === 'troll'; const b = biomeAt(at); this.root.add(this.hull);
@@ -191,22 +191,29 @@ export class Fauna {
 }
 /** Two dachshunds for every castle. They trot after their king, sit by the fire, wag their tails and enjoy being petted. */
 export class Dogs {
-  private all: (Creature & { side: number; tail: THREE.Object3D; joy: number })[] = []; master: (side: number) => P | null = () => null;
+  private all: (Creature & { side: number; tail: THREE.Object3D; joy: number; yap: number })[] = []; master: (side: number) => P | null = () => null;
   constructor() {
-    for (const side of [0, 1]) ['jamnik', 'jamniczka'].forEach((kind, i) => { const a = animal(kind), h = HOMES[side], p = { x: h.x + (i ? 2.6 : -2.6), z: h.z + 1.5 }, c = i ? '#2c2428' : '#b5622e', tail = part(geo(`tail${kind}`, () => new Geo(14).loft([[0, 0, 0, 0.055], [0, 0.12, -0.22, 0.04], [0, 0.34, -0.4, 0.012]], 6, c)), a.body, 0, 0.55, -0.84); a.root.position.set(p.x, height(p.x, p.z), p.z); a.root.scale.setScalar(a.k.s); crowd.people.add({ root: a.root, side: WILD, tint: 0, ring: null, plain: true }); this.all.push({ ...a, tail, side, joy: 0, kind, home: { ...h }, to: { ...p }, wait: 1 + i * 2, v: 0, scare: 0, phase: 0, air: -1, calm: 0, down: 0, seed: i * 7 + side * 3 }); });
+    for (const side of HOMES.keys()) ['jamnik', 'jamniczka'].forEach((kind, i) => { const a = animal(kind), h = HOMES[side], p = { x: h.x + (i ? 2.6 : -2.6), z: h.z + 1.5 }, c = i ? '#2c2428' : '#b5622e', tail = part(geo(`tail${kind}`, () => new Geo(14).loft([[0, 0, 0, 0.055], [0, 0.12, -0.22, 0.04], [0, 0.34, -0.4, 0.012]], 6, c)), a.body, 0, 0.55, -0.84); a.root.position.set(p.x, height(p.x, p.z), p.z); a.root.scale.setScalar(a.k.s); crowd.people.add({ root: a.root, side: WILD, tint: 0, ring: null, plain: true }); this.all.push({ ...a, tail, side, joy: 0, yap: 0, kind, home: { ...h }, to: { ...p }, wait: 1 + i * 2, v: 0, scare: 0, phase: 0, air: -1, calm: 0, down: 0, seed: i * 7 + side * 3 }); });
   }
   dispose() { for (const a of this.all) for (const q of crowd.people) if (q.root === a.root) crowd.people.delete(q); }
   near(p: P, r = 1.7) { return this.all.find((a) => a.root.visible && Math.hypot(a.root.position.x - p.x, a.root.position.z - p.z) < r) ?? null; }
   /** A happy spin and a hop. */
   pet(p: P): P | null { const a = this.near(p); if (!a) return null; a.joy = 1.6; return { x: a.root.position.x, z: a.root.position.z }; }
+  /** Called now and then when one of them, close to the middle of the picture, feels like saying something. */
+  onBark: ((at: P) => void) | null = null; private hush = 6;
   update(dt: number, view: { x: number; z: number; d: number }, time: number) {
+    if ((this.hush -= dt) < 0) { this.hush = 9 + Math.random() * 16; const near = this.all.filter((a) => a.root.visible && Math.hypot(a.root.position.x - view.x, a.root.position.z - view.z) < 30); if (near.length && view.d < 120) { const a = near[Math.floor(Math.random() * near.length)]; a.yap = 0.7; this.onBark?.({ x: a.root.position.x, z: a.root.position.z }); } }
+    // Two long bodies need room: each is a row of three circles, and overlapping ones slide apart.
+    for (let i = 0; i < this.all.length; i++) for (let j = i + 1; j < this.all.length; j++) { const p = this.all[i], q = this.all[j]; if (p.side !== q.side) continue; const A = p.root.position, B = q.root.position; if (Math.abs(A.x - B.x) + Math.abs(A.z - B.z) > 5) continue;
+      let dx = 0, dz = 0, deep = 0; for (const s of [-0.62, 0, 0.62]) for (const t of [-0.62, 0, 0.62]) { const x = A.x + Math.sin(p.root.rotation.y) * s * p.k.s - B.x - Math.sin(q.root.rotation.y) * t * q.k.s, z = A.z + Math.cos(p.root.rotation.y) * s * p.k.s - B.z - Math.cos(q.root.rotation.y) * t * q.k.s, d = Math.hypot(x, z) || 0.01, over = 0.78 * p.k.s - d; if (over > deep) { deep = over; dx = x / d; dz = z / d; } }
+      if (deep > 0) { const m = Math.min(deep / 2, dt * 2.6); A.x += dx * m; A.z += dz * m; B.x -= dx * m; B.z -= dz * m; for (const [a, w] of [[p, 1], [q, -1]] as const) if (a.v < 0.3) { a.to = { x: a.root.position.x + dx * w * 1.1, z: a.root.position.z + dz * w * 1.1 }; a.wait = 3 + Math.random() * 4; } } }
     for (const a of this.all) {
       const p = a.root.position, m = this.master(a.side); if (m) a.home = { x: m.x, z: m.z }; a.root.visible = Math.hypot(p.x - view.x, p.z - view.z) < 45 + view.d * 0.9; const far = Math.hypot(p.x - a.home.x, p.z - a.home.z);
       if (far > 60) { p.set(a.home.x + 2, height(a.home.x + 2, a.home.z + 1), a.home.z + 1); a.to = { x: p.x, z: p.z }; } if (far > 6.5 && a.joy <= 0) { a.to = { x: a.home.x - 2.6 - (a.seed % 2) * 1.2, z: a.home.z + 0.4 + (a.seed % 2) * 1.8 }; a.wait = 2 + Math.random() * 3; } a.scare = far > 9 ? 1 : 0;
       if (a.joy > 0) { a.joy -= dt; a.v = 0; a.root.rotation.y += dt * 7; } else { const keep = a.home; a.home = { x: keep.x, z: keep.z }; trot(a, dt); }
       const y = height(p.x, p.z); p.y = y + (a.joy > 0 ? Math.abs(Math.sin(a.joy * 9)) * 0.45 : 0); if (!a.root.visible) continue; pose(a, dt, time + a.seed); a.tail.rotation.y = Math.sin(time * (a.joy > 0 ? 26 : a.v > 0.4 ? 13 : 8) + a.seed) * (a.joy > 0 ? 0.9 : 0.5);
       // Ears and nose up while running; sitting down when there is nothing to do.
-      const sit = a.v < 0.1 && a.joy <= 0 && Math.sin(time * 0.21 + a.seed) > 0.1 ? 1 : 0; a.air += ((sit ? -2 : -1) - a.air) * Math.min(1, dt * 4); const k = -1 - a.air; a.hull.rotation.x = -0.32 * k; a.hull.position.y += -0.17 * k; if (k > 0.5) a.head.rotation.x = 0.25 + Math.sin(time * 0.8 + a.seed) * 0.12;
+      const sit = a.v < 0.1 && a.joy <= 0 && Math.sin(time * 0.21 + a.seed) > 0.1 ? 1 : 0; a.air += ((sit ? -2 : -1) - a.air) * Math.min(1, dt * 4); const k = -1 - a.air; a.hull.rotation.x = -0.32 * k; a.hull.position.y += -0.17 * k; if (k > 0.5) a.head.rotation.x = 0.25 + Math.sin(time * 0.8 + a.seed) * 0.12; if (a.yap > 0) { a.yap -= dt; a.head.rotation.x = -0.25 - Math.abs(Math.sin(a.yap * 14)) * 0.3; }
     }
   }
 }
@@ -237,5 +244,5 @@ function pose(a: Creature, dt: number, t: number) {
   const run = Math.max(0, Math.min(1, (a.v / k.pace - 1.6) / 1.2)), swing = (0.42 + run * 0.35) * on; legs.forEach((l, i) => { const cross = Math.sin(a.phase + (i === 0 || i === 3 ? 0 : Math.PI)), pair = Math.sin(a.phase + (i < 2 ? 0 : 2.3) + (i % 2) * 0.35); l.rotation.x = (cross * (1 - run) + pair * run) * swing; });
   hull.position.y = Math.abs(s) * 0.035 * on * (1 - run) + run * Math.max(0, s) * 0.3; hull.rotation.x = run * Math.cos(a.phase) * -0.13; body.scale.y = 1 + Math.sin(t * 1.7) * 0.008;
 }
-const open = (p: P) => !solid(p) && (MAP === 'valley' || (HAMLETS.every((h) => dist(h, p) > 17) && CASTLES.every((c) => dist(c, p) > 50) && PACKS.every((c) => dist(c, p) > 9))) && bank(p) > 2.5 && roadDist(p) > 3 && Math.abs(p.x) < W / 2 - 4 && Math.abs(p.z) < H / 2 - 4 && FORESTS.every((f) => dist(f, p) > f.r + 1);
+const open = (p: P) => !solid(p) && (!OPEN || (HAMLETS.every((h) => dist(h, p) > 17) && CASTLES.every((c) => dist(c, p) > 50) && PACKS.every((c) => dist(c, p) > 9))) && bank(p) > 2.5 && roadDist(p) > 3 && Math.abs(p.x) < W / 2 - 4 && Math.abs(p.z) < H / 2 - 4 && FORESTS.every((f) => dist(f, p) > f.r + 1);
 export { geo as wildGeo, part as wildPart };
