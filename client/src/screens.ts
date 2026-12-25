@@ -1,4 +1,4 @@
-import type { Level, ServerMsg, Side, Summary } from '../../shared/types.ts';
+import type { GameMode, Level, ServerMsg, Side, Summary } from '../../shared/types.ts';
 import { HAMLETS } from '../../shared/map.ts';
 import { btn, el } from './dom.ts';
 import { ICON } from './icons.ts';
@@ -10,11 +10,11 @@ import { uiOf } from './world/geo.ts';
 /** The preview without a server offers solo play only. */
 const SOLO = import.meta.env.VITE_SOLO === '1';
 
-export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high' | 'ultra'; edge: boolean; voices: boolean; skin: number; level: Level }
-export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true, voices: true, skin: 0, level: 'even' }; try { return { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; } catch { return d; } };
+export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high' | 'ultra'; edge: boolean; voices: boolean; skin: number; level: Level; game: GameMode }
+export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true, voices: true, skin: 0, level: 'even', game: 'siege' }; try { return { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; } catch { return d; } };
 export const savePrefs = (p: Prefs) => { try { localStorage.setItem('kaptury', JSON.stringify(p)); } catch { /* private mode */ } };
 
-export interface Actions { solo(k: 'easy' | 'normal' | 'tutorial'): void; host(): void; join(code: string): void; quit(): void; ready(on: boolean): void; surrender(): void; resume(): void; prefs(p: Prefs): void; skin(n: number): void; level(seat: Side, l: Level): void; show(on: boolean): void }
+export interface Actions { solo(k: 'easy' | 'normal' | 'tutorial'): void; host(): void; join(code: string): void; quit(): void; ready(on: boolean): void; surrender(): void; resume(): void; prefs(p: Prefs): void; skin(n: number): void; level(seat: Side, l: Level): void; game(g: GameMode): void; show(on: boolean): void }
 
 /** Full screen views: menu, room, settings, end of match. */
 export class Screens {
@@ -36,20 +36,25 @@ export class Screens {
     const draw = () => row.replaceChildren(...all.map((l) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(l === at), class: `${l}${l === at ? ' on' : ''}`, title: T.LEVEL_INFO[l], ...(pick ? { onclick: () => { if (l !== at) { at = l; draw(); pick(l); } } } : { disabled: '' }) }, T.LEVEL[l])));
     draw(); return row;
   }
+  /** Two games under one roof. Without `pick` the choice is only shown. */
+  private modes(now: GameMode, pick?: (g: GameMode) => void) {
+    const row = el('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Tryb gry' }); let at = now;
+    const draw = () => row.replaceChildren(...(['siege', 'hoods'] as const).map((g) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(g === at), class: g === at ? 'on' : '', ...(pick ? { onclick: () => { if (g !== at) { at = g; draw(); pick(g); } } } : { disabled: '' }) }, el('i', { html: ICON[g === 'siege' ? 'gate' : 'unknown'] }), el('b', {}, T.MODE[g][0]), el('span', {}, T.MODE[g][1])))); draw(); return row;
+  }
   /** Dressing room: the whole team stands in front of the castle. */
   skins(back: () => void) {
     const name = el('p', { class: 'lead' }, SKINS[this.p.skin].name); this.a.show(true);
     this.show('skins', 'left', el('div', { class: 'hero' }, el('h2', {}, 'Wybierz strój'), name, this.colours(() => { name.textContent = SKINS[this.p.skin].name; }), el('p', { class: 'fine' }, 'Strój zmienia tylko wygląd. Gdy oboje wybierzecie ten sam, druga osoba dostanie inny.'), el('nav', {}, btn('Gotowe', () => { this.a.show(false); back(); }, 'main'))));
   }
   menu(invite: string | null, note = '') {
-    this.show('menu', 'left', el('div', { class: 'hero' }, el('h1', {}, 'Kaptury'), el('p', { class: 'lead' }, 'Znajdź króla ukrytego wśród kapturów.'), this.nameField(), note ? el('p', { class: 'warnline', role: 'alert' }, note) : null,
-      el('nav', {}, SOLO ? null : invite ? btn('Dołącz do pojedynku', () => this.a.join(invite), 'main') : btn('Zagraj z kimś', () => this.a.host(), 'main'), btn('Samouczek', () => this.a.solo('tutorial')), btn('Trening z botem', () => this.bot(invite), SOLO ? 'main' : ''), btn(`Strój: ${SKINS[this.p.skin].name}`, () => this.skins(() => this.menu(invite))), btn('Jak grać', () => this.rules(() => this.menu(invite))), btn('Ustawienia', () => this.settings(() => this.menu(invite))))));
+    this.show('menu', 'left', el('div', { class: 'hero' }, el('h1', {}, 'Kaptury'), el('p', { class: 'lead' }, 'Dwie gry w jednej: oblężenie zamku albo polowanie na ukrytego króla.'), this.nameField(), note ? el('p', { class: 'warnline', role: 'alert' }, note) : null,
+      el('nav', {}, SOLO ? null : invite ? btn('Dołącz do pojedynku', () => this.a.join(invite), 'main') : btn('Zagraj z kimś', () => this.a.host(), 'main'), btn('Samouczek Kapturów', () => this.a.solo('tutorial')), btn('Trening z botem', () => this.bot(invite), SOLO ? 'main' : ''), btn(`Strój: ${SKINS[this.p.skin].name}`, () => this.skins(() => this.menu(invite))), btn('Jak grać', () => this.rules(() => this.menu(invite))), btn('Ustawienia', () => this.settings(() => this.menu(invite))))));
   }
-  private bot(invite: string | null) { const say = (l: Level) => T.LEVEL_INFO[l][0].toUpperCase() + T.LEVEL_INFO[l].slice(1), info = el('p', { class: 'fine' }, say(this.p.level)); this.show('bot', 'left', el('div', { class: 'hero' }, el('h2', {}, 'Trening z botem'), el('p', { class: 'lead' }, 'Bot widzi tylko to, co widziałby człowiek.'), el('div', { class: 'field' }, el('span', {}, 'Tobie ma być'), this.levels(this.p.level, 'ty', (l) => { this.p.level = l; this.a.prefs(this.p); info.textContent = say(l); })), info, el('nav', {}, btn('Łatwy bot', () => this.a.solo('easy'), 'main'), btn('Normalny bot', () => this.a.solo('normal'), 'main'), btn('Wróć', () => this.menu(invite)))), this.brief()); }
+  private bot(invite: string | null) { const say = (l: Level) => T.LEVEL_INFO[l][0].toUpperCase() + T.LEVEL_INFO[l].slice(1), info = el('p', { class: 'fine' }, say(this.p.level)); this.show('bot', 'left', el('div', { class: 'hero' }, el('h2', {}, 'Trening z botem'), this.modes(this.p.game, (g) => { this.p.game = g; this.a.prefs(this.p); this.bot(invite); }), el('div', { class: 'field' }, el('span', {}, 'Tobie ma być'), this.levels(this.p.level, 'ty', (l) => { this.p.level = l; this.a.prefs(this.p); info.textContent = say(l); })), info, el('nav', {}, btn('Łatwy bot', () => this.a.solo('easy'), 'main'), btn('Normalny bot', () => this.a.solo('normal'), 'main'), btn('Wróć', () => this.menu(invite)))), this.brief(this.p.game)); }
   /** The whole game in three pictures. */
-  private brief() {
+  private brief(game: GameMode) {
     const card = (icon: keyof typeof ICON, text: string) => el('div', { class: 'bcard' }, el('i', { html: ICON[icon] }), el('b', {}, text));
-    return el('div', { class: 'brief' }, el('div', { class: 'bcards' }, card('food', 'Zbieraj'), card('tower', 'Broń wiosek'), card('unknown', 'Znajdź króla')));
+    return el('div', { class: 'brief' }, el('div', { class: 'bcards' }, ...(game === 'siege' ? [card('wall', 'Zbuduj zamek'), card('flag', 'Zajmij wioski'), card('ram', 'Skrusz mury')] : [card('food', 'Zbieraj'), card('tower', 'Broń wiosek'), card('unknown', 'Znajdź króla')])));
   }
   wait(text: string) { this.show('wait', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, text), btn('Wróć do menu', () => this.a.quit()))); }
 
@@ -58,7 +63,7 @@ export class Screens {
     const link = el('input', { readonly: '', 'aria-label': 'Link do pokoju' }); link.value = url; link.addEventListener('focus', () => link.select());
     const copy = btn('Skopiuj link', async () => { try { await navigator.clipboard.writeText(url); } catch { link.focus(); document.execCommand('copy'); } copy.textContent = 'Skopiowano'; setTimeout(() => { copy.textContent = 'Skopiuj link'; }, 1800); }, 'main');
     const seat = (i: number) => el('div', { class: `seat ${i ? 'red' : 'blue'}` }, el('i', { html: ICON.unknown, class: m.names[i] ? '' : 'empty' }), el('b', {}, m.names[i] || 'Wolne miejsce'), el('span', {}, !m.names[i] ? 'czekamy' : !m.online[i] ? 'rozłączony' : m.ready[i] ? 'gotowy' : 'jeszcze się przygotowuje'), this.levels(m.levels[i], m.names[i] || 'drugi gracz', me === 0 || i === me ? (l) => this.a.level(i as Side, l) : undefined));
-    this.show('room', 'mid', el('div', { class: 'panel sheet' }, el('h2', {}, full ? 'Zaraz zaczynamy' : 'Zaproś rywala'), full ? null : el('p', {}, 'Wyślij ten link drugiej osobie. Wystarczy, że otworzy go w przeglądarce.'), full ? null : el('div', { class: 'copy' }, link, copy), el('div', { class: 'seats' }, seat(0), el('span', { class: 'vs' }, 'kontra'), seat(1)), el('p', { class: 'fine odds' }, m.levels[0] === m.levels[1] ? 'Macie równe szanse. Jeśli ktoś gra lepiej, ustawcie mu „Trudniej”, a drugiej osobie „Łatwiej”.' : `${T.LEVEL[m.levels[me]]} dla ciebie: ${T.LEVEL_INFO[m.levels[me]]}`), el('div', { class: 'line' }, el('span', {}, 'Twój strój'), this.colours()), this.brief(),
+    this.show('room', 'mid', el('div', { class: 'panel sheet' }, el('h2', {}, full ? 'Zaraz zaczynamy' : 'Zaproś rywala'), full ? null : el('p', {}, 'Wyślij ten link drugiej osobie. Wystarczy, że otworzy go w przeglądarce.'), full ? null : el('div', { class: 'copy' }, link, copy), this.modes(m.game, me === 0 ? (g) => { this.p.game = g; this.a.prefs(this.p); this.a.game(g); } : undefined), el('div', { class: 'seats' }, seat(0), el('span', { class: 'vs' }, 'kontra'), seat(1)), el('p', { class: 'fine odds' }, m.levels[0] === m.levels[1] ? 'Macie równe szanse. Jeśli ktoś gra lepiej, ustawcie mu „Trudniej”, a drugiej osobie „Łatwiej”.' : `${T.LEVEL[m.levels[me]]} dla ciebie: ${T.LEVEL_INFO[m.levels[me]]}`), el('div', { class: 'line' }, el('span', {}, 'Twój strój'), this.colours()), this.brief(m.game),
       el('div', { class: 'row' }, btn('Wyjdź', () => this.a.quit()), full ? btn(m.ready[me] ? 'Czekam na rywala' : 'Gotowe, grajmy', () => this.a.ready(!m.ready[me]), 'main') : null)));
   }
 
@@ -70,12 +75,13 @@ export class Screens {
   }
   pause(solo: boolean) { this.show('pause', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, solo ? 'Pauza' : 'Menu'), solo ? null : el('p', {}, 'Rywal gra dalej, więc nie zwlekaj.'), el('nav', {}, btn('Wróć do gry', () => this.a.resume(), 'main'), btn('Jak grać', () => this.rules(() => this.pause(solo))), btn('Ustawienia', () => this.settings(() => this.pause(solo))), btn(solo ? 'Zakończ i wróć do menu' : 'Poddaj partię', () => (solo ? this.a.quit() : this.a.surrender()))))); }
 
-  rules(back: () => void) {
-    const r = (k: 'king' | 'knight' | 'thief' | 'witch' | 'peasant') => el('li', {}, el('i', { html: ICON[k] }), el('b', {}, T.ROLE[k]), el('span', {}, T.SKILL[k]));
-    this.show('rules', 'mid', el('div', { class: 'panel sheet wide' }, el('h2', {}, 'Jak grać'),
-      el('p', {}, 'Oboje macie króla ukrytego wśród ludzi w kapturach. Wygrywa ten, kto pierwszy pokona króla rywala.'), el('ul', { class: 'roles' }, r('king'), r('knight'), r('thief'), r('witch'), r('peasant')),
-      el('div', { class: 'cols' }, el('div', {}, el('h3', {}, 'Zasady'), el('ul', {}, ...T.RULES.map((t) => el('li', {}, t)))),
-        el('div', {}, el('h3', {}, 'Sterowanie'), el('ul', { class: 'keys' }, ...([['Lewy', 'zaznacz, przeciągnij, by objąć kilka postaci'], ['Prawy', 'idź, zbieraj albo zaatakuj'], ['Prawy na króla', 'strzeż króla'], ['Dwuklik', 'zaznacz wszystkich tego rodzaju'], ['Shift 1–9', 'zapamiętaj grupę, sama cyfra ją przywołuje'], ['Q', 'zaznacz wojowników'], ['R', 'odwrót z walki pod zamek'], ['F', 'znajdź bezczynnego chłopa'], ['Z C G V', 'zboże, drzewa, straż, złote ślady'], ['B N M', 'strażnica, mur, wilczy dół'], ['H', 'zamek i jego rozbudowa'], ['F3', 'okno debugowania'], ['Prawy, przeciągnij', 'przesuń mapę'], ['Krawędź ekranu', 'przesuń mapę, tak samo WSAD'], ['Kółko', 'przybliż'], ['Tab', 'następna postać'], ['K', 'pokaż króla'], ['E', 'zaznacz wszystkich'], ['X', 'stój'], ['Spacja', 'pokaż ostatnie zdarzenie']] as const).map(([k, t]) => el('li', {}, el('kbd', {}, k), el('span', {}, t)))))), el('div', { class: 'row' }, btn('Rozumiem', back, 'main'))));
+  rules(back: () => void, game: GameMode = this.p.game) {
+    const siege = game === 'siege';
+    const r = (k: 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'ram') => el('li', {}, el('i', { html: ICON[k] }), el('b', {}, T.ROLE[k]), el('span', {}, (siege && T.SIEGE_SKILL[k]) || T.SKILL[k]));
+    this.show('rules', 'mid', el('div', { class: 'panel sheet wide' }, el('h2', {}, 'Jak grać'), this.modes(game, (g) => this.rules(back, g)),
+      el('p', {}, 'Wygrywa ten, kto pierwszy pokona króla rywala.'), el('ul', { class: 'roles' }, r('king'), r('knight'), r('thief'), r('witch'), r('peasant'), siege ? r('ram') : null),
+      el('div', { class: 'cols' }, el('div', {}, el('h3', {}, 'Zasady'), el('ul', {}, ...(siege ? T.SIEGE_RULES : T.RULES).map((t) => el('li', {}, t)))),
+        el('div', {}, el('h3', {}, 'Sterowanie'), el('ul', { class: 'keys' }, ...([['Lewy', 'zaznacz, przeciągnij, by objąć kilka postaci'], ['Prawy', 'idź, zbieraj albo zaatakuj'], ['Prawy na króla', 'strzeż króla'], ['Dwuklik', 'zaznacz wszystkich tego rodzaju'], ['Shift 1–9', 'zapamiętaj grupę, sama cyfra ją przywołuje'], ['Q', 'zaznacz wojowników'], ['R', 'odwrót z walki pod zamek'], ['F', 'znajdź bezczynnego chłopa'], ...(siege ? ([['Z C G', 'zboże, drzewa, straż'], ['N J B', 'mur, brama, baszta'], ['U I M', 'koszary, chata, wilczy dół'], ['Shift', 'buduj dalej bez przerwy'], ['Delete', 'rozbierz zaznaczony budynek'], ['H', 'pokaż wieżę']] as const) : ([['Z C G V', 'zboże, drzewa, straż, złote ślady'], ['B N M', 'strażnica, mur, wilczy dół'], ['H', 'zamek i jego rozbudowa']] as const)), ['F3', 'okno debugowania'], ['Prawy, przeciągnij', 'przesuń mapę'], ['Krawędź ekranu', 'przesuń mapę, tak samo WSAD'], ['Kółko', 'przybliż'], ['Tab', 'następna postać'], ['K', 'pokaż króla'], ['E', 'zaznacz wszystkich'], ['X', 'stój'], ['Spacja', 'pokaż ostatnie zdarzenie']] as const).map(([k, t]) => el('li', {}, el('kbd', {}, k), el('span', {}, t)))))), el('div', { class: 'row' }, btn('Rozumiem', back, 'main'))));
   }
 
   lessonDone() { this.show('done', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, 'Król pokonany'), el('p', {}, 'Znasz już wszystko, czego potrzeba. Reszta wyjdzie w grze.'), el('nav', {}, btn('Zagraj z łatwym botem', () => this.a.solo('easy'), 'main'), btn('Wróć do menu', () => this.a.quit())))); }

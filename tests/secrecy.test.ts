@@ -5,7 +5,7 @@ import { FIELDS, HOMES, SITES, dist } from '../shared/map.ts';
 import { Sim } from '../shared/sim.ts';
 import type { Side, Snapshot } from '../shared/types.ts';
 
-const TOP = ['time', 'side', 'stock', 'queue', 'towers', 'weather', 'units', 'foes', 'hamlets', 'forests', 'prints', 'events', 'zone', 'chests', 'shrines', 'boon', 'castle', 'foeCastle', 'limit'].sort();
+const TOP = ['time', 'side', 'folk', 'standing', 'stock', 'queue', 'towers', 'weather', 'units', 'foes', 'hamlets', 'forests', 'prints', 'events', 'zone', 'chests', 'shrines', 'boon', 'castle', 'foeCastle', 'limit'].sort();
 const PUBLIC: Record<string, string[]> = {
   blast: ['x', 'z'], wind: ['x', 'z', 'fx', 'fz', 'kind', 't', 'side'], hit: ['x', 'z', 'fx', 'fz', 'kind', 'n', 'side', 'king'], built: ['x', 'z', 'level', 'kind'], fort: ['level'], trap: ['x', 'z'], chest: ['x', 'z', 'gift', 'n'], boon: ['kind', 'mine'], vet: ['x', 'z', 'role'], weather: ['kind'], slain: ['x', 'z', 'mine', 'role'], found: ['x', 'z'], alarm: ['x', 'z', 'king'], gain: ['x', 'z', 'n', 'kind', 'loot'], tree: ['x', 'z', 'forest'],
   raid: ['hamlet'], captured: ['hamlet', 'side'], spawn: ['role'], zone: ['stage'], zoneLoss: ['role'], denied: ['why'],
@@ -39,7 +39,7 @@ test('no message of a full match leaks a secret', () => {
     assert.deepEqual(sim.levels, ['even', 'even']); let checked = 0;
     while (!sim.over) {
       sim.step(); if (sim.over) break;
-      const views = ([0, 1] as Side[]).map((s) => { const v = sim.view(s); check(sim, s, v); checked++; return v; });
+      const views = ([0, 1] as Side[]).map((s) => { const v = sim.view(s); check(sim, s, v); assert.equal(v.folk.length + v.standing.length, 0); checked++; return v; });
       ([0, 1] as Side[]).forEach((s) => { for (const o of bots[s].think(views[s])) sim.order(s, o); });
     }
     assert.ok(checked > 500);

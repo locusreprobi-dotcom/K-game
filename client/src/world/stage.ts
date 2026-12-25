@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { CFG } from '../../../shared/config.ts';
-import { H, HAMLETS, W } from '../../../shared/map.ts';
+import { H, HAMLETS, MAP, W, useMap, type MapId } from '../../../shared/map.ts';
 import type { HamletView, P, Side, Weather } from '../../../shared/types.ts';
 import { buildBuildings, buildVillages } from './buildings.ts';
 import { Effects } from './effects.ts';
 import { tintFigures } from './figure.ts';
-import { C, Geo, TEAM, U, duskify, solidMat, wear } from './geo.ts';
+import { C, Geo, TEAM, U, painted, unpaint, duskify, solidMat, wear } from './geo.ts';
 import { buildNature, type Woods } from './nature.ts';
 import { Fauna } from './beasts.ts';
 import { buildForts } from './fort.ts';
+import { Stands } from './strong.ts';
 import { Wonders } from './wonders.ts';
 import { crowd } from './crowd.ts';
 import { drawIcons } from './portraits.ts';
@@ -33,7 +34,7 @@ const SUN = new THREE.Vector3(-165, 160, 93), UP = new THREE.Vector3(0, 1, 0);
 /** Renderer, light, camera and everything in the valley that is not a player. */
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(30, 1, 3, 1000);
-  fx: Effects;
+  fx!: Effects;
   /** Camera goal and smoothed state. */
   goal = { x: 0, z: 0, d: 120 }; cam = { x: 0, z: 0, d: 120 };
   orbit: number | null = null;
@@ -54,10 +55,21 @@ export class Stage {
     s.add(this.hemi);
     this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.12; s.add(this.sun, this.sun.target);
     const fill = new THREE.DirectionalLight('#a9c4ff', 0.35); fill.position.set(60, 40, -50); s.add(fill);
-    s.add(this.sky(), buildTerrain()); this.sun.shadow.radius = 3; this.sun.shadow.intensity = 0.8;
-    const b = buildBuildings(); const forts = buildForts(); this.forts = forts.tiers; this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); s.add(forts.group, this.wonders.group); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.lush = n.lush; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
-    this.fx = new Effects(b, b.glows, gameTime); s.add(this.fx.group);
-    s.add(crowd.group); this.buildFlags(); this.post = new Post(this.renderer, s, this.camera, this.sun); this.setQuality('medium'); this.setTime(0); this.fx.warm();
+    s.add(this.sky()); this.sun.shadow.radius = 3; this.sun.shadow.intensity = 0.8; s.add(crowd.group); this.gameTime = gameTime;
+    this.build(); this.post = new Post(this.renderer, s, this.camera, this.sun); this.setQuality('medium'); this.setTime(0); this.fx.warm();
+  }
+  private gameTime: () => number; /** The land that is drawn now, and everything that belongs to it. */
+  map: MapId = MAP; private scenery = new THREE.Group(); private paint: [number, number] = [0, 0]; stands: Stands | null = null;
+  /** Draws another land. Takes a second or two, so it happens behind a curtain. */
+  setMap(id: MapId) {
+    if (id === this.map) { useMap(id); return; } useMap(id); this.map = id; const q = this.quality; this.fauna.dispose(); this.wonders.clear(); this.scene.remove(this.scenery);
+    const mats = new Set<THREE.Material>(); this.scenery.traverse((o) => { const m = o as THREE.Mesh; if (!m.geometry) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) mats.add(k); (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose(); }); for (const m of mats) m.dispose();
+    unpaint(this.paint[0], this.paint[1]); this.flags = []; this.scenery = new THREE.Group(); this.vis.fill(0); this.visGoal.fill(0); this.build(); this.setQuality(q); this.fx.warm();
+  }
+  private build() {
+    const s = this.scenery, from = painted(); this.scene.add(s); s.add(buildTerrain()); const b = buildBuildings(); this.stands = null; if (MAP === 'realm') { this.stands = new Stands(b); s.add(this.stands.group); this.forts = [[], []]; } else { const forts = buildForts(); this.forts = forts.tiers; s.add(forts.group); }
+    this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); s.add(this.wonders.group); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.lush = n.lush; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
+    this.fx = new Effects(b, b.glows, this.gameTime); s.add(this.fx.group); this.buildFlags(); this.paint = [from, painted()];
   }
   private lush!: THREE.Group; wonders!: Wonders; fauna!: Fauna; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
   /** Shows the additions of a castle up to its level. */
@@ -74,7 +86,7 @@ export class Stage {
       const geo = new THREE.PlaneGeometry(2.9, 1.7, 7, 2).translate(1.5, 0, 0), mat = duskify(new THREE.MeshLambertMaterial({ color: '#d8cfc0', side: THREE.DoubleSide, flatShading: true }));
       const cloth = new THREE.Mesh(geo, mat); cloth.position.set(h.x, y + 6.4, h.z); cloth.castShadow = true;
       const base = new THREE.Mesh(new THREE.RingGeometry(CFG.captureRadius - 0.16, CFG.captureRadius + 0.16, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d8cfc0', transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false })); base.position.set(h.x, y + 0.3, h.z); base.renderOrder = 2;
-      this.scene.add(pole, cloth, base); this.flags.push({ cloth, base, mats: mat, y: y + 6.4 });
+      this.scenery.add(pole, cloth, base); this.flags.push({ cloth, base, mats: mat, y: y + 6.4 });
     });
   }
   /** Dresses both sides. Scenery is repainted, people are dressed anew. */
@@ -189,7 +201,7 @@ export class Stage {
     });
     const sky = this.tune.weather ?? this.weather; this.sky2.update(dt, sky); if (this.bare) U.uFull.value = 1; const gl = U.uGloom.value; this.sun.intensity = (3.5 - this.day * 1.45) * (1 - gl * 0.3) * this.tune.sun;
     this.thick += ((sky === 'fog' ? 1 : sky === 'sun' ? 0 : 0.3) - this.thick) * Math.min(1, dt * 0.7); this.haze.copy(HAZE[0]).lerp(HAZE[1], this.day).lerp(HAZE[2], gl * 0.75);
-    this.fx.update(dt, c.d); this.woods.update(dt); this.wonders.update(dt); this.fauna.update(dt, this.folk, c, U.uTime.value);
+    this.fx.update(dt, c.d); this.woods.update(dt); this.wonders.update(dt); this.stands?.update(dt); this.fauna.update(dt, this.folk, c, U.uTime.value);
   }
   private odd = false;
   render() { this.camera.updateMatrixWorld(); crowd.draw(this.camera); this.odd = !this.odd; this.renderer.shadowMap.needsUpdate = this.odd; if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render({ dusk: this.day, focus: this.cam.d, haze: this.haze, thick: this.thick * this.tune.haze, gloom: U.uGloom.value, time: U.uTime.value }); }

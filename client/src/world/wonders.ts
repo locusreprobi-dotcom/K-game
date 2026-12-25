@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DENS, PACKS, SHRINES, WONDERS, biomeAt } from '../../../shared/map.ts';
+import { MAP, DENS, PACKS, SHRINES, WONDERS, biomeAt } from '../../../shared/map.ts';
 import type { P } from '../../../shared/types.ts';
 import type { Glow } from './buildings.ts';
 import { crowd } from './crowd.ts';
@@ -93,10 +93,10 @@ export class Wonders {
       const m = new THREE.Mesh(g.build(), mat), mats = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), light = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 5, 40, 1, true).translate(0, 2.5, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 } }, vertexShader: 'varying float h; void main() { h = position.y / 5.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float h; uniform float uK; void main() { gl_FragColor = vec4(vec3(1.0, 0.82, 0.42) * pow(clamp(1.0 - h, 0.0, 1.0), 2.2) * uK, 1.0); }' })); light.position.set(p.x, height(p.x, p.z), p.z); m.castShadow = true; this.group.add(m, new THREE.Mesh(l.build(), mats), light); this.stones.push({ mats, light, k: 0 });
     }
     // Bones and rocks around a den.
-    for (const [list, big] of [[PACKS, false], [DENS, true]] as const) for (const p of list) { const g = new Geo(29), r = rng(Math.round(p.x + p.z * 3 + 500)), rock = `#${new THREE.Color(LAND[biomeAt(p)].rock).multiply(new THREE.Color('#a89d98')).getHexString()}`, R = big ? 6.5 : 4.8; for (let i = 0; i < 9; i++) { const a = 0.9 + i * 0.52, x = p.x + Math.cos(a - 3.4) * R, z = p.z + Math.sin(a - 3.4) * R; g.lump(1 + r() * (big ? 1.3 : 0.6), rock, x, height(x, z) + 0.3, z, 0.22, 1, 0.9, 0.1, true); } for (let i = 0; i < (big ? 9 : 5); i++) { const x = p.x + (r() - 0.5) * R * 1.3, z = p.z + (r() - 0.5) * R * 1.3, y = height(x, z); g.box(0.12, 0.12, 1, '#f0e8d4', x, y + 0.12, z, [0, r() * 6, 0]); for (const e of [-1, 1]) g.ball(0.1, '#f0e8d4', x + e * 0.02, y + 0.12, z); if (i % 3 === 0) g.lump(0.3, '#f0e8d4', x + 0.5, y + 0.2, z, 0.05, 1, 0.9); } const m = new THREE.Mesh(g.build(), mat); m.castShadow = m.receiveShadow = true; this.group.add(m); }
+    if (MAP === 'valley') for (const [list, big] of [[PACKS, false], [DENS, true]] as const) for (const p of list) { const g = new Geo(29), r = rng(Math.round(p.x + p.z * 3 + 500)), rock = `#${new THREE.Color(LAND[biomeAt(p)].rock).multiply(new THREE.Color('#a89d98')).getHexString()}`, R = big ? 6.5 : 4.8; for (let i = 0; i < 9; i++) { const a = 0.9 + i * 0.52, x = p.x + Math.cos(a - 3.4) * R, z = p.z + Math.sin(a - 3.4) * R; g.lump(1 + r() * (big ? 1.3 : 0.6), rock, x, height(x, z) + 0.3, z, 0.22, 1, 0.9, 0.1, true); } for (let i = 0; i < (big ? 9 : 5); i++) { const x = p.x + (r() - 0.5) * R * 1.3, z = p.z + (r() - 0.5) * R * 1.3, y = height(x, z); g.box(0.12, 0.12, 1, '#f0e8d4', x, y + 0.12, z, [0, r() * 6, 0]); for (const e of [-1, 1]) g.ball(0.1, '#f0e8d4', x + e * 0.02, y + 0.12, z); if (i % 3 === 0) g.lump(0.3, '#f0e8d4', x + 0.5, y + 0.2, z, 0.05, 1, 0.9); } const m = new THREE.Mesh(g.build(), mat); m.castShadow = m.receiveShadow = true; this.group.add(m); }
   }
   /** Shrines shine when they are ready, and brighter while someone prays. */
-  shine(s: { rest: number; k: number }[]) { s.forEach((q, i) => { this.stones[i].k = q.rest > 0 ? 0 : 0.35 + q.k * 0.9; }); }
+  shine(s: { rest: number; k: number }[]) { s.forEach((q, i) => { if (this.stones[i]) this.stones[i].k = q.rest > 0 ? 0 : 0.35 + q.k * 0.9; }); }
   setChests(list: P[]) {
     const seen = new Set<string>();
     for (const p of list) { const key = `${p.x},${p.z}`; seen.add(key); if (this.chests.has(key)) continue; const root = new THREE.Group(); root.position.set(p.x, standY(p.x, p.z), p.z); root.rotation.y = p.x; wildPart(wildGeo('box', () => chestGeo(false)), root); const lid = wildPart(wildGeo('lid', () => chestGeo(true)), root, 0, 0.95, -0.55); const c = { root, lid, plain: true as const, side: WILD, tint: 0, ring: null, t: 0, open: false }; crowd.people.add(c); this.chests.set(key, c); }
@@ -105,7 +105,7 @@ export class Wonders {
   /** Removes chests that are gone. `opened` lifts the lid first. */
   drop(key: string, opened: boolean) { const c = this.chests.get(key); if (!c) return; if (opened) { c.open = true; c.t = 0; } else { crowd.people.delete(c); this.chests.delete(key); } }
   chestKeys() { return [...this.chests].filter(([, c]) => !c.open).map(([k]) => k); }
-  clear() { for (const c of this.chests.values()) crowd.people.delete(c); this.chests.clear(); this.shine(SHRINES.map(() => ({ rest: 0, k: 0 }))); }
+  clear() { for (const c of this.chests.values()) crowd.people.delete(c); this.chests.clear(); this.shine(this.stones.map(() => ({ rest: 0, k: 0 }))); }
   update(dt: number) {
     this.t += dt; for (const q of this.stones) { const u = (q.light.material as THREE.ShaderMaterial).uniforms.uK, v = q.k * (0.85 + 0.15 * Math.sin(this.t * 2)); u.value += (v - u.value) * Math.min(1, dt * 3); q.light.visible = u.value > 0.01; q.mats.color.setRGB(0.4 + u.value * 1.1, 0.4 + u.value * 0.9, 0.42 + u.value * 0.35); }
     for (const [k, c] of this.chests) { c.t += dt; if (c.open) { c.lid.rotation.x = -Math.min(1, c.t * 5) * 1.9; if (c.t > 1.6) c.root.scale.setScalar(Math.max(0.01, 1 - (c.t - 1.6) * 3)); if (c.t > 1.95) { crowd.people.delete(c); this.chests.delete(k); } } else { c.lid.rotation.x = -0.08 - Math.max(0, Math.sin(this.t * 2.4 + c.root.position.x)) * 0.12; const s = 1.15 * Math.min(1, c.t * 3); c.root.scale.setScalar(Math.max(0.01, s)); } }

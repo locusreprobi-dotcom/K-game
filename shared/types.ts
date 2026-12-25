@@ -1,7 +1,11 @@
 export type Side = 0 | 1;
-export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower' | 'wall' | 'trap' | 'wolf' | 'troll';
+export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower' | 'wall' | 'trap' | 'wolf' | 'troll' | 'gate' | 'barracks' | 'cottage' | 'house' | 'lair' | 'ram';
 export type Boon = 'might' | 'swift' | 'sight';
-export type Buyable = 'peasant' | 'knight' | 'thief' | 'witch';
+export type Buyable = 'peasant' | 'knight' | 'thief' | 'witch' | 'ram';
+/** What can be put up in one place. */
+export type Build = 'tower' | 'trap' | 'gate' | 'barracks' | 'cottage';
+/** `hoods`: find the hidden king. `siege`: build a stronghold and take the other one. */
+export type GameMode = 'hoods' | 'siege';
 export type Goods = 'food' | 'wood';
 export type Stock = Record<Goods, number>;
 export type Mode = 'idle' | 'walk' | 'fight' | 'work';
@@ -19,14 +23,16 @@ export type Order =
   | { t: 'stop'; ids: number[] }
   | { t: 'buy'; role: Buyable }
   | { t: 'crown'; id: number }
-  | { t: 'build'; ids: number[]; x: number; z: number; what: 'tower' | 'trap' }
+  | { t: 'build'; ids: number[]; x: number; z: number; what: Build }
   /** A line of wall from a to b. */
   | { t: 'wall'; ids: number[]; ax: number; az: number; bx: number; bz: number }
   /** Strengthen the castle. */
   | { t: 'fort' }
   /** Finish or repair an own building. */
   | { t: 'help'; ids: number[]; id: number }
-  | { t: 'upgrade'; id: number };
+  | { t: 'upgrade'; id: number }
+  /** Take down an own building. */
+  | { t: 'raze'; id: number };
 
 export interface MyUnit extends P {
   id: number; role: Role; mode: Mode; hp: number; masked: boolean; guard: boolean; shield: boolean; vet: boolean;
@@ -37,7 +43,7 @@ export interface MyUnit extends P {
 /** What a player may know about a rival unit. `role` and `hp` exist only while it is unmasked. */
 export interface Foe extends P { id: string; mode: Mode; masked: boolean; load: Goods | null; role?: Role; hp?: number; vet?: boolean }
 /** `key` is what an attack order names. `built` and `up` run from 0 to 1; `up` is null unless an upgrade is under way. */
-export interface TowerView extends P { kind: 'tower' | 'wall' | 'trap'; rot: number; key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null }
+export interface TowerView extends P { kind: Build | 'wall'; rot: number; key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null }
 /** A rival footprint. Golden ones belong to a king, or to someone who pretends. */
 export interface Print extends P { a: number; king: boolean; age: number }
 
@@ -59,15 +65,17 @@ export type GameEvent =
   | { e: 'spawn'; role: Role }
   | { e: 'zone'; stage: 'warn' | 'start' | 'unmask' }
   | { e: 'zoneLoss'; role: Role }
-  | { e: 'built'; x: number; z: number; level: number; kind: 'tower' | 'wall' | 'trap' }
+  | { e: 'built'; x: number; z: number; level: number; kind: Build | 'wall' }
   | { e: 'fort'; level: number }
   | { e: 'trap'; x: number; z: number }
   | { e: 'chest'; x: number; z: number; gift: Goods | 'knight' | 'wolves' | 'boon'; n: number }
   | { e: 'boon'; kind: Boon; mine: boolean }
   | { e: 'vet'; x: number; z: number; role: Role }
   | { e: 'weather'; kind: Weather }
-  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' };
+  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' | 'barracks' };
 
+/** A villager who works for the player on his own. */
+export interface Folk extends P { id: number; mode: Mode; hp: number; load: Goods | null }
 export interface HamletView { owner: Side | null; flag: { side: Side; k: number; paused: boolean } | null; visible: boolean }
 
 export interface Snapshot {
@@ -87,6 +95,8 @@ export interface Snapshot {
   prints: Print[];
   events: GameEvent[];
   zone: number | null;
+  /** Siege only. Villagers at work, and damaged houses and lairs in sight: [index in `STANDING`, health], 0 for a ruin. */
+  folk: Folk[]; standing: [number, number][];
 }
 
 export type EndReason = 'king' | 'zone' | 'hamlets' | 'goods' | 'draw' | 'left' | 'surrender';
@@ -101,9 +111,9 @@ export interface Summary {
 }
 
 export type ServerMsg =
-  | { m: 'room'; code: string; side: Side; token: string; names: [string, string]; skins: [number, number]; ready: [boolean, boolean]; online: [boolean, boolean]; levels: [Level, Level]; phase: 'lobby' | 'play' | 'end'; bot: boolean }
+  | { m: 'room'; code: string; side: Side; token: string; names: [string, string]; skins: [number, number]; ready: [boolean, boolean]; online: [boolean, boolean]; levels: [Level, Level]; game: GameMode; phase: 'lobby' | 'play' | 'end'; bot: boolean }
   /** `skins` and `levels` are listed by side: blue corner first. */
-  | { m: 'start'; side: Side; skins: [number, number]; levels: [Level, Level] }
+  | { m: 'start'; game: GameMode; side: Side; skins: [number, number]; levels: [Level, Level] }
   | { m: 'snap'; s: Snapshot }
   | { m: 'pause'; left: number | null }
   | { m: 'end'; summary: Summary; side: Side }
@@ -116,6 +126,8 @@ export type ClientMsg =
   | { m: 'skin'; n: number }
   /** Sets how hard a seat has it. Guests may change their own, the host both. */
   | { m: 'level'; seat: Side; level: Level }
+  /** The host chooses the mode. */
+  | { m: 'game'; game: GameMode }
   | { m: 'order'; o: Order }
   | { m: 'surrender' }
   | { m: 'leave' };

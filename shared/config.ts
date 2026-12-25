@@ -8,12 +8,12 @@ export const CFG = {
    * Knight: each fourth blow sweeps everyone around the target. Witch: fire falls on a spot and burns all who stand there.
    * Spy: double damage to anyone who is busy with somebody else.
    */
-  strike: { king: 1.3, knight: 1.3, thief: 0.95, witch: 2.8, peasant: 1.4, tower: 1, wall: 1, trap: 1, wolf: 1.1, troll: 2.6 },
-  wind: { king: 0.4, knight: 0.4, thief: 0.25, witch: 0.9, peasant: 0.4, tower: 0.8, wall: 0, trap: 0, wolf: 0.3, troll: 0.8 },
+  strike: { king: 1.3, knight: 1.3, thief: 0.95, witch: 2.8, peasant: 1.4, tower: 1, wall: 1, trap: 1, wolf: 1.1, troll: 2.6, gate: 1, barracks: 1, cottage: 1, house: 1, lair: 1, ram: 2.4 },
+  wind: { king: 0.4, knight: 0.4, thief: 0.25, witch: 0.9, peasant: 0.4, tower: 0.8, wall: 0, trap: 0, wolf: 0.3, troll: 0.8, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 0.7 },
   sweepEvery: 4, sweepRadius: 4.4, sweepPush: 2.2, fireRadius: 3.4, stab: 2,
-  hp: { king: 320, knight: 175, thief: 110, witch: 95, peasant: 55, tower: 0, wall: 0, trap: 1, wolf: 65, troll: 620 },
-  dmg: { king: 17, knight: 20, thief: 10, witch: 24, peasant: 5, tower: 0, wall: 0, trap: 0, wolf: 8, troll: 34 },
-  reach: { king: 3.3, knight: 3.3, thief: 3.1, witch: 13, peasant: 3.3, tower: 0, wall: 0, trap: 0, wolf: 3, troll: 4.4 },
+  hp: { king: 320, knight: 175, thief: 110, witch: 95, peasant: 55, tower: 0, wall: 0, trap: 1, wolf: 65, troll: 620, gate: 0, barracks: 700, cottage: 340, house: 320, lair: 480, ram: 420 },
+  dmg: { king: 17, knight: 20, thief: 10, witch: 24, peasant: 5, tower: 0, wall: 0, trap: 0, wolf: 8, troll: 34, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 110 },
+  reach: { king: 3.3, knight: 3.3, thief: 3.1, witch: 13, peasant: 3.3, tower: 0, wall: 0, trap: 0, wolf: 3, troll: 4.4, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 4 },
   /** Idle fighters attack rivals this close, and give up this far from their post. */
   aggro: 12,
   leash: 20,
@@ -83,9 +83,31 @@ export const CFG = {
   weatherShare: 0.27,
   fogSight: 0.7,
   cost: {
-    peasant: { food: 10, wood: 0 }, thief: { food: 15, wood: 5 }, witch: { food: 15, wood: 15 }, knight: { food: 20, wood: 15 },
+    peasant: { food: 10, wood: 0 }, thief: { food: 15, wood: 5 }, witch: { food: 15, wood: 15 }, knight: { food: 20, wood: 15 }, ram: { food: 0, wood: 45 },
   },
   start: ['king', 'knight', 'knight', 'thief', 'witch', 'peasant', 'peasant', 'peasant'],
+
+  /** The stronghold mode, where it differs. */
+  siege: {
+    start: ['king', 'knight', 'knight', 'witch', 'peasant', 'peasant', 'peasant', 'peasant', 'peasant'], stock: { food: 40, wood: 100 },
+    /** Everything is built on a grid of this many metres. */
+    cell: 4,
+    cost: { wall: 3, gate: 12, tower: 25, barracks: 30, cottage: 15, trap: 8 }, sec: { wall: 1.6, gate: 4, tower: 9, barracks: 11, cottage: 7, trap: 4 }, max: { wall: 160, gate: 12, tower: 14, barracks: 3, cottage: 8, trap: 10 },
+    /** A share of the price comes back when an own building is taken down. */
+    back: 0.5,
+    /** Walls are this many times as strong as in the valley. */
+    wallTough: 2,
+    /** How much of a blow a building feels: from a ram, from fire, from everyone else. */
+    onWall: { ram: 1, witch: 0.35, other: 0.2 }, onHouse: { ram: 1, witch: 1, other: 0.7 },
+    /** Arrows bounce off the roof of a ram. It is slow, and it strikes buildings only. */
+    arrowOnRam: 0.2, ramSpeed: 0.62,
+    room: 16, perCottage: 8, roomMax: 80, keepOut: 52,
+    /** Workers of a village: how much each carries, and how long until a lost one is replaced. */
+    haul: 6, folkBack: 25,
+    lairGift: 25,
+    /** The keep: so many archers, their damage and range. The king of a stronghold is this many times tougher. */
+    archers: 5, arrow: 14, range: 30, sight: 64, kingTough: 2.5,
+  },
 
   captureTime: 8,
   captureRadius: 8,

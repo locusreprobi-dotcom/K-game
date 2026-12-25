@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CASTLES, DENS, PACKS, WONDERS, FORESTS, H, HAMLETS, HOMES, HOUSES, LAMPS, RUINS, FIELDS, VILLAGE_R, W, bank, biomeAt, dist, inSite, onBridge, roadDist } from '../../../shared/map.ts';
+import { MAP, GRANARIES, CASTLES, DENS, PACKS, WONDERS, FORESTS, H, HAMLETS, HOMES, HOUSES, LAMPS, RUINS, FIELDS, VILLAGE_R, W, bank, biomeAt, dist, inSite, onBridge, roadDist } from '../../../shared/map.ts';
 import type { Glow } from './buildings.ts';
 import { C, Geo, duskify, glowMat, rng, solidMat } from './geo.ts';
 import { paintGround, groundTexture } from './ground.ts';
@@ -96,7 +96,11 @@ export class Woods {
   private trees: { x: number; z: number; forest: number; m: THREE.InstancedMesh; i: number; full: THREE.Matrix4; down: boolean; t: number; dir: number }[] = [];
   private known: number[] = FORESTS.map(() => 0); private moving = new Set<number>();
   add(x: number, z: number, m: THREE.InstancedMesh, i: number) { const forest = FORESTS.findIndex((f) => dist(f, { x, z }) < f.r + 0.1); if (forest >= 0) this.trees.push({ x, z, forest, m, i, full: new THREE.Matrix4().fromArray(m.instanceMatrix.array, i * 16), down: false, t: 1, dir: x * 7 }); }
-  reset() { this.trees.forEach((q, i) => { if (q.down) { q.down = false; q.t = 0; this.moving.add(i); } }); this.known.fill(0); }
+  /** Everything small that grows or lies around in the realm. It gives way to buildings and comes back with the next match. */
+  loose: { x: number; z: number; m: THREE.InstancedMesh; i: number }[] = []; private gone: { m: THREE.InstancedMesh; i: number; was: THREE.Matrix4 }[] = [];
+  tidy(x: number, z: number, w: number, d: number) { const none = new THREE.Matrix4().makeScale(0, 0, 0); for (const q of this.loose) if (Math.abs(q.x - x) < w && Math.abs(q.z - z) < d) { const was = new THREE.Matrix4(); q.m.getMatrixAt(q.i, was); if (was.elements[0] === 0 && was.elements[5] === 0) continue; this.gone.push({ m: q.m, i: q.i, was }); q.m.setMatrixAt(q.i, none); q.m.instanceMatrix.needsUpdate = true; } }
+  reset() { for (const q of this.gone) { q.m.setMatrixAt(q.i, q.was); q.m.instanceMatrix.needsUpdate = true; } this.gone = [];
+    this.trees.forEach((q, i) => { if (q.down) { q.down = false; q.t = 0; this.moving.add(i); } }); this.known.fill(0); }
   /** Matches the number of stumps; the trees nearest to the woodcutters go first. */
   set(forest: number, felled: number, near: { x: number; z: number }[]) {
     while (this.known[forest] < felled) { this.known[forest]++; let b = -1, bd = Infinity; this.trees.forEach((q, i) => { if (q.forest !== forest || q.down) return; const d = near.length ? Math.min(...near.map((p) => dist(p, q))) : i; if (d < bd) { bd = d; b = i; } }); if (b >= 0) { this.trees[b].down = true; this.trees[b].t = 0; this.moving.add(b); } }
@@ -113,21 +117,23 @@ export class Woods {
 }
 
 export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods; lush: THREE.Group } {
+  // The realm is wider and much more open.
+  const wide = MAP === 'realm', AREA = (W * H) / (384 * 288), few = wide ? 0.3 : 1;
   const woods = new Woods(), stumps: { x: number; z: number; s: number }[] = [];
   const group = new THREE.Group(), lush = new THREE.Group(), r = rng(77), dummy = new THREE.Object3D();
   const free = (x: number, z: number, pad = 0) => {
     const p = { x, z };
-    return bank(p) > 1.4 + pad && roadDist(p) > 3.4 + pad && !onBridge(p, 2) && CASTLES.every((c) => dist(c, p) > 19 + pad) && HOMES.every((h) => dist(h, p) > 16 + pad) && HOUSES.every((h) => dist(h, p) > 7 + pad) && HAMLETS.every((h, i) => dist(h, p) > VILLAGE_R[i] + 2.5 + pad) && LAMPS.every((l) => dist(l, p) > 1.8) && FIELDS.every((q) => !inSite(q, p, 4 + pad)) && RUINS.every((q) => dist(q, p) > 10 + pad) && WONDERS.every((q) => dist(q, p) > 10 + pad) && DENS.every((q) => dist(q, p) > 8 + pad) && PACKS.every((q) => dist(q, p) > 6.5 + pad);
+    return bank(p) > 1.4 + pad && roadDist(p) > 3.4 + pad && !onBridge(p, 2) && CASTLES.every((c) => dist(c, p) > (MAP === 'realm' ? 54 : 19) + pad) && GRANARIES.every((c) => dist(c, p) > 9) && HOMES.every((h) => dist(h, p) > 16 + pad) && HOUSES.every((h) => dist(h, p) > 7 + pad) && HAMLETS.every((h, i) => dist(h, p) > VILLAGE_R[i] + 2.5 + pad) && LAMPS.every((l) => dist(l, p) > 1.8) && FIELDS.every((q) => !inSite(q, p, 4 + pad)) && RUINS.every((q) => dist(q, p) > 10 + pad) && WONDERS.every((q) => dist(q, p) > 10 + pad) && DENS.every((q) => dist(q, p) > 8 + pad) && PACKS.every((q) => dist(q, p) > 6.5 + pad);
   };
   const spots: { x: number; z: number; kind: number }[] = [], any = (a: number[]) => a[Math.floor(r() * a.length)];
   const far = (x: number, z: number, d: number) => spots.every((s) => (s.x - x) ** 2 + (s.z - z) ** 2 > d * d);
   for (const f of FORESTS) for (let i = 0; i < f.r * f.r * 0.8; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * f.r, x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (Math.abs(x) < W / 2 - 2 && Math.abs(z) < H / 2 - 2 && free(x, z) && far(x, z, 3.3)) spots.push({ x, z, kind: any(GROVE[f.grove].trees) }); }
   // Elsewhere: small clumps with open grass between them.
-  for (let i = 0; i < 380; i++) {
-    const cx = (r() - 0.5) * (W - 10), cz = (r() - 0.5) * (H - 10), l = LAND[biomeAt({ x: cx, z: cz })]; if (r() > l.clumps || !free(cx, cz, 2) || !far(cx, cz, 11)) continue;
+  for (let i = 0; i < 380 * AREA; i++) {
+    const cx = (r() - 0.5) * (W - 10), cz = (r() - 0.5) * (H - 10), l = LAND[biomeAt({ x: cx, z: cz })]; if (r() > l.clumps * few || !free(cx, cz, 2) || !far(cx, cz, 11)) continue;
     for (let k = 0; k < 1 + Math.floor(r() * 4); k++) { const x = cx + (r() - 0.5) * 8, z = cz + (r() - 0.5) * 8; if (free(x, z, 1) && far(x, z, 3.2)) spots.push({ x, z, kind: any(l.trees) }); }
   }
-  for (let i = 0; i < 1150; i++) { const x = (r() - 0.5) * (W + 80), z = -H / 2 - 40 + r() * (H + 66); if ((Math.abs(x) > W / 2 - 2 || Math.abs(z) > H / 2 - 2) && bank({ x, z }) > 2 && far(x, z, 5) && Math.sin(x * 0.12) + Math.cos(z * 0.15 + x * 0.05) > -0.4) spots.push({ x, z, kind: any(LAND[biomeAt({ x, z })].trees) }); }
+  for (let i = 0; i < 1150 * AREA; i++) { const x = (r() - 0.5) * (W + 80), z = -H / 2 - 40 + r() * (H + 66); if ((Math.abs(x) > W / 2 - 2 || Math.abs(z) > H / 2 - 2) && bank({ x, z }) > 2 && far(x, z, 5) && Math.sin(x * 0.12) + Math.cos(z * 0.15 + x * 0.05) > -0.4) spots.push({ x, z, kind: any(LAND[biomeAt({ x, z })].trees) }); }
 
   paintGround(spots.map((p) => ({ x: p.x, z: p.z, s: 1 })));
   const grassMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.014, grass: true, rooted: { ground: groundTexture, top: 0.5, keep: 0.72 } }), stoneMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true }), { rooted: { ground: groundTexture, top: 0.55, keep: 0.72 } });
@@ -139,7 +145,7 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods; 
     for (const c of cells.values()) {
       const m = new THREE.InstancedMesh(geo, mat, c.length), tint = new THREE.Color();
       c.forEach((p, i) => { dummy.position.set(p.x, (p.y ?? height(p.x, p.z)) - 0.12, p.z); dummy.rotation.set(0, p.rot ?? r() * 6.283, 0); dummy.scale.set(p.s, p.s * (0.92 + r() * 0.2), p.s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, tint.set(p.c ?? '#ffffff').multiplyScalar(0.86 + r() * 0.28)); });
-      m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); to.add(m); if (trees) c.forEach((p, i) => woods.add(p.x, p.z, m, i));
+      m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); to.add(m); if (wide) c.forEach((p, i) => woods.loose.push({ x: p.x, z: p.z, m, i })); if (trees) c.forEach((p, i) => woods.add(p.x, p.z, m, i));
     }
   };
   const kinds = TREES, lists: { x: number; z: number; s: number }[][] = kinds.map(() => []);
@@ -150,21 +156,21 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods; 
   const scatter = (n: number, ok: (x: number, z: number) => boolean, s: () => number, c?: (x: number, z: number) => string) => { const o: { x: number; z: number; s: number; c?: string }[] = []; for (let i = 0; i < n * 6 && o.length < n; i++) { const x = (r() - 0.5) * (W + 8), z = (r() - 0.5) * (H + 6); if (ok(x, z)) o.push({ x, z, s: s(), ...(c ? { c: c(x, z) } : {}) }); } return o; };
   const mat = solidMat();
   place(new Geo(81).cyl(0.4, 0.52, 0.55, 7, C.timberDark, 0, 0.25, 0).cyl(0.36, 0.36, 0.05, 7, '#d8b283', 0, 0.54, 0).build(), mat, stumps, false);
-  for (let k = 0; k < 4; k++) { const g = new Geo(30 + k); g.lump(0.85, k % 2 ? '#c2b8ae' : '#cfc7bb', 0, 0.25, 0, 0.2, 1, 0.72, 0.08, true); if (k > 1) g.lump(0.45, '#b4b0b4', 0.9, 0.1, 0.3, 0.25, 0, 0.8); place(g.build(), stoneMat, scatter(98, (x, z) => bank({ x, z }) > -0.4 && roadDist({ x, z }) > 2 && free(x, z, -1.2), () => 0.5 + r() * r() * 1.8, (x, z) => LAND[biomeAt({ x, z })].rock)); }
-  const bush = new Geo(50).lump(0.85, '#e4e8dc', 0, 0.45, 0, 0.1, 2, 0.8, 0.08, true).lump(0.6, '#ffffff', 0.8, 0.3, 0.2, 0.1, 2, 0.8, 0.08, true).build(); place(bush, leafMat, scatter(330, (x, z) => LAND[biomeAt({ x, z })].bush !== null && free(x, z, -0.6), () => 0.6 + r() * 0.7, (x, z) => LAND[biomeAt({ x, z })].bush!));
+  for (let k = 0; k < 4; k++) { const g = new Geo(30 + k); g.lump(0.85, k % 2 ? '#c2b8ae' : '#cfc7bb', 0, 0.25, 0, 0.2, 1, 0.72, 0.08, true); if (k > 1) g.lump(0.45, '#b4b0b4', 0.9, 0.1, 0.3, 0.25, 0, 0.8); place(g.build(), stoneMat, scatter(98 * AREA * (wide ? 0.5 : 1), (x, z) => bank({ x, z }) > -0.4 && roadDist({ x, z }) > 2 && free(x, z, -1.2), () => 0.5 + r() * r() * 1.8, (x, z) => LAND[biomeAt({ x, z })].rock)); }
+  const bush = new Geo(50).lump(0.85, '#e4e8dc', 0, 0.45, 0, 0.1, 2, 0.8, 0.08, true).lump(0.6, '#ffffff', 0.8, 0.3, 0.2, 0.1, 2, 0.8, 0.08, true).build(); place(bush, leafMat, scatter(330 * AREA * (wide ? 0.4 : 1), (x, z) => LAND[biomeAt({ x, z })].bush !== null && free(x, z, -0.6), () => 0.6 + r() * 0.7, (x, z) => LAND[biomeAt({ x, z })].bush!));
   // Bent blades in two pieces, many and small: a carpet instead of single spikes.
   const sheaf = (seed: number, n: number, wide: number, tall: number) => { const g = new Geo(seed), q = rng(seed); for (let i = 0; i < n; i++) { const a = i * 2.4, d = 0.08 + Math.sqrt((i + 0.5) / n) * wide, x = Math.cos(a) * d, z = Math.sin(a) * d, h = tall * (0.6 + q() * 0.6) * (1 - d * 0.45), lx = Math.cos(a) * h * 0.42 + (q() - 0.5) * 0.12, lz = Math.sin(a) * h * 0.42 + (q() - 0.5) * 0.12, w = 0.055 + q() * 0.025, c = i % 3 ? '#ffffff' : '#dfe5d2', b = [x + lx * 0.35, h * 0.6, z + lz * 0.35]; g.tri([x - w, 0, z], [x + w, 0, z], [b[0] + w * 0.7, b[1], b[2]], c); g.tri([x - w, 0, z], [b[0] + w * 0.7, b[1], b[2]], [b[0] - w * 0.7, b[1], b[2]], c); g.tri([b[0] - w * 0.7, b[1], b[2]], [b[0] + w * 0.7, b[1], b[2]], [x + lx, h, z + lz], c); } return g; };
   const tuft = sheaf(51, 9, 0.42, 0.62);
   // Thick in some places, sparse in others.
-  const grassy = (x: number, z: number) => { const l = LAND[biomeAt({ x, z })], p = { x, z }, wave = Math.sin(x * 0.13 + 1) + Math.sin(z * 0.17) + Math.sin((x + z) * 0.07); return r() < l.tufts * (wave > 0 ? 1 : 0.35) && bank(p) > 1.1 && roadDist(p) > 2.6 && HAMLETS.every((h, i) => dist(h, p) > VILLAGE_R[i] - 6) && CASTLES.every((c) => dist(c, p) > 14) && FIELDS.every((q) => !inSite(q, p, 1)); }, tall = tuft.build(), tone = (x: number, z: number) => LAND[biomeAt({ x, z })].tuft;
-  place(tall, grassMat, scatter(15000, grassy, () => 0.7 + r() * 0.9, tone), false);
+  const grassy = (x: number, z: number) => { const l = LAND[biomeAt({ x, z })], p = { x, z }, wave = Math.sin(x * 0.13 + 1) + Math.sin(z * 0.17) + Math.sin((x + z) * 0.07); return r() < l.tufts * (wave > 0 ? 1 : 0.35) && bank(p) > 1.1 && roadDist(p) > 2.6 && HAMLETS.every((h, i) => dist(h, p) > VILLAGE_R[i] - 6) && CASTLES.every((c) => dist(c, p) > 14) && GRANARIES.every((c) => dist(c, p) > 7) && FIELDS.every((q) => !inSite(q, p, 1)); }, tall = tuft.build(), tone = (x: number, z: number) => LAND[biomeAt({ x, z })].tuft;
+  place(tall, grassMat, scatter(15000 * AREA, grassy, () => 0.7 + r() * 0.9, tone), false);
   const reed = new Geo(52); for (let i = 0; i < 6; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.7, h = 1.2 + r() * 0.8; reed.box(0.05, h, 0.05, '#6f8560', x, h / 2, z, [(r() - 0.5) * 0.25, 0, (r() - 0.5) * 0.25]); if (i % 2) reed.cyl(0.08, 0.08, 0.4, 5, C.timber, x, h, z); }
-  place(reed.build(), leafMat, scatter(210, (x, z) => { const d = bank({ x, z }); return d > -0.6 && d < 0.7 && !onBridge({ x, z }, 2.5); }, () => 0.8 + r() * 0.5));
+  place(reed.build(), leafMat, scatter(210 * AREA, (x, z) => { const d = bank({ x, z }); return d > -0.6 && d < 0.7 && !onBridge({ x, z }, 2.5); }, () => 0.8 + r() * 0.5));
 
   // Flowers in the meadows and ripe wheat in the fields.
   const petal = (col: string, seed: number) => { const g = new Geo(seed); for (let i = 0; i < 4; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9, h = 0.35 + r() * 0.3; g.box(0.03, h, 0.03, '#7f9d4c', x, h / 2, z); g.cone(0.13, 0.14, 5, col, x, h + 0.03, z, [Math.PI, r(), 0], 0.15); g.ball(0.045, '#ffe9a8', x, h + 0.1, z); } return g.build(); };
   const beds = new Map<string, { x: number; z: number; s: number }[]>();
-  for (let i = 0; i < 5800; i++) { const x = (r() - 0.5) * (W - 8), z = (r() - 0.5) * (H - 8), p = { x, z }, l = LAND[biomeAt(p)]; if (!l.flowers.length || Math.sin(x * 0.11 + 2) * Math.cos(z * 0.13) + Math.sin((x - z) * 0.05) < 0.35 || roadDist(p) < 2.7 || bank(p) < 1.2 || HOUSES.some((h) => dist(h, p) < 5) || HAMLETS.some((h, k) => dist(h, p) < VILLAGE_R[k] + 1) || FIELDS.some((q) => inSite(q, p, 1))) continue; const c = l.flowers[Math.sin(x * 0.7 + z * 0.4) > 0.1 ? 0 : 1]; if (!beds.has(c)) beds.set(c, []); beds.get(c)!.push({ x, z, s: 0.95 + r() * 0.6 }); }
+  for (let i = 0; i < 5800 * AREA; i++) { const x = (r() - 0.5) * (W - 8), z = (r() - 0.5) * (H - 8), p = { x, z }, l = LAND[biomeAt(p)]; if (!l.flowers.length || Math.sin(x * 0.11 + 2) * Math.cos(z * 0.13) + Math.sin((x - z) * 0.05) < 0.35 || roadDist(p) < 2.7 || bank(p) < 1.2 || HOUSES.some((h) => dist(h, p) < 5) || HAMLETS.some((h, k) => dist(h, p) < VILLAGE_R[k] + 1) || FIELDS.some((q) => inSite(q, p, 1))) continue; const c = l.flowers[Math.sin(x * 0.7 + z * 0.4) > 0.1 ? 0 : 1]; if (!beds.has(c)) beds.set(c, []); beds.get(c)!.push({ x, z, s: 0.95 + r() * 0.6 }); }
   let n = 70; for (const [c, list] of beds) place(petal(c, n++), leafMat, list, false);
   const wheat = new Geo(80); for (let i = 0; i < 9; i++) { const x = (r() - 0.5) * 1.05, z = (r() - 0.5) * 0.5, h = 1.0 + r() * 0.35; wheat.box(0.04, h, 0.04, '#c9a04a', x, h / 2, z, [(r() - 0.5) * 0.16, 0, (r() - 0.5) * 0.16]); wheat.box(0.11, 0.34, 0.11, i % 2 ? '#f0cf72' : '#e2b954', x, h + 0.1, z); }
   const rows: { x: number; z: number; s: number; rot: number }[] = []; for (const q of FIELDS) { const s = Math.sin(q.rot), k = Math.cos(q.rot); for (let i = 0; i * 1.0 < q.w - 0.6; i++) for (let j = 0; j * 1.25 < q.d - 0.4; j++) { if (r() < 0.06) continue; const a = -q.w / 2 + 0.6 + i, b = -q.d / 2 + 0.36 + j * 1.25; rows.push({ x: q.x + a * k + b * s, z: q.z - a * s + b * k, s: 0.92 + r() * 0.24, rot: q.rot }); } }
@@ -172,7 +178,7 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods; 
 
   // Ultra only: a second, thicker layer of grass, ferns and pebbles. Looks alone; nobody can hide in it.
   const blade = sheaf(53, 10, 0.6, 0.42);
-  place(blade.build(), grassMat, scatter(26000, grassy, () => 0.7 + r() * 0.8, tone), false, false, lush);
+  place(blade.build(), grassMat, scatter(26000 * AREA, grassy, () => 0.7 + r() * 0.8, tone), false, false, lush);
   const fern = new Geo(54); for (let i = 0; i < 6; i++) { const a = i * 1.047, c = Math.cos(a), s = Math.sin(a), p = (t: number, w: number) => [c * t * 0.95 - s * w, 0.62 * Math.sin(t * 2.5), s * t * 0.95 + c * w]; for (let k = 0; k < 4; k++) for (const e of [-1, 1]) fern.tri(p(k / 4, 0), p(k / 4 + 0.12, e * (0.22 - k * 0.04)), p((k + 1) / 4, 0), i % 2 ? '#6f8f55' : '#5f8049', 0.9 + k * 0.08); }
   const ferns: { x: number; z: number; s: number }[] = []; for (let i = 0; i < 2600; i++) { const f = FORESTS[i % FORESTS.length], a = r() * 6.283, d = Math.sqrt(r()) * f.r * 1.1, x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (f.grove !== 'palm' && f.grove !== 'snow' && free(x, z, -1.4)) ferns.push({ x, z, s: 0.7 + r() * 0.7 }); } place(fern.build(), leafMat, ferns, false, false, lush);
   place(new Geo(55).lump(0.16, '#ffffff', 0, 0.1, 0, 0.2, 0, 0.6).build(), stoneMat, scatter(1500, (x, z) => bank({ x, z }) > 0.2 && HAMLETS.every((h) => dist(h, { x, z }) > 9), () => 0.5 + r() * 1.3, (x, z) => LAND[biomeAt({ x, z })].rock), false, false, lush);
@@ -187,8 +193,8 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods; 
     glows.push({ x, y: 0, z, r: 3.6, color: col, k: 0.5 });
   }
   // One curiosity after another: giant mushrooms, ice crystals, bones, pumpkins.
-  for (let i = 0; i < 2350; i++) {
-    const x = (r() - 0.5) * (W - 14), z = (r() - 0.5) * (H - 14), b = biomeAt({ x, z }); if (r() > 0.16 || !free(x, z, 1) || !far(x, z, 4)) continue; const y = height(x, z);
+  for (let i = 0; i < 2350 * AREA; i++) {
+    const x = (r() - 0.5) * (W - 14), z = (r() - 0.5) * (H - 14), b = biomeAt({ x, z }); if (r() > (wide ? 0.05 : 0.16) || !free(x, z, 1) || !far(x, z, 4)) continue; const y = height(x, z);
     if (b === 'swamp') { const h = 2 + r() * 2.6, c = r() > 0.5 ? '#c65a6a' : '#7e8f5e'; stems.cyl(0.22, 0.42, h, 7, '#d9d2bd', x, y + h / 2, z); stems.cone(1.7, 1.2, 9, c, x, y + h + 0.4, z, [0, r(), 0], 0.1); stems.cyl(1.7, 1.2, 0.16, 9, '#efe6cf', x, y + h - 0.18, z); for (let k = 0; k < 5; k++) stems.ball(0.17, '#fff3da', x + Math.cos(k * 1.3) * 0.85, y + h + 0.42, z + Math.sin(k * 1.3) * 0.85); spots.push({ x, z, kind: 0 }); }
     else if (b === 'snow') { for (let k = 0; k < 4; k++) caps.cone(0.34 + r() * 0.2, 1.5 + r() * 1.8, 5, k % 2 ? '#a8e4ff' : '#cdf2ff', x + (r() - 0.5) * 1.4, y + 0.7, z + (r() - 0.5) * 1.4, [(r() - 0.5) * 0.7, 0, (r() - 0.5) * 0.7], 0.1); glows.push({ x, y: 0, z, r: 3.4, color: '#8fdcff', k: 0.35 }); spots.push({ x, z, kind: 0 }); }
     else if (b === 'desert' && r() > 0.5) { stems.at(x, y, z, r() * 6, () => { for (let k = 0; k < 6; k++) for (const s of [-1, 1]) stems.box(0.12, 1.3 - k * 0.1, 0.14, '#f0e6d2', s * (0.62 - k * 0.05), 0.55, k * 0.62, [0, 0, s * 0.42]); stems.box(0.2, 0.2, 4.2, '#e6dac2', 0, 1.1, 1.4); stems.lump(0.6, '#f0e6d2', 0, 0.8, -1.1, 0.1, 1, 0.8); }); spots.push({ x, z, kind: 0 }); }

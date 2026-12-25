@@ -1,7 +1,6 @@
-import { H, SITES, W } from './map.ts';
 import type { ClientMsg, Order } from './types.ts';
 
-const num = (v: unknown, m = Math.max(W, H)): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
+const num = (v: unknown, m = 480): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
 const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 80 && v.every((n) => Number.isInteger(n) && n > 0);
 const name = (v: unknown) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').trim().slice(0, 16) : '');
 
@@ -10,15 +9,16 @@ function order(o: any): Order | null {
   switch (o.t) {
     case 'move': return ids(o.ids) && num(o.x) && num(o.z) ? { t: 'move', ids: o.ids, x: o.x, z: o.z } : null;
     case 'attack': return ids(o.ids) && typeof o.target === 'string' && o.target.length < 20 ? { t: 'attack', ids: o.ids, target: o.target } : null;
-    case 'gather': return ids(o.ids) && Number.isInteger(o.site) && o.site >= 0 && o.site < SITES.length ? { t: 'gather', ids: o.ids, site: o.site } : null;
+    case 'gather': return ids(o.ids) && Number.isInteger(o.site) && o.site >= 0 && o.site < 100 ? { t: 'gather', ids: o.ids, site: o.site } : null;
     case 'guard': return ids(o.ids) ? { t: 'guard', ids: o.ids } : null;
     case 'stop': return ids(o.ids) ? { t: 'stop', ids: o.ids } : null;
-    case 'buy': return ['peasant', 'thief', 'witch', 'knight'].includes(o.role) ? { t: 'buy', role: o.role } : null;
-    case 'build': return ids(o.ids) && num(o.x) && num(o.z) && (o.what === 'tower' || o.what === 'trap') ? { t: 'build', ids: o.ids, x: o.x, z: o.z, what: o.what } : null;
+    case 'buy': return ['peasant', 'thief', 'witch', 'knight', 'ram'].includes(o.role) ? { t: 'buy', role: o.role } : null;
+    case 'build': return ids(o.ids) && num(o.x) && num(o.z) && ['tower', 'trap', 'gate', 'barracks', 'cottage'].includes(o.what) ? { t: 'build', ids: o.ids, x: o.x, z: o.z, what: o.what } : null;
     case 'wall': return ids(o.ids) && num(o.ax) && num(o.az) && num(o.bx) && num(o.bz) ? { t: 'wall', ids: o.ids, ax: o.ax, az: o.az, bx: o.bx, bz: o.bz } : null;
     case 'fort': return { t: 'fort' };
     case 'help': return ids(o.ids) && ids([o.id]) ? { t: 'help', ids: o.ids, id: o.id } : null;
     case 'upgrade': return ids([o.id]) ? { t: 'upgrade', id: o.id } : null;
+    case 'raze': return ids([o.id]) ? { t: 'raze', id: o.id } : null;
     case 'crown': return ids([o.id]) ? { t: 'crown', id: o.id } : null;
   }
   return null;
@@ -35,6 +35,7 @@ export function parse(text: string): ClientMsg | null {
       ? { m: 'join', code: v.code, name: name(v.name), ...(typeof v.token === 'string' && v.token.length < 64 ? { token: v.token } : {}) } : null;
     case 'skin': return Number.isInteger(v.n) && v.n >= 0 && v.n < 8 ? { m: 'skin', n: v.n } : null;
     case 'level': return (v.seat === 0 || v.seat === 1) && ['light', 'even', 'heavy'].includes(v.level) ? { m: 'level', seat: v.seat, level: v.level } : null;
+    case 'game': return v.game === 'hoods' || v.game === 'siege' ? { m: 'game', game: v.game } : null;
     case 'ready': return { m: 'ready', on: v.on === true };
     case 'order': { const o = order(v.o); return o && { m: 'order', o }; }
     case 'surrender': return { m: 'surrender' };

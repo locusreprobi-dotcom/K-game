@@ -15,7 +15,7 @@ function fireball() {
 }
 export class Effects {
   group = new THREE.Group();
-  private flames: THREE.InstancedMesh; private flameAt: THREE.Vector3[];
+  private dye = 3; private flames: THREE.InstancedMesh; private flameAt: THREE.Vector3[];
   private smoke: THREE.InstancedMesh; private chimneys: THREE.Vector3[];
   private glow: THREE.InstancedMesh; private glows: Glow[];
   private prints: THREE.InstancedMesh; private pInfo: THREE.InstancedBufferAttribute; private list: { p: Print; born: number }[] = [];
@@ -136,8 +136,8 @@ export class Effects {
 
   update(dt: number, zoom: number) {
     const t = U.uTime.value, d = this.d, cols = ['#ff6a2a', '#ffab3d', '#ffe9a0'];
-    this.flameAt.forEach((p, i) => { for (let k = 0; k < 3; k++) { const s = [1, 0.7, 0.4][k], f = 0.85 + Math.sin(t * (9 + k * 3) + i * 2.1 + k) * 0.16; d.position.set(p.x + Math.sin(t * 7 + i) * 0.04, p.y, p.z + (k ? 0.05 * k : 0)); d.scale.set(s, s * f * 1.15, s); d.rotation.set(Math.sin(t * 5 + i + k) * 0.1, t * 0.7 + k, Math.cos(t * 6 + i) * 0.1); d.updateMatrix(); this.flames.setMatrixAt(i * 3 + k, d.matrix); if (t < 1 || !this.flames.instanceColor) this.flames.setColorAt(i * 3 + k, this.c.set(cols[k])); } });
-    this.flames.instanceMatrix.needsUpdate = true; if (this.flames.instanceColor) this.flames.instanceColor.needsUpdate = true;
+    this.flameAt.forEach((p, i) => { for (let k = 0; k < 3; k++) { const s = [1, 0.7, 0.4][k], f = 0.85 + Math.sin(t * (9 + k * 3) + i * 2.1 + k) * 0.16; d.position.set(p.x + Math.sin(t * 7 + i) * 0.04, p.y, p.z + (k ? 0.05 * k : 0)); d.scale.set(s, s * f * 1.15, s); d.rotation.set(Math.sin(t * 5 + i + k) * 0.1, t * 0.7 + k, Math.cos(t * 6 + i) * 0.1); d.updateMatrix(); this.flames.setMatrixAt(i * 3 + k, d.matrix); if (this.dye > 0) this.flames.setColorAt(i * 3 + k, this.c.set(cols[k])); } });
+    this.dye--; this.flames.instanceMatrix.needsUpdate = true; if (this.flames.instanceColor) this.flames.instanceColor.needsUpdate = true;
     this.chimneys.forEach((p, i) => { for (let k = 0; k < 6; k++) { const a = (t * 0.13 + k / 6 + i * 0.17) % 1, s = Math.sin(Math.PI * Math.min(1, a * 1.15)) * (0.55 + a * 1.5); d.position.set(p.x + a * a * 2.4 + Math.sin(t * 0.6 + k * 2 + i) * 0.25 * a, p.y + a * 5.2, p.z + Math.cos(k * 3 + i) * 0.3 * a); d.rotation.set(k, t * 0.2 + k, 0); d.scale.setScalar(Math.max(0.001, s)); d.updateMatrix(); this.smoke.setMatrixAt(i * 6 + k, d.matrix); } });
     this.smoke.instanceMatrix.needsUpdate = true;
     this.glows.forEach((g, i) => { this.glow.setColorAt(i, this.c.set(g.color).multiplyScalar(g.k * 0.62 * (0.94 + Math.sin(t * 5 + i * 1.7) * 0.06))); });

@@ -8,7 +8,9 @@ import { drawValley } from './minimap.ts';
 import * as T from './text.ts';
 import { uiOf } from './world/geo.ts';
 
-const ROLES: Role[] = ['king', 'knight', 'thief', 'witch', 'peasant'], BUY: Buyable[] = ['peasant', 'thief', 'witch', 'knight'];
+const ROLES: Role[] = ['king', 'knight', 'thief', 'witch', 'peasant', 'ram'], BUY: Buyable[] = ['peasant', 'thief', 'witch', 'knight', 'ram'], S = CFG.siege;
+/** The building bar of the stronghold mode. */
+const WORKS = [['wall', 'Mur', 'N'], ['gate', 'Brama', 'J'], ['tower', 'Baszta', 'B'], ['barracks', 'Koszary', 'U'], ['cottage', 'Chata', 'I'], ['trap', 'Wilczy dół', 'M']] as const;
 const QUICK = [['food', 'food', 'Koś zboże', 'Z'], ['wood', 'wood', 'Ścinaj drzewa', 'C'], ['guard', 'shield', 'Strzeż króla', 'G'], ['tower', 'tower', 'Strażnica', 'B'], ['wall', 'wall', 'Mur: przeciągnij linię', 'N'], ['trap', 'trap', 'Wilczy dół', 'M'], ['crown', 'crown', 'Udawaj króla: złote ślady', 'V']] as const;
 const price = (c: Partial<Stock>) => el('em', {}, ...(c.food ? [el('u', { html: ICON.food }), String(c.food)] : []), ...(c.wood ? [el('u', { html: ICON.wood }), String(c.wood)] : []));
 
@@ -16,7 +18,7 @@ const price = (c: Partial<Stock>) => el('em', {}, ...(c.food ? [el('u', { html: 
 export class Hud {
   root = el('div', { class: 'hud' });
   private food = el('b'); private wood = el('b'); private clock = el('div', { class: 'clock' }); private sky = el('i', { class: 'sky' }); private boon = el('div', { class: 'boon', hidden: '' }, el('i'), el('b')); private people = el('b');
-  private hamlets = HAMLETS.map(() => el('i', { class: 'ham', html: ICON.pennant }));
+  private hamlets: HTMLElement[] = []; private hams = el('div', { class: 'hams' }); private works = el('div', { class: 'panel works', hidden: '' }); private bricks: HTMLButtonElement[] = [];
   private goalText = el('span'); private goalIcon = el('i'); private goal!: HTMLButtonElement;
   private shop: HTMLButtonElement[] = []; private quick: HTMLButtonElement[] = [];
   /** Only the people selected right now, one chip for each kind. */
@@ -33,14 +35,14 @@ export class Hud {
     this.mapT = drawValley(this.mapBg, 440); this.map.width = this.mapBg.width; this.map.height = this.mapBg.height;
     for (const r of BUY) this.shop.push(el('button', { type: 'button', class: 'buy', 'aria-label': `Najmij: ${T.ROLE[r]}`, 'data-tip': `${T.ROLE[r]}. ${T.SKILL[r]}`, onclick: () => this.game?.buy(r) }, el('i', { html: ICON[r] }), price(CFG.cost[r]), el('s')));
     for (const [k, icon, name, key] of QUICK) this.quick.push(el('button', { type: 'button', class: 'trick', 'aria-label': name, 'data-tip': `${name} (${key})`, onclick: () => this.game?.quick(k) }, el('i', { html: ICON[icon] }), ...(k === 'tower' ? [price({ wood: CFG.tower.cost[0].wood })] : k === 'wall' ? [price({ wood: CFG.wall.cost })] : k === 'trap' ? [price({ wood: CFG.trap.cost })] : k === 'crown' ? [price({ wood: CFG.crownCost })] : [])));
-    this.orders.append(...this.quick);
+    this.orders.append(...this.quick); for (const [k, name, key] of WORKS) this.bricks.push(el('button', { type: 'button', class: 'trick', 'aria-label': name, 'data-tip': `${name} (${key}). ${T.SIEGE_SKILL[k] ?? T.SKILL[k]}`, onclick: () => this.game?.quick(k) }, el('i', { html: ICON[k] }), price({ wood: S.cost[k] }))); this.works.append(...this.bricks);
     this.goal = el('button', { type: 'button', class: 'panel goal', onclick: () => { if (this.game) this.game.follow(this.game.advice()); } }, this.goalIcon, this.goalText);
     this.map.addEventListener('pointerdown', (e) => { const go = (q: PointerEvent) => { const r = this.map.getBoundingClientRect(); this.game?.lookAt(((q.clientX - r.left) / r.width) * W - W / 2, ((q.clientY - r.top) / r.height) * H - H / 2); }; go(e); this.map.setPointerCapture(e.pointerId); this.map.onpointermove = go; this.map.onpointerup = () => { this.map.onpointermove = null; }; });
     this.root.append(this.labelBox, this.boxEl,
-      el('div', { class: 'corner' }, el('div', { class: 'panel top' }, el('div', { class: 'purse', 'data-tip': 'Zboże' }, el('i', { html: ICON.food }), this.food), el('div', { class: 'purse', 'data-tip': 'Drewno' }, el('i', { html: ICON.wood }), this.wood), el('div', { class: 'purse', 'data-tip': 'Twoi ludzie' }, el('i', { html: ICON.unknown }), this.people), this.boon, this.clock, this.sky, el('div', { class: 'hams' }, ...this.hamlets)), this.goal, this.tutorial, this.toasts),
+      el('div', { class: 'corner' }, el('div', { class: 'panel top' }, el('div', { class: 'purse', 'data-tip': 'Zboże' }, el('i', { html: ICON.food }), this.food), el('div', { class: 'purse', 'data-tip': 'Drewno' }, el('i', { html: ICON.wood }), this.wood), el('div', { class: 'purse', 'data-tip': 'Twoi ludzie' }, el('i', { html: ICON.unknown }), this.people), this.boon, this.clock, this.sky, this.hams), this.goal, this.tutorial, this.toasts),
       el('div', { class: 'menus' }, document.fullscreenEnabled ? btn('', () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => {}); }, 'icon', { 'aria-label': 'Pełny ekran', 'data-tip': 'Pełny ekran', html: ICON.full }) : null, btn('', openMenu, 'icon', { 'aria-label': 'Menu', html: ICON.menu })),
       el('div', { class: 'fightbox', hidden: '' }, this.bat, el('button', { type: 'button', class: 'panel flee', 'aria-label': 'Odwrót', 'data-tip': 'Odwrót pod zamek (R)', html: ICON.flee, onclick: () => this.game?.retreat() })),
-      el('div', { class: 'dock' }, this.idle, el('div', { class: 'panel map' }, this.map)), this.pick, this.keep, el('div', { class: 'panel shop' }, ...this.shop), this.banner, this.tipBox);
+      el('div', { class: 'dock' }, this.idle, el('div', { class: 'panel map' }, this.map)), this.pick, this.keep, el('div', { class: 'forge' }, this.works, el('div', { class: 'panel shop' }, ...this.shop)), this.banner, this.tipBox);
     this.pick.append(el('div', { class: 'chips' }), this.orders); this.keep.hidden = true;
     parent.append(this.root); this.show(false);
     // Hints on buttons stay for as long as the pointer rests on them.
@@ -48,23 +50,24 @@ export class Hud {
     this.root.addEventListener('pointerout', (e) => { const t = (e.target as HTMLElement).closest?.('[data-tip]'), to = e.relatedTarget as Element | null; if (t && !t.contains(to)) { this.uiTip = false; this.tipBox.classList.remove('on'); } });
   }
   show(on: boolean) { this.root.hidden = !on; }
-  bind(g: Game | null) { this.game = g; if (g) this.mapT = drawValley(this.mapBg, 440); this.labelMap.forEach((c) => c.remove()); this.labelMap.clear(); this.placeMap.forEach((c) => c.remove()); this.placeMap.clear(); this.toasts.replaceChildren(); this.banner.className = 'banner'; this.tutorial.hidden = true; this.uiTip = false; this.tip(null); this.pings = []; this.keepKey = ''; this.pick.hidden = this.keep.hidden = true; this.root.classList.toggle('left-side', g !== null); }
+  bind(g: Game | null) { this.game = g; if (g) { this.mapT = drawValley(this.mapBg, 440); this.hamlets = HAMLETS.map(() => el('i', { class: 'ham', html: ICON.pennant })); this.hams.replaceChildren(...this.hamlets); this.works.hidden = !g.siege; this.shop[4].hidden = !g.siege; this.shop.forEach((b, i) => { b.dataset.tip = `${T.ROLE[BUY[i]]}. ${(g.siege && T.SIEGE_SKILL[BUY[i]]) || T.SKILL[BUY[i]]}`; }); } this.labelMap.forEach((c) => c.remove()); this.labelMap.clear(); this.placeMap.forEach((c) => c.remove()); this.placeMap.clear(); this.toasts.replaceChildren(); this.banner.className = 'banner'; this.tutorial.hidden = true; this.uiTip = false; this.tip(null); this.pings = []; this.keepKey = ''; this.pick.hidden = this.keep.hidden = true; this.root.classList.toggle('left-side', g !== null); }
 
   update(s: Snapshot, g: Game) {
     this.food.textContent = String(s.stock.food); this.wood.textContent = String(s.stock.wood); this.clock.textContent = T.time(s.time);
-    this.clock.dataset.tip = s.zone !== null ? 'Dolina się zamyka' : `Mgła za ${T.time(Math.max(0, CFG.zoneStart - s.time))}`; this.clock.classList.toggle('late', s.time > CFG.zoneWarn);
+    if (g.siege) { this.clock.dataset.tip = 'Czas oblężenia'; this.clock.classList.remove('late'); } else { this.clock.dataset.tip = s.zone !== null ? 'Dolina się zamyka' : `Mgła za ${T.time(Math.max(0, CFG.zoneStart - s.time))}`; this.clock.classList.toggle('late', s.time > CFG.zoneWarn); }
     if (this.sky.dataset.k !== s.weather) { this.sky.dataset.k = s.weather; this.sky.innerHTML = ICON[s.weather]; this.sky.dataset.tip = T.SKY[s.weather]; }
     this.people.textContent = `${s.units.length}/${s.limit}`; this.boon.hidden = !s.boon; if (s.boon) { const k = s.boon.kind; if (this.boon.dataset.k !== k) { this.boon.dataset.k = k; this.boon.firstElementChild!.innerHTML = ICON[k]; this.boon.dataset.tip = `${T.BOON[k][0]}. ${T.BOON[k][1]}`; } this.boon.lastElementChild!.textContent = String(s.boon.left); }
     const a = g.advice(); if (this.goalText.textContent !== a.text) { this.goalText.textContent = a.text; this.goalIcon.innerHTML = ICON[a.icon]; this.goal.classList.remove('new'); void this.goal.offsetWidth; this.goal.classList.add('new'); } this.goal.classList.toggle('urgent', !!a.urgent); this.goal.hidden = !this.tutorial.hidden;
-    s.hamlets.forEach((h, i) => { const e = this.hamlets[i]; e.className = `ham ${h.owner === null ? '' : h.owner ? 'red' : 'blue'} ${h.flag ? 'busy' : ''}`; e.dataset.tip = `${T.HAMLET[i]}: ${h.owner === null ? 'niczyja' : h.owner === s.side ? 'Twoja' : 'rywala'}`; });
+    s.hamlets.forEach((h, i) => { const e = this.hamlets[i]; e.className = `ham ${h.owner === null ? '' : h.owner ? 'red' : 'blue'} ${h.flag ? 'busy' : ''}`; e.dataset.tip = `${T.hamlet(i)}: ${h.owner === null ? 'niczyja' : h.owner === s.side ? 'Twoja' : 'rywala'}`; });
+    const idle = g.siege && !s.towers.some((t) => t.side === s.side && t.kind === 'barracks' && t.built === 1); if (g.siege) WORKS.forEach(([k], i) => { this.bricks[i].disabled = s.stock.wood < S.cost[k]; this.bricks[i].classList.toggle('on', g.placing === k); });
     const full = s.units.length + s.queue.length >= s.limit;
-    BUY.forEach((r, i) => { const b = this.shop[i], c = CFG.cost[r], q = s.queue.filter((v) => v.role === r); b.disabled = full || s.stock.food < c.food || s.stock.wood < c.wood; b.dataset.n = q.length ? String(q.length) : ''; (b.lastElementChild as HTMLElement).style.width = q.length ? `${(1 - Math.max(0, q[0].left) / (CFG.spawnTime - s.castle)) * 100}%` : '0'; });
+    BUY.forEach((r, i) => { const b = this.shop[i], c = CFG.cost[r], q = s.queue.filter((v) => v.role === r); b.disabled = full || (idle && r !== 'peasant') || s.stock.food < c.food || s.stock.wood < c.wood; b.dataset.n = q.length ? String(q.length) : ''; (b.lastElementChild as HTMLElement).style.width = q.length ? `${(1 - Math.max(0, q[0].left) / (CFG.spawnTime - s.castle)) * 100}%` : '0'; });
     const free = s.zone === null ? s.units.filter((v) => v.role === 'peasant' && v.site === null && v.mode === 'idle').length : 0; this.idle.hidden = !free; if (free) this.idle.lastElementChild!.textContent = String(free);
     this.selection(s, g); this.battle(g); this.drawMap(s, g);
   }
 
   private selection(s: Snapshot, g: Game) {
-    const us = s.units.filter((q) => g.selected.has(q.id)), t = us.length ? undefined : s.towers.find((q) => q.id !== null && q.id === g.tower), home = !us.length && g.tower === CASTLE; this.pick.hidden = !us.length; this.keep.hidden = !t && !home;
+    const us = s.units.filter((q) => g.selected.has(q.id)), t = us.length ? undefined : s.towers.find((q) => q.id !== null && q.id === g.tower), home = !us.length && g.tower === CASTLE && !g.siege; this.pick.hidden = !us.length; this.keep.hidden = !t && !home;
     for (const role of ROLES) {
       const n = us.filter((v) => v.role === role); let c = this.chips.get(role);
       if (!c) { c = el('button', { type: 'button', class: 'chip', 'aria-label': T.MANY[role], 'data-tip': `Tylko ${T.MANY[role].toLowerCase()} (Shift: bez nich)`, onclick: (e: MouseEvent) => g.sift(role, e.shiftKey) }, el('i', { html: ICON[role] }), el('b'), el('s', {}, el('b'))) as HTMLButtonElement; this.chips.set(role, c); this.pick.firstElementChild!.append(c); }
@@ -72,13 +75,13 @@ export class Hud {
     }
     if (us.length) {
       const only = us.every((q) => q.role === 'king'), on = { food: us.every((q) => q.site !== null && q.site < FIELDS.length), wood: us.every((q) => q.site !== null && q.site >= FIELDS.length), guard: us.every((q) => q.guard), crown: us.some((q) => q.crown > 0), tower: g.placing === 'tower', wall: g.placing === 'wall', trap: g.placing === 'trap' };
-      QUICK.forEach(([k], i) => { const b = this.quick[i]; b.hidden = only && (k === 'guard' || k === 'crown'); b.disabled = (k === 'crown' && s.stock.wood < CFG.crownCost) || (k === 'tower' && s.stock.wood < CFG.tower.cost[0].wood) || (k === 'wall' && s.stock.wood < CFG.wall.cost) || (k === 'trap' && s.stock.wood < CFG.trap.cost); b.classList.toggle('on', on[k]); });
+      QUICK.forEach(([k], i) => { const b = this.quick[i]; b.hidden = (only && (k === 'guard' || k === 'crown')) || (g.siege && (k === 'crown' || k === 'tower' || k === 'wall' || k === 'trap')); b.disabled = (k === 'crown' && s.stock.wood < CFG.crownCost) || (k === 'tower' && s.stock.wood < CFG.tower.cost[0].wood) || (k === 'wall' && s.stock.wood < CFG.wall.cost) || (k === 'trap' && s.stock.wood < CFG.trap.cost); b.classList.toggle('on', on[k]); });
     }
     if (!t && !home) return;
-    const level = home ? s.castle : t!.level, max = home ? 3 : t!.kind === 'tower' ? 3 : t!.kind === 'wall' ? 1 : 0, next: Partial<Stock> | undefined = home ? CFG.fort.cost[level] : t!.kind === 'tower' ? CFG.tower.cost[level + 1] : t!.kind === 'wall' && !level ? { wood: CFG.wall.stone } : undefined;
-    const icon = home ? 'fort' : t!.kind, key = `${icon}${home ? 0 : t!.id}${level}`, why = home ? 'Rozbuduj zamek: więcej łuczników, ludzi i dochodu' : t!.kind === 'wall' ? 'Zmień cały mur w kamienny. Cena za jeden odcinek' : level === 2 ? 'Ulepsz: ogniste kule' : 'Ulepsz: dalszy zasięg i mocniejsze strzały';
-    if (key !== this.keepKey) { this.keepKey = key; this.keep.replaceChildren(el('i', { class: 'big', html: ICON[icon] }), el('div', { class: 'lvl' }, max ? el('div', { class: 'stars' }, '★'.repeat(level + 1), el('span', {}, '★'.repeat(max - level))) : null, el('s', {}, el('b'))), ...(next ? [el('button', { type: 'button', class: 'better', 'aria-label': 'Ulepsz', 'data-tip': why, onclick: () => g.upgrade() }, el('i', { html: ICON.up }), price(next))] : [])); }
-    (this.keep.querySelector('s b') as HTMLElement).style.width = `${(home ? 1 : t!.hp) * 100}%`; const b = this.keep.querySelector<HTMLButtonElement>('.better'); if (b && next) b.disabled = (!home && (t!.built < 1 || t!.up !== null)) || s.stock.food < (next.food ?? 0) || s.stock.wood < (next.wood ?? 0);
+    const level = home ? s.castle : t!.level, stone = !home && (t!.kind === 'wall' || t!.kind === 'gate'), max = home ? 3 : t!.kind === 'tower' ? 3 : stone ? 1 : 0, next: Partial<Stock> | undefined = home ? CFG.fort.cost[level] : t!.kind === 'tower' ? CFG.tower.cost[level + 1] : stone && !level ? { wood: CFG.wall.stone } : undefined;
+    const icon = home ? 'fort' : t!.kind, key = `${icon}${home ? 0 : t!.id}${level}`, why = home ? 'Rozbuduj zamek: więcej łuczników, ludzi i dochodu' : stone ? 'Zmień cały mur w kamienny. Cena za jeden odcinek' : level === 2 ? 'Ulepsz: ogniste kule' : 'Ulepsz: dalszy zasięg i mocniejsze strzały';
+    if (key !== this.keepKey) { this.keepKey = key; this.keep.replaceChildren(el('i', { class: 'big', html: ICON[icon] }), el('div', { class: 'lvl' }, max ? el('div', { class: 'stars' }, '★'.repeat(level + 1), el('span', {}, '★'.repeat(max - level))) : null, el('s', {}, el('b'))), ...(next ? [el('button', { type: 'button', class: 'better', 'aria-label': 'Ulepsz', 'data-tip': why, onclick: () => g.upgrade() }, el('i', { html: ICON.up }), price(next))] : []), ...(g.siege ? [el('button', { type: 'button', class: 'better', 'aria-label': 'Rozbierz', 'data-tip': 'Rozbierz (Delete): wraca połowa drewna', onclick: () => g.raze() }, el('i', { html: ICON.raze }))] : [])); }
+    (this.keep.querySelector('s b') as HTMLElement).style.width = `${(home ? 1 : t!.hp) * 100}%`; const b = this.keep.querySelector<HTMLButtonElement>('[aria-label=Ulepsz]'); if (b && next) b.disabled = (!home && (t!.built < 1 || t!.up !== null)) || s.stock.food < (next.food ?? 0) || s.stock.wood < (next.wood ?? 0);
   }
 
   private drawMap(s: Snapshot, g: Game) {
@@ -87,9 +90,10 @@ export class Hud {
     HAMLETS.forEach((h, i) => { const o = s.hamlets[i].owner; x.fillStyle = o === null ? '#e8dfd0' : uiOf(o); x.strokeStyle = '#17142a'; x.lineWidth = 3; x.beginPath(); x.arc(X(h.x), Z(h.z), 9, 0, 7); x.fill(); x.stroke(); });
     SHRINES.forEach((q, i) => { x.fillStyle = s.shrines[i].rest ? '#8d86a0' : '#ffe27a'; x.strokeStyle = '#17142a'; x.lineWidth = 2; x.beginPath(); for (let k = 0; k < 8; k++) { const a = k * 0.785, d = k % 2 ? 4 : 10; x.lineTo(X(q.x) + Math.sin(a) * d, Z(q.z) - Math.cos(a) * d); } x.closePath(); x.fill(); x.stroke(); });
     for (const c of s.chests) { x.fillStyle = '#ffc93c'; x.strokeStyle = '#4a2a12'; x.lineWidth = 2.5; x.fillRect(X(c.x) - 6, Z(c.z) - 4.500, 12, 9); x.strokeRect(X(c.x) - 6, Z(c.z) - 4.500, 12, 9); }
-    for (const t of s.towers) if (t.kind === 'wall') { x.strokeStyle = uiOf(t.side); x.lineWidth = 4; x.beginPath(); x.moveTo(X(t.x - Math.sin(t.rot) * 2), Z(t.z - Math.cos(t.rot) * 2)); x.lineTo(X(t.x + Math.sin(t.rot) * 2), Z(t.z + Math.cos(t.rot) * 2)); x.stroke(); }
-    for (const t of s.towers) if (t.kind !== 'wall') { x.fillStyle = uiOf(t.side); if (t.kind === 'trap') { x.beginPath(); x.arc(X(t.x), Z(t.z), 3, 0, 7); x.fill(); continue; } x.strokeStyle = '#17142a'; x.lineWidth = 2; x.fillRect(X(t.x) - 5, Z(t.z) - 5, 10, 10); x.strokeRect(X(t.x) - 5, Z(t.z) - 5, 10, 10); }
+    for (const t of s.towers) if (t.kind === 'wall' || t.kind === 'gate') { x.strokeStyle = uiOf(t.side); x.lineWidth = t.kind === 'gate' ? 8 : 4; x.beginPath(); x.moveTo(X(t.x - Math.sin(t.rot) * 2), Z(t.z - Math.cos(t.rot) * 2)); x.lineTo(X(t.x + Math.sin(t.rot) * 2), Z(t.z + Math.cos(t.rot) * 2)); x.stroke(); }
+    for (const t of s.towers) if (t.kind !== 'wall' && t.kind !== 'gate') { x.fillStyle = uiOf(t.side); if (t.kind === 'trap') { x.beginPath(); x.arc(X(t.x), Z(t.z), 3, 0, 7); x.fill(); continue; } x.strokeStyle = '#17142a'; x.lineWidth = 2; x.fillRect(X(t.x) - 5, Z(t.z) - 5, 10, 10); x.strokeRect(X(t.x) - 5, Z(t.z) - 5, 10, 10); }
     const dot = (p: P, c: string, r: number, line = '#17142a') => { x.fillStyle = c; x.strokeStyle = line; x.lineWidth = 2; x.beginPath(); x.arc(X(p.x), Z(p.z), r, 0, 7); x.fill(); x.stroke(); };
+    for (const w of s.folk) { x.fillStyle = '#fff'; x.beginPath(); x.arc(X(w.x), Z(w.z), 3, 0, 7); x.fill(); }
     for (const f of s.foes) if (f.role === 'wolf' || f.role === 'troll') dot(f, '#d9c8a4', f.role === 'troll' ? 7 : 4); else dot(f, uiOf(1 - s.side), 6, '#fff');
     for (const u of s.units) dot(u, u.role === 'king' ? '#ffd15c' : uiOf(s.side), u.role === 'king' ? 7 : 5.5, g.selected.has(u.id) ? '#fff' : '#17142a');
     this.pings = this.pings.filter((q) => now - q.t < 2600); for (const q of this.pings) { const a = ((now - q.t) % 870) / 870; x.strokeStyle = q.c; x.globalAlpha = 1 - a; x.lineWidth = 3; x.beginPath(); x.arc(X(q.p.x), Z(q.p.z), 5 + a * 26, 0, 7); x.stroke(); x.globalAlpha = 1; }

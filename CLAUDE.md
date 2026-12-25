@@ -5,6 +5,7 @@
 - Secrecy comes first: `Sim.view()` in `shared/sim.ts` is the only way data reaches a player. Any new field needs a check in `tests/secrecy.test.ts`.
 - `shared/` and `server/` run directly in Node with type stripping: no enums, no parameter properties, and imports end in `.ts`.
 - Hooded figures must stay identical for every role, in mesh, movement, sound and data.
+- Two modes: `Sim` (hoods) and `Siege` (stronghold) in `shared/siege.ts`. Map values are live bindings that change between matches: read them inside functions, never at module level.
 - Balance numbers live only in `shared/config.ts`. After changing rules run `npm test` and `npm run balance`.
 - Player-facing text is Polish. Code and comments are English.
 - Visual reference: `reference/dolina.png`.

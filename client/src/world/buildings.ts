@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CASTLES, CASTLE_SCALE, HOMES, HOME_R, HOUSES, LAMPS, RUINS, GATES, FIELDS, HAMLETS, VILLAGE_R, bank, biomeAt, type Biome, type House } from '../../../shared/map.ts';
+import { MAP, ISLE, CASTLES, CASTLE_SCALE, HOMES, HOME_R, HOUSES, LAMPS, RUINS, GATES, FIELDS, HAMLETS, VILLAGE_R, bank, biomeAt, type Biome, type House } from '../../../shared/map.ts';
 import { C, Geo, ROOF, duskify, glowMat, rng, solidMat } from './geo.ts';
 import { cloth, door, gable, hip, ivy, masonry, pane, slit, spire } from './parts.ts';
 import { height } from './terrain.ts';
@@ -21,7 +21,8 @@ export function castle(out: Built, side: number) {
   const { x, z, rot } = CASTLES[side], g = new Geo(20 + side), l = new Geo(1), r = rng(5), team = ROOF[side], root = new THREE.Group();
   root.position.set(x, 0, z); root.rotation.y = rot; root.scale.setScalar(CASTLE_SCALE); root.updateMatrixWorld();
   const T = 9.7, corners: [number, number][] = [[-T, -T], [T, -T], [-T, T], [T, T]];
-  for (const [a, b] of corners) tower(g, r, a, b, b < 0 ? 8.6 : 7.4, 4);
+  // In the realm only the keep stands ready. The rest is for the players to build.
+  const bare = MAP === 'realm'; if (!bare) for (const [a, b] of corners) tower(g, r, a, b, b < 0 ? 8.6 : 7.4, 4);
   const wall = (cx: number, cz: number, len: number, along: 'x' | 'z') => {
     const sx = along === 'x' ? len : 1.5, sz = along === 'x' ? 1.5 : len;
     g.box(sx, 5, sz, C.stone, cx, 2.5, cz); g.box(sx + 0.3, 1.0, sz + 0.3, C.stoneDark, cx, 0.5, cz); g.box(sx, 0.18, sz + 0.12, C.stoneLight, cx, 1.06, cz); g.box(sx, 0.3, sz + 0.25, C.stoneLight, cx, 5.05, cz);
@@ -30,6 +31,7 @@ export function castle(out: Built, side: number) {
       for (const s of [-1, 1]) { for (let i = 0; i < len * 3.2; i++) { const o = (r() - 0.5) * (len - 1.2), y = 1.45 + Math.floor(r() * 7) * 0.46; g.box(0.62 + r() * 0.3, 0.36, 0.1, r() > 0.5 ? C.stoneLight : r() > 0.4 ? C.stoneDark : '#8d90a0', o, y, s * 0.76, undefined, 0.08); } for (let o = -len / 2 + 2.6; o < len / 2 - 2; o += 3.6) g.loft([[o, 0, s * 1.15, 0.42, 0.32], [o, 2.6, s * 0.95, 0.36, 0.22], [o, 3.9, s * 0.76, 0.28, 0.06]], 4, '#767a8a'); if (len > 9) g.at(0, 0, 0, s > 0 ? 0 : Math.PI, () => ivy(g, r, (r() - 0.5) * 6, 0.6, 0.78, 2.6, 3.4)); }
     });
   };
+  if (!bare) {
   wall(0, -T, 15.6, 'x'); wall(-T, 0, 15.6, 'z'); wall(T, 0, 15.6, 'z'); wall(-5.2, T, 5.4, 'x'); wall(5.2, T, 5.4, 'x');
   // Gatehouse with an arch and a raised portcullis.
   for (const s of [-1, 1]) { g.box(1.35, 7, 2.6, C.stone, s * 2.65, 3.5, T); g.box(1.7, 1, 2.95, C.stoneDark, s * 2.65, 0.5, T); g.at(s * 2.65, 0, T, 0, () => { for (let y = 1.1, i = 0; y < 6.4; y += 0.52, i++) for (const f of [-1, 1]) { g.box(i % 2 ? 0.95 : 0.6, 0.48, 0.12, r() > 0.5 ? C.stoneLight : '#8d90a0', s * (i % 2 ? -0.2 : -0.38), y + 0.25, f * 1.32, undefined, 0.08); g.box(i % 2 ? 0.5 : 0.8, 0.48, 0.12, r() > 0.5 ? C.stoneLight : C.stoneDark, s * (i % 2 ? 0.46 : 0.3), y + 0.25, f * 1.31, undefined, 0.08); } }); }
@@ -38,6 +40,7 @@ export function castle(out: Built, side: number) {
   for (let i = -2; i <= 2; i++) for (const s of [-1, 1]) { g.box(0.8, 0.72, 0.4, C.stoneLight, i * 1.45, 7.55, T + s * 1.15, undefined, 0.07); g.box(0.9, 0.1, 0.5, '#b3b5c0', i * 1.45, 7.94, T + s * 1.15); }
   for (let i = -3; i <= 3; i++) { g.box(0.11, 1.5, 0.11, '#3a3036', i * 0.52, 4.9, T); g.cone(0.1, 0.26, 4, '#8a90a0', i * 0.52, 4.05, T, [Math.PI, 0, 0]); } for (const y of [4.35, 4.85]) g.box(3.7, 0.11, 0.14, '#3a3036', 0, y, T);
   for (let i = 0; i < 26; i++) g.box(0.7 + r() * 0.4, 0.1, 0.55 + r() * 0.3, r() > 0.5 ? '#9a9088' : '#857c78', (r() - 0.5) * 3.2, 0.08, T - 1.8 + r() * 4.4, [0, r() * 0.3, 0], 0.1); g.at(0, 6.9, T + 1.36, 0, () => cloth(g, { main: team, trim: C.gold }, 1.3, 1.6));
+  }
   // Keep.
   g.at(0, 0, -5.2, 0, () => {
     g.box(9, 7.4, 6.8, C.stone, 0, 3.7, 0); g.box(9.5, 1.1, 7.3, C.stoneDark, 0, 0.55, 0); g.box(9.2, 0.2, 7, C.stoneLight, 0, 1.15, 0); g.box(9.3, 0.22, 7.1, C.stoneLight, 0, 4.0, 0); masonry(g, r, 9.06, 6.86, 1.3, 7.1, 40);
@@ -47,15 +50,17 @@ export function castle(out: Built, side: number) {
     g.at(0, 0, 0, Math.PI / 2, () => l.at(0, 0, -5.2, Math.PI / 2, () => slit(g, l, 0, 5.3, 4.54, 0.7, 1.2)));
   });
   g.at(0, 0.55, -1.68, 0, () => door(g, 1.9, 2.75, '#6a4234')); for (let i = 0; i < 3; i++) g.box(3.4 + i * 0.5, 0.2, 0.6, i % 2 ? C.stoneLight : '#b3b5c0', 0, 0.46 - i * 0.18, -1.15 + i * 0.5); l.cyl(0.42, 0.42, 0.1, 9, C.glow, 0, 5.6, -1.74, [Math.PI / 2, 0, 0], 0); g.add(new THREE.TorusGeometry(0.48, 0.1, 5, 12), C.stoneLight, 0, 5.6, -1.72); for (const q of [0, 0.785, 1.57, 2.356]) g.box(0.05, 0.9, 0.06, C.stoneLight, 0, 5.6, -1.68, [0, 0, q]);
+  if (!bare) {
   // Yard: crates, barrels, a rack of spears and a straw target.
   for (const [a, b, s] of [[-6.8, 5, 1.1], [-6.2, 6.4, 1], [-7.1, 5.1, 0.7], [6.9, -1, 1.1]]) g.at(a, a === -7.1 ? 1.12 : 0, b, r(), () => { g.box(s, s, s, '#8a6248', 0, s / 2, 0); for (const x of [-1, 1]) for (const y of [0.08, s - 0.08]) { g.box(s + 0.08, 0.14, 0.14, C.timberDark, 0, y, x * s * 0.47); g.box(0.14, 0.14, s + 0.08, C.timberDark, x * s * 0.47, y, 0); } for (const f of [-1, 1]) g.box(0.12, s * 1.2, 0.08, C.timberDark, 0, s / 2, f * s * 0.5, [0, 0, 0.75]); });
   for (const [a, b] of [[6.9, 6.3], [5.9, 6.9], [6.95, 5.2]]) keg(g, a, 0, b);
   g.at(-6.9, 0, 1.4, Math.PI / 2, () => { for (const x of [-0.9, 0.9]) g.box(0.14, 1.3, 0.14, C.timberDark, x, 0.65, 0); g.box(2, 0.12, 0.12, C.timber, 0, 1.15, 0); for (let i = 0; i < 4; i++) { g.cyl(0.035, 0.035, 2.3, 5, '#8a6b4c', -0.66 + i * 0.44, 1.1, 0.14, [-0.13, 0, 0]); g.cone(0.08, 0.32, 4, '#c3c9d8', -0.66 + i * 0.44, 2.35, -0.02, [-0.13, 0, 0]); } });
   g.at(6.6, 0, 2.4, -0.9, () => { g.cyl(0.75, 0.75, 0.26, 12, '#d2b06a', 0, 1.25, 0, [Math.PI / 2 - 0.15, 0, 0]); for (const [q, c] of [[0.6, '#efe6d2'], [0.4, team], [0.18, C.gold]] as const) g.cyl(q, q, 0.02, 12, c, 0, 1.25 - 0.02, 0.14 + (0.62 - q) * 0.05, [Math.PI / 2 - 0.15, 0, 0]); for (const x of [-0.5, 0.5]) g.box(0.1, 1.9, 0.1, C.timberDark, x, 0.9, -0.2, [-0.15, 0, x * -0.3]); g.box(0.03, 0.03, 0.5, '#8a6b4c', 0.12, 1.36, 0.4); });
+  }
   // Banners and flags.
   const bg = new Geo(3);
   const banner = (px: number, pz: number, ry: number, y: number) => g.at(px, y, pz, ry, () => cloth(g, { main: team, trim: C.gold }, 1.35, 2.8));
-  for (const [a, b] of corners) {
+  for (const [a, b] of bare ? [] : corners) {
     const h = b < 0 ? 8.6 : 7.4;
     banner(a, b + 2.42, 0, h + 0.7); banner(a + 2.42, b, Math.PI / 2, h + 0.7); banner(a - 2.42, b, -Math.PI / 2, h + 0.7); banner(a, b - 2.42, Math.PI, h + 0.7);
     g.cyl(0.09, 0.11, 4.4, 5, C.timberDark, a, h + 3.2, b); g.ball(0.2, C.gold, a, h + 5.5, b);
@@ -66,7 +71,7 @@ export function castle(out: Built, side: number) {
     const p = new THREE.Vector3(px, py + 0.25, pz).applyMatrix4(root.matrixWorld); out.flames.push(p);
     if (ground) out.glows.push({ x: p.x, y: 0, z: p.z, r: 4.6, color: '#ff9a4a', k: 0.55 });
   };
-  torch(-3.6, 3.4, T + 1.5); torch(3.6, 3.4, T + 1.5); torch(-1.9, 3, -1.4); torch(1.9, 3, -1.4); torch(-T, 9.9, T, false); torch(T, 9.9, -T, false);
+  torch(-1.9, 3, -1.4); torch(1.9, 3, -1.4); if (!bare) { torch(-3.6, 3.4, T + 1.5); torch(3.6, 3.4, T + 1.5); torch(-T, 9.9, T, false); torch(T, 9.9, -T, false); }
   const mesh = new THREE.Mesh(g.ground(0.6, 4.5).build(), solidMat()); mesh.castShadow = mesh.receiveShadow = true;
   const flags = new THREE.Mesh(bg.build(), solidMat()); flags.castShadow = true; out.banners.push(flags);
   root.add(mesh, flags, new THREE.Mesh(l.build(), glowMat())); out.group.add(root);
@@ -167,7 +172,7 @@ export function buildVillages(): { group: THREE.Group; cloth: THREE.MeshLambertM
     const g = new Geo(70 + k), c = new Geo(1), r = rng(12 + k), R = VILLAGE_R[k], W = '#ffffff', land = biomeAt(h), st = STYLE[land];
     const both = (a: number[], b: number[], d: number[], f = 1) => { c.tri(a, b, d, W, f); c.tri(a, d, b, W, f * 0.92); };
     const n = Math.round((R * 6.283) / 1.5);
-    if (k !== 1) for (let i = 0; i < n; i++) {
+    if (MAP === 'valley' && k !== ISLE) for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, x = h.x + Math.cos(a) * R, z = h.z + Math.sin(a) * R; if (GATES.some((q) => Math.hypot(q.x - x, q.z - z) < 3.3)) continue;
       g.at(x, height(x, z), z, Math.PI / 2 - a, () => { g.box(1.62, 1.1, 0.62, C.stoneDark, 0, 0.42, 0); for (const f of [-1, 1]) for (let y = 0; y < 3; y++) for (let u = 0; u < 2; u++) g.box(0.68 + r() * 0.12, 0.3, 0.16, [C.stone, '#8b8e9b', C.stoneLight][Math.floor(r() * 3)], -0.4 + u * 0.8 + (y % 2 ? 0.12 : -0.1), 0.12 + y * 0.34, f * 0.32, [0, 0, (r() - 0.5) * 0.08], 0.09); g.box(0.84, 0.2, 0.92, C.stoneLight, -0.4, 1.06, 0, [0, 0, (r() - 0.5) * 0.1], 0.1); g.box(0.8, 0.22, 0.88, '#93959f', 0.42, 1.05, 0, [0, 0, (r() - 0.5) * 0.1], 0.1); if (land !== 'snow' && land !== 'desert' && r() > 0.8) g.lump(0.26, '#6f8f52', (r() - 0.5), 1.14, 0.1, 0.25, 1, 0.4); if (land === 'snow') g.box(1.64, 0.14, 0.84, '#f2f6fb', 0, 1.2, 0, [0, 0, (r() - 0.5) * 0.04]); if (i % 4 === 0) { g.box(0.16, 2.6, 0.16, C.timberDark, 0, 2.1, 0); g.ball(0.17, C.gold, 0, 3.5, 0); c.at(x, height(x, z), z, Math.PI / 2 - a, () => both([0.08, 3.3, 0], [0.08, 2.4, 0], [1.25, 2.85, 0])); } });
     }
@@ -192,7 +197,8 @@ export function buildVillages(): { group: THREE.Group; cloth: THREE.MeshLambertM
 export function buildBuildings(): Built {
   const out: Built = { group: new THREE.Group(), flames: [], chimneys: [], glows: [], wheels: [], banners: [], lampHeads: [] };
   castle(out, 0); castle(out, 1);
-  for (let part = 0; part < 2; part++) {
+  // Houses of the realm can fall one by one, so `Stands` keeps each as a model of its own.
+  if (MAP === 'valley') for (let part = 0; part < 2; part++) {
     const g = new Geo(40 + part), l = new Geo(2);
     HOUSES.slice((part * HOUSES.length) / 2, ((part + 1) * HOUSES.length) / 2).forEach((h, i) => house(out, g, l, h, i));
     props(out, g, part);

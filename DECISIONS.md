@@ -49,5 +49,19 @@
 - **Mostly sunshine.** Evening starts at nine minutes and comes together with the closing fog. Bad weather, fog most often, lasts about a minute at a time.
 - **Debug window (F3).** Light, weather and speed for tuning by eye. Resources, speed and weather of the match change only in training; in a duel it touches only the own picture.
 
+## Stronghold mode, first version
+- **Two games, one engine.** `Siege` extends `Sim` and overrides small protected methods; the hooded mode keeps its rules and its tests. New stronghold features belong in `siege.ts` and `CFG.siege`.
+- **A land for each match.** Everything in `map.ts` is a live binding, and a simulation calls `useMap` before it does anything, so a server can host both lands at once. Never copy a map value into a constant outside a function; use `onMap`.
+- **No hoods here.** Bluffing and walls pull in different directions, so in this mode everyone is in plain sight, and there are no footprints and no closing fog.
+- **Grid of four metres.** Walls are edges of the grid and bend around a corner in one drag. Own walls stop their owner, which gives gates a purpose. The fence map keeps soft bits (rivals break through) apart from hard bits (nobody passes).
+- **Villages work by themselves.** One worker for every standing house carries goods to the granary. They are not under command and do not count towards the limit, but they can be ambushed on the road.
+- **Houses, lairs and the wild growth give way.** Whatever stands on open land can be removed. Only the keep and the granary cannot.
+- **Rams, not swords.** People strike walls at a fifth of their strength, so a good castle needs siege engines.
+- **Battle music** starts after a few seconds of at least three against three, or when somebody strikes the own king. Beasts and passers-by never start it (`client/src/tension.ts`).
+- **Left for later:** people on top of walls, a moat, stone and other goods, production chains, rebuilding of village houses.
+
 ## Balance, bot against bot
+Stronghold mode, 32 matches: blue won 14, red 13, and 5 were undecided after 40 minutes. Decided matches took between 9 and 38 minutes.
+
+Hooded mode:
 Even against even, 40 matches: blue 55%, red 45%, within the noise of this sample. Median about 15 minutes. One step of handicap wins about 70% of matches for the favoured side (light against even 67% of 40, even against heavy 72% of 32), two steps about 88% of 16. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.

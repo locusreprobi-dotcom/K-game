@@ -1,7 +1,8 @@
 import type { Role } from '../../shared/types.ts';
 const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`, ic = (k: string) => `<b class="ic ${k}" aria-hidden="true"></b>`;
 /** Coloured icons are drawn by `world/portraits.ts` from the models of the game; here is only their markup. */
-export const ICON: Record<Role | 'unknown' | 'food' | 'wood' | 'crown' | 'shield' | 'up' | 'fight' | 'eye' | 'flag' | 'sun' | 'rain' | 'fog' | 'storm' | 'pennant' | 'menu' | 'chest' | 'fort' | 'might' | 'swift' | 'sight' | 'full' | 'flee', string> = {
+export const ICON: Record<Role | 'unknown' | 'food' | 'wood' | 'crown' | 'shield' | 'up' | 'fight' | 'eye' | 'flag' | 'sun' | 'rain' | 'fog' | 'storm' | 'pennant' | 'menu' | 'chest' | 'fort' | 'might' | 'swift' | 'sight' | 'full' | 'flee' | 'raze', string> = {
+  gate: ic('gate'), barracks: ic('barracks'), cottage: ic('cottage'), house: ic('house'), lair: ic('lair'), ram: ic('ram'), raze: ic('raze'),
   king: ic('king'), knight: ic('knight'), thief: ic('thief'), witch: ic('witch'), peasant: ic('peasant'), tower: ic('tower'), wall: ic('wall'), trap: ic('trap'), wolf: ic('wolf'), troll: ic('troll'), chest: ic('chest'), fort: ic('fort'), might: ic('might'), swift: ic('swift'), sight: ic('sight'), unknown: ic('unknown'),
   food: ic('food'), wood: ic('wood'), crown: ic('crown'), shield: ic('shield'), up: ic('up'), fight: ic('fight'), eye: ic('eye'), flag: ic('flag'), sun: ic('sun'), rain: ic('rain'), fog: ic('fog'), storm: ic('storm'),
   pennant: svg('<path d="M4 2h2v20H4zM7.500 3.500c4-1.500 6.500 2 13 0V13c-6.500 2-9-1.500-13 0z"/>'),

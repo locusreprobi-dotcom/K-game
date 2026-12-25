@@ -3,21 +3,24 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { Bot } from '../shared/bot.ts';
 import { CFG } from '../shared/config.ts';
 import { Sim } from '../shared/sim.ts';
+import { Siege } from '../shared/siege.ts';
+import { Warlord } from '../shared/warlord.ts';
 import type { Level, Summary } from '../shared/types.ts';
 
 /**
  * Bot against bot, many times, on all processors.
- * Usage: npm run balance -- 200 [first seed] [blue level] [red level], where a level is light, even or heavy.
+ * Usage: npm run balance -- 200 [first seed] [blue level] [red level] [siege], where a level is light, even or heavy.
+ * With `siege` at the end the bots play the stronghold mode; a match longer than forty minutes counts as a draw.
  */
-const N = Number(process.argv[2] ?? 200), FROM = Number(process.argv[3] ?? 0), LEVELS = [process.argv[4] ?? 'even', process.argv[5] ?? 'even'] as [Level, Level];
+const N = Number(process.argv[2] ?? 200), FROM = Number(process.argv[3] ?? 0), LEVELS = [process.argv[4] ?? 'even', process.argv[5] ?? 'even'] as [Level, Level], SIEGE = process.argv[6] === 'siege';
 
 type Short = Pick<Summary, 'winner' | 'reason' | 'time' | 'kills'> & { crowns: number; captures: number };
 function play(g: number, levels: [Level, Level]): Short {
   let a = g * 7919 + 13;
   const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
-  const sim = new Sim(g + 1, CFG.start, levels), bots = [new Bot(0, 'normal', rnd), new Bot(1, 'normal', rnd)];
+  const sim = SIEGE ? new Siege(g + 1, CFG.siege.start, levels) : new Sim(g + 1, CFG.start, levels), bots = SIEGE ? [new Warlord(0, 'normal', rnd), new Warlord(1, 'normal', rnd)] : [new Bot(0, 'normal', rnd), new Bot(1, 'normal', rnd)];
   while (!sim.over) {
-    sim.step(); if (sim.over) break;
+    sim.step(); if (sim.time > 2400) sim.finish(null, 'draw'); if (sim.over) break;
     const order = sim.n % 4 < 2 ? [0, 1] : [1, 0];
     if (sim.n % 2 === 0) for (const s of order as (0 | 1)[]) for (const o of bots[s].think(sim.view(s))) sim.order(s, o);
   }
@@ -28,7 +31,7 @@ if (!isMainThread) parentPort!.on('message', (g: number) => parentPort!.postMess
 else {
   const done: Short[] = []; let next = 0;
   await Promise.all(Array.from({ length: Math.min(N, Math.max(1, availableParallelism() - 1)) }, () => new Promise<void>((ok, fail) => {
-    const w = new Worker(new URL(import.meta.url), { workerData: LEVELS }), more = () => { if (next < N) w.postMessage(FROM + next++); else { void w.terminate(); ok(); } };
+    const w = new Worker(new URL(import.meta.url), { argv: process.argv.slice(2), workerData: LEVELS }), more = () => { if (next < N) w.postMessage(FROM + next++); else { void w.terminate(); ok(); } };
     w.on('message', (r: Short) => { done.push(r); more(); }); w.on('error', fail); more();
   })));
   const wins = [0, 0, 0], reasons: Record<string, number> = {}, sum = (f: (r: Short) => number) => done.reduce((n, r) => n + f(r), 0) / N, times = done.map((r) => r.time).sort((x, y) => x - y);

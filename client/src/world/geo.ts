@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { H, W } from '../../../shared/map.ts';
+import { H, W, onMap } from '../../../shared/map.ts';
 import { SKINS, type Skin } from '../skins.ts';
 
 export const C = {
@@ -14,6 +14,9 @@ export const TEAM = [SKINS[0].main, SKINS[1].main];
 export const uiOf = (side: number) => WORN[side]?.ui ?? '#f0dcb0';
 /** Placeholders for scenery that is repainted whenever the skins change. */
 export const ROOF = ['@0', '@1'];
+/** Forgets roofs of scenery that is gone: everything painted after `from`. */
+export const painted = () => PAINTED.length;
+export const unpaint = (from: number, to: number) => { PAINTED.splice(from, to - from); };
 const PAINTED: { col: THREE.BufferAttribute; base: Float32Array; marks: [number, number, number][] }[] = [];
 export function wear(a: number, b: number) {
   WORN[0] = SKINS[a]; WORN[1] = SKINS[b]; TEAM[0] = SKINS[a].main; TEAM[1] = SKINS[b].main;
@@ -106,14 +109,17 @@ export const GROUND = { x: 232, n: 194, s: 172 };
 /** Shared uniforms: fog of war, closing fog, time. */
 export const U = {
   uVis: { value: null as THREE.Texture | null }, uZone: { value: 999 }, uTime: { value: 0 }, uFull: { value: 0 }, uDusk: { value: 0 }, uWet: { value: 0 }, uGloom: { value: 0 }, uPlain: { value: 0 }, uCloud: { value: 1 },
+  /** Size of the land, and of its painted ground: width, depth, and the metres west and north of the middle. */
+  uLand: { value: new THREE.Vector2() }, uPaint: { value: new THREE.Vector4() },
 };
+onMap(() => { GROUND.x = W / 2 + 40; GROUND.n = H / 2 + 50; GROUND.s = H / 2 + 28; U.uLand.value.set(W, H); U.uPaint.value.set(2 * GROUND.x, GROUND.n + GROUND.s, GROUND.x, GROUND.n); });
 export const VIS_GLSL = /* glsl */ `
-uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull; uniform float uDusk; uniform float uGloom; uniform float uPlain; uniform float uCloud;
+uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull; uniform float uDusk; uniform float uGloom; uniform float uPlain; uniform float uCloud; uniform vec2 uLand;
 vec3 dusk(vec3 c, vec3 w) {
   // Slow cloud shadows make some places brighter than others.
   float cl = sin(w.x * 0.031 + uTime * 0.035 + sin(w.z * 0.043) * 1.7) + sin(w.z * 0.037 - uTime * 0.022 + sin(w.x * 0.027 + 2.0) * 1.9) + 0.5 * sin((w.x + w.z) * 0.071 + uTime * 0.05);
   float sunny = smoothstep(-0.9, 0.7, cl) * (1.0 - uGloom * 0.8); c *= mix(vec3(1.0), mix(vec3(0.84, 0.88, 0.96), vec3(1.07, 1.04, 0.98), sunny), uCloud);
-  vec2 uv = (w.xz + vec2(${W / 2}.0, ${H / 2}.0)) / vec2(${W}.0, ${H}.0);
+  vec2 uv = w.xz / uLand + 0.5;
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
   float vis = max(uFull, mix(0.35, texture2D(uVis, clamp(uv, 0.0, 1.0)).r, inside));
   float l = dot(c, vec3(0.3, 0.55, 0.15));
@@ -150,15 +156,15 @@ export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; 
         #endif`);
     // Blades take the light of the ground they grow from. Lit one by one they are thin dark lines that flicker when the view moves.
     if (opt.grass) { s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);'); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); }
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${VIS_GLSL}\n${opt.rooted ? 'uniform sampler2D uGround; varying vec2 vRoot; varying float vUp;' : ''}${opt.rim ? 'uniform vec3 uRim;' : ''}${opt.ground ? 'uniform sampler2D uGround; varying float vRock; uniform float uWet; const vec3 LUM = vec3(0.3, 0.6, 0.1); float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }' : ''}`)
-      .replace('#include <color_fragment>', opt.ground ? `vec2 gs = vec2(${2 * GROUND.x}.0, ${GROUND.n + GROUND.s}.0), gu = (vW.xz + vec2(${GROUND.x}.0, ${GROUND.n}.0)) / gs; vec3 paint = texture2D(uGround, gu).rgb;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${VIS_GLSL}\n${opt.rooted ? 'uniform sampler2D uGround; uniform vec4 uPaint; varying vec2 vRoot; varying float vUp;' : ''}${opt.rim ? 'uniform vec3 uRim;' : ''}${opt.ground ? 'uniform sampler2D uGround; uniform vec4 uPaint; varying float vRock; uniform float uWet; const vec3 LUM = vec3(0.3, 0.6, 0.1); float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }' : ''}`)
+      .replace('#include <color_fragment>', opt.ground ? `vec2 gs = uPaint.xy, gu = (vW.xz + uPaint.zw) / gs; vec3 paint = texture2D(uGround, gu).rgb;
         // Painted light and dark become real bumps, with a finer grain of soil on top.
         // Only clear edges of the painting count: tiny steps between its 256 shades would show as stripes.
         const float E = 0.3; float g0 = gn(vW.xz * 2.6) * 0.05 + gn(vW.xz * 7.0) * 0.012, gx = gn((vW.xz + vec2(0.16, 0.0)) * 2.6) * 0.05 + gn((vW.xz + vec2(0.16, 0.0)) * 7.0) * 0.012, gz = gn((vW.xz + vec2(0.0, 0.16)) * 2.6) * 0.05 + gn((vW.xz + vec2(0.0, 0.16)) * 7.0) * 0.012;
         vec2 edge2 = vec2(dot(texture2D(uGround, gu - vec2(E, 0.0) / gs).rgb - texture2D(uGround, gu + vec2(E, 0.0) / gs).rgb, LUM), dot(texture2D(uGround, gu - vec2(0.0, E) / gs).rgb - texture2D(uGround, gu + vec2(0.0, E) / gs).rgb, LUM)); edge2 = sign(edge2) * max(abs(edge2) - 0.014, 0.0) * 0.5;
         paint *= (0.9 + gn(vW.xz * 0.9) * 0.2) * mix(1.0, 0.84, uWet); diffuseColor.rgb = mix(paint, vColor.rgb * (0.88 + gn(vW.xz * 1.4 + vW.y) * 0.24), vRock);` : opt.rooted ? `#include <color_fragment>
         // At the foot it is the colour of the ground, and only towards the top its own.
-        vec3 soil = texture2D(uGround, (mix(vRoot, vW.xz, 0.6) + vec2(${GROUND.x}.0, ${GROUND.n}.0)) / vec2(${2 * GROUND.x}.0, ${GROUND.n + GROUND.s}.0)).rgb; diffuseColor.rgb = mix(soil, mix(soil * 1.22, diffuseColor.rgb, ${opt.rooted.keep.toFixed(2)}), smoothstep(0.02, ${opt.rooted.top.toFixed(2)}, vUp));` : '#include <color_fragment>')
+        vec3 soil = texture2D(uGround, (mix(vRoot, vW.xz, 0.6) + uPaint.zw) / uPaint.xy).rgb; diffuseColor.rgb = mix(soil, mix(soil * 1.22, diffuseColor.rgb, ${opt.rooted.keep.toFixed(2)}), smoothstep(0.02, ${opt.rooted.top.toFixed(2)}, vUp));` : '#include <color_fragment>')
       .replace('#include <normal_fragment_maps>', opt.ground ? '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix * vec4(g0 - gx + edge2.x, 0.0, g0 - gz + edge2.y, 0.0)).xyz * 3.2 * (1.0 - vRock));' : '#include <normal_fragment_maps>')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         ${opt.rim ? 'float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2); gl_FragColor.rgb += uRim * rim * 0.55;' : ''}
