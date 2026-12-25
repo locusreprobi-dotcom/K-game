@@ -1,6 +1,6 @@
 import { CFG } from './config.ts';
 import { CASTLES, HAMLETS, HOMES, dist, useMap } from './map.ts';
-import { course, fits, isWall, snap, type Thing } from './siege.ts';
+import { course, fits, isWall, priceOf, snap, type Thing } from './siege.ts';
 import type { Build, Buyable, Lord, MyUnit, Order, P, Role, Side, Snapshot } from './types.ts';
 
 type Plan = { kind: Build; x: number; z: number } | { kind: 'wall'; a: [number, number]; b: [number, number] } | { kind: 'stone' };
@@ -20,7 +20,7 @@ export const LAYOUTS: Plan[][] = [
 /** The castle of somebody who does not expect to need one: soldiers, a front wall, and that is all. */
 const BOLD: Plan[] = [at('barracks', 18, 16), at('barracks', -14, 20), at('cottage', -12, 8), at('cottage', 28, 4), at('cottage', -12, -12), at('tower', 36, 28), at('gate', 10, 28), wall(-24, 28, 36, 28), at('cottage', 28, -16), at('gate', 36, -2), wall(36, 28, 36, -24), at('cottage', 4, 20), at('tower', 4, 28)];
 /** What feeds each castle, and after how many steps of the plan above it comes. */
-const FEED: [number, Plan][] = [[0, at('hut', 0, -40)], [0, at('hut', 12, -40)], [0, at('farm', -34, -10)], [1, at('cottage', -36, 28)], [1, at('hut', -12, -40)], [2, at('farm', -34, 6)], [2, at('quarry', -52, 12)], [4, at('hut', 24, -40)], [5, at('farm', -50, -10)], [7, at('farm', -34, -26)], [9, at('hut', -12, -52)], [11, at('farm', -50, -26)]];
+const FEED: [number, Plan][] = [[0, at('hut', 0, -40)], [0, at('hut', 12, -40)], [0, at('farm', -34, -10)], [1, at('cottage', -36, 28)], [1, at('hut', -12, -40)], [2, at('farm', -34, 6)], [2, at('quarry', -52, 12)], [3, at('mill', 20, -16)], [3, at('bakery', 20, 8)], [4, at('hut', 24, -40)], [5, at('farm', -50, -10)], [7, at('farm', -34, -26)], [9, at('hut', -12, -52)], [9, at('mill', -44, -36)], [9, at('bakery', -28, -36)], [11, at('farm', -50, -26)], [12, at('quarry', -8, 88)]];
 const feed = (plan: Plan[]) => { const out: Plan[] = [], todo = FEED.slice(); plan.forEach((p, i) => { while (todo.length && todo[0][0] <= i) out.push(todo.shift()![1]); out.push(p); }); return [...out, ...todo.map((q) => q[1])]; };
 const FIGHT: Role[] = ['knight', 'witch', 'thief'];
 
@@ -93,7 +93,7 @@ export class Warlord {
       const p = this.plan[i]; if ((this.tries.get(i) ?? 0) > 3 || (p.kind === 'farm' && s.stock.food > 260)) continue; let need: number, order: Order | null = null;
       if (p.kind === 'stone') { const soft = own.find((t) => isWall(t.kind) && t.level === 0 && t.up === null); if (!soft || soft.id === null) continue; need = 0; if ((s.stock.stone ?? 0) < 60) continue; order = { t: 'upgrade', id: soft.id }; }
       else if (p.kind === 'wall') { const a = this.to(...p.a), b = this.to(...p.b), miss = course(a, b).filter((t) => !things.some((q) => isWall(q.kind) && dist(q, t) < 0.5) && fits(t)); if (!miss.length) continue; need = Math.min(60, miss.length * cost.wall.wood); order = { t: 'wall', ids: [], ax: a.x, az: a.z, bx: b.x, bz: b.z }; }
-      else { const q = snap(p.kind, this.to(p.x, p.z), things); if (things.some((t) => t.kind === p.kind && dist(t, q) < 3)) continue; need = cost[p.kind].wood; order = { t: 'build', ids: [], x: q.x, z: q.z, what: p.kind }; }
+      else { const q = snap(p.kind, this.to(p.x, p.z), things); if (things.some((t) => t.kind === p.kind && dist(t, q) < 3)) continue; need = priceOf(p.kind, own.filter((t) => t.kind === p.kind).length).wood!; order = { t: 'build', ids: [], x: q.x, z: q.z, what: p.kind }; }
       // Where wood is scarce, some of it is kept for soldiers and rams.
       if (s.stock.wood < need + (!this.duo && s.time > 400 ? 46 : 0)) return; this.tries.set(i, (this.tries.get(i) ?? 0) + (p.kind === 'wall' ? 0.25 : 1)); this.busy.set(-1, s.time); out.push(order); return;
     }
@@ -102,7 +102,7 @@ export class Warlord {
     const up = own.find((t) => t.kind === 'tower' && t.level < 2 && t.up === null), c = up && CFG.siege.towerUp[up.level]; if (up && c && up.id !== null && s.time > 300 && s.stock.wood > c.wood + 20 && (s.stock.stone ?? 0) >= c.stone) out.push({ t: 'upgrade', id: up.id });
   }
   private buy(s: Snapshot, men: number, rams: number, bows: number, lads: number, own: Snapshot['towers'], out: Order[]) {
-    const easy = this.level === 'easy', buy = (role: Buyable) => { const c = CFG.cost[role]; if (s.stock.food < c.food + 12 || s.stock.wood < c.wood) return; out.push({ t: 'buy', role }); };
+    const easy = this.level === 'easy', buy = (role: Buyable) => { const c = CFG.siege.hire[role as 'knight']; if (s.stock.food < 12 || (s.stock.bread ?? 0) < (c.bread ?? 0) || s.stock.wood < c.wood!) return; out.push({ t: 'buy', role }); };
     // Workplaces are filled first; whoever is left becomes a soldier.
     if (!s.free || s.queue.length > (easy ? 0 : 1) || !own.some((t) => t.kind === 'barracks' && t.built >= 1)) return; if (s.stock.wood < 45 && men > 9) return;
     if (rams < (easy ? 2 : Math.min(7, 1 + Math.floor(s.time / 330))) && men >= 9 && s.time > (easy ? 480 : 240)) { buy('ram'); return; }

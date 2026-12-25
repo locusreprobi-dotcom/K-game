@@ -7,7 +7,7 @@ const LINES = [
   'news-fog', 'news-hungry', 'news-nowood', 'news-nofood', 'news-nostone', 'news-full', 'news-won', 'news-lost',
   'peasant-pick', 'peasant-go', 'peasant-food', 'peasant-wood', 'peasant-build', 'peasant-annoyed', 'news-timber', 'life-village',
   'knight-pick', 'knight-go', 'knight-attack', 'knight-guard', 'knight-annoyed', 'witch-pick', 'witch-go', 'witch-attack',
-  'thief-pick', 'thief-go', 'thief-attack', 'archer-pick', 'archer-go', 'archer-attack', 'archer-annoyed', 'king-pick', 'king-go', 'baron-start', 'baron-took', 'baron-lost',
+  'thief-pick', 'thief-go', 'thief-attack', 'archer-pick', 'archer-go', 'archer-attack', 'archer-annoyed', 'king-pick', 'king-go', 'queen-pick', 'queen-go', 'baron-start', 'baron-took', 'baron-lost',
   'baron-hurt', 'baron-bleed', 'baron-bored', 'baron-win', 'baron-lose',
   'gromislaw-start', 'gromislaw-took', 'gromislaw-lost', 'gromislaw-hurt', 'gromislaw-bleed', 'gromislaw-bored', 'gromislaw-win', 'gromislaw-lose', 'troll-spot', 'troll-roar', 'troll-die',
   'cry-hurt', 'cry-die', 'beast-dog', 'dachshund', 'beast-wolf', 'beast-sheep', 'beast-deer', 'beast-boar', 'beast-camel',

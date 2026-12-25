@@ -5,7 +5,7 @@ import { SIZE } from '../../../shared/siege.ts';
 import { ladderGeo } from './figure.ts';
 import { WILD, wildGeo, wildPart } from './beasts.ts';
 import { crowd } from './crowd.ts';
-import { KINDS, MOVING, PATCHES, patchAt, WALK, barracksGeo, cottageGeo, farmGeo, gateGeo, hutGeo, leafGeo, quarryGeo, rampartGeo } from './strong.ts';
+import { KINDS, MOVING, PATCHES, patchAt, WALK, bakeryGeo, barracksGeo, cottageGeo, farmGeo, gateGeo, hutGeo, leafGeo, millGeo, quarryGeo, rampartGeo } from './strong.ts';
 import { brazier, cloth, flag, masonry, slit, spire } from './parts.ts';
 import { C, Geo, ROOF, WORN, glowMat, rng, solidMat } from './geo.ts';
 
@@ -54,7 +54,7 @@ export function scaffoldGeo(kind: Kind, storey: number) {
 }
 /** Which of the looks a building at this place has. The same for both players. */
 export const look = (kind: Kind, x: number, z: number) => { const n = (KINDS as Partial<Record<Kind, number>>)[kind]; return n ? Math.floor((((Math.sin(Math.round(x) * 12.99 + Math.round(z) * 78.23) * 43758.55) % 1) + 1) % 1 * n) : 0; };
-export const MODEL: Record<Kind, (s: Side, level: number) => Geo> = { wall: (s, l) => (OPEN ? rampartGeo(s, l) : wallGeo(s, l)), trap: trapGeo, gate: gateGeo, barracks: barracksGeo, cottage: cottageGeo, hut: hutGeo, farm: farmGeo, quarry: quarryGeo };
+export const MODEL: Record<Kind, (s: Side, level: number) => Geo> = { wall: (s, l) => (OPEN ? rampartGeo(s, l) : wallGeo(s, l)), trap: trapGeo, gate: gateGeo, barracks: barracksGeo, cottage: cottageGeo, hut: hutGeo, farm: farmGeo, quarry: quarryGeo, mill: millGeo, bakery: bakeryGeo };
 /** Everything that is built except towers. A wall or a pit in the valley. Walls sink like a gate when their own people pass. */
 export class Piece {
   root = new THREE.Group(); top = 3; tint = 0; ring = null; plain = true; private hull: THREE.Object3D | null = null; private fall = -1; private gate = 0; open = false; private built = 1; readonly crowdSide = WILD;
@@ -62,7 +62,7 @@ export class Piece {
   /** The scythe or a hand reached (x, z): the patch right there falls, and grows again later. */
   reap(x: number, z: number, all: boolean) { const i = patchAt(x - this.root.position.x, z - this.root.position.z); this.grown[i] = all ? 0.12 : Math.max(0.12, this.grown[i] - 0.45); }
   private readonly kindOf: number; busy = false; get side() { return WILD; } private shown = '';
-  constructor(owner: Side, kind: Kind, x: number, y: number, z: number, rot: number) { this.owner = owner; this.kind = kind; this.kindOf = look(kind, x, z); this.root.position.set(x, y - 0.08, z); this.root.rotation.y = rot; this.top = { wall: 3, trap: 0.5, gate: 6, barracks: 6.5, cottage: 5.5, hut: 4, farm: 3.5, quarry: 4.5 }[kind]; crowd.people.add(this); }
+  constructor(owner: Side, kind: Kind, x: number, y: number, z: number, rot: number) { this.owner = owner; this.kind = kind; this.kindOf = look(kind, x, z); this.root.position.set(x, y - 0.08, z); this.root.rotation.y = rot; this.top = { wall: 3, trap: 0.5, gate: 6, barracks: 6.5, cottage: 5.5, hut: 4, farm: 3.5, quarry: 4.5, mill: 8, bakery: 5.5 }[kind]; crowd.people.add(this); }
   set(level: number, built: number, busy: boolean) {
     const v = this.kindOf || level, key = `${this.kind}${MAP}${WORN[this.owner].name}${v}`; if (this.built < 1 && built === 1) { this.pop = 1; this.onDone?.(); } if (key !== this.shown) { this.shown = key; this.root.clear(); this.frame = []; this.steps = null; this.hull = wildPart(wildGeo(key, () => (this.kind === 'farm' ? farmGeo(this.owner, v, 'yard') : MODEL[this.kind](this.owner, v))), this.root); const mv = MOVING[this.kind]; if (mv) { this.part = wildPart(wildGeo(`mv${this.kind}${WORN[this.owner].name}`, () => mv.geo(this.owner)), this.hull, ...mv.at); this.part.rotation.y = mv.turn; } this.crops = this.kind === 'farm' ? Array.from({ length: PATCHES }, (_, i) => wildPart(wildGeo(`crop${v}/${i}`, () => farmGeo(this.owner, v, i)), this.hull!)) : []; this.leaf = this.kind === 'gate' ? wildPart(wildGeo(`leaf${level}`, () => leafGeo(level)), this.hull) : null; } this.built = built;
     // First the scaffolding, storey by storey; the whole building appears when the work is done.

@@ -63,6 +63,8 @@
 - **Rams, not swords.** People strike walls at a fifth of their strength, so a good castle needs siege engines.
 - **Battle music** starts after a few seconds of at least three against three, or when somebody strikes the own king. Beasts and passers-by never start it (`client/src/tension.ts`).
 - **An economy of buildings.** Nobody orders peasants around here. People arrive while there is room and wheat, take the empty places at huts, farms and quarries, and wait at the fire otherwise. A soldier is one of those who wait. Everybody eats, so a big army needs farms.
+- **Bread is what soldiers cost.** Grain used to pile up by the thousand. Now a mill turns it into flour and a bakery turns that into bread, so the surplus becomes an army and there are two more buildings worth burning. The mill always leaves some grain for the people to eat.
+- **Huts get dearer one by one, forests grow back slowly.** A hard limit on huts was reached in every match. Now the price and the forests set the limit, and a forest feeds about one hut.
 - **Buildings go up on their own** within seconds, on any free squares in sight, but not close to rival soldiers. Workplaces matter by distance: a woodcutter walks to the forest, to his hut and to the granary.
 - **Stone** comes only from quarries on pale outcrops and pays for strong walls and better towers.
 - **Losses hurt.** New people come every nine seconds. When they came every five, most sieges between bots never ended.

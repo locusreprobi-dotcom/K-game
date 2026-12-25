@@ -158,6 +158,22 @@ Wyniosły i podejrzliwy; gotowy głos „George”. Głos `JBFqnCBsd6RMkjVDRZzb`
 | `king-go-2` | Król nie ucieka. Król przenosi stolicę. |
 | `king-go-3` | Idę. Straż niech ginie w odpowiedniej kolejności. |
 
+## Królowa
+
+Zastępuje króla, gdy gracz wybierze królową. Aksamitna, wyniosła, rozbawiona cudzym strachem. Głos „Małgorzata” `TnepOWvCpmm2lVT4EIHB`, po angielsku „Kristen” `Qbw4VpyUrHEG7NigKzty`.
+
+| Plik | Kwestia |
+| --- | --- |
+| `queen-pick-1` | [haughty] Mów. Cierpliwość też opodatkuję. |
+| `queen-pick-2` | [amused] Oby to było ważniejsze od mojej kąpieli. |
+| `queen-pick-3` | [softly] Ciszej. Połowa dworu chce mojej głowy. [amused] Druga połowa mojej ręki. |
+| `queen-pick-4` | [sweetly] Słucham. Kat też słucha. |
+| `queen-go-1` | [haughty] Pójdę. Zapamiętałam, kto mnie o to prosił. |
+| `queen-go-2` | [proudly] Królowa nie ucieka. Królowa przenosi stolicę. |
+| `queen-go-3` | [sighs] Idę. Niech ktoś poniesie suknię, a ktoś inny konsekwencje. |
+
+Po angielsku: `queen-pick-1` „Speak. I tax patience as well.”, `queen-pick-2` „I am listening. So is the executioner.”, `queen-go-1` „A queen does not flee. A queen moves the capital.”, `queen-go-2` „Very well. Someone carry the gown, someone else the consequences.”
+
 ## Troll
 
 Niski, tępy, głodny; gotowy głos „Dante”. Głos `wXvR48IpOq9HACltTmt7`.

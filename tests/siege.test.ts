@@ -10,7 +10,7 @@ import { Warlord } from '../shared/warlord.ts';
 import { Tension } from '../client/src/tension.ts';
 import type { Lord, Role, ServerMsg, Snapshot } from '../shared/types.ts';
 
-const S = CFG.siege, world = (who: Role[] = ['king']) => { const s = new Siege(5, who); s.stock[0] = { food: 500, wood: 2000 }; return s; };
+const S = CFG.siege, world = (who: Role[] = ['king']) => { const s = new Siege(5, who); s.stock[0] = { food: 500, wood: 2000, bread: 200 }; return s; };
 const run = (s: Sim, sec: number) => { for (let i = 0; i < sec * CFG.tick && !s.over; i++) s.step(); };
 /** A yard around the blue keep, from (-164, -124) to (-104, -68). */
 const ring = (s: Siege, ids: number[]) => { for (const [ax, az, bx, bz] of [[-164, -68, -104, -124], [-164, -68, -164, -124], [-164, -124, -104, -124]]) s.order(0, { t: 'wall', ids, ax, az, bx, bz }); };
@@ -63,6 +63,17 @@ test('no more than ten people wait for work at once', () => {
 
 test('a fallen worker is replaced, and a fallen building sets its people free', () => {
   const s = world(['king', 'peasant', 'peasant', 'peasant']); s.order(0, { t: 'build', what: 'hut', ids: [], x: -140, z: -136 }); run(s, 8); const w = s.units.find((u) => u.folk >= 0 && u.path.length && u.side === 0)!; assert.ok(w); w.alive = false; run(s, 3); const t = s.view(0).towers[0]; assert.deepEqual(t.crew, [1, 1]); s.order(0, { t: 'raze', id: t.id! }); run(s, 1); assert.equal(s.view(0).free, s.view(0).people - 1);
+});
+
+test('wheat becomes flour, flour becomes bread, and soldiers cost bread', () => {
+  const s = world(['king', 'peasant', 'peasant', 'peasant']), g = GRANARIES[0]; s.stock[0] = { food: 100, wood: 400, stone: 0, flour: 0, bread: 0 }; const go = (what: 'mill' | 'bakery' | 'barracks', x: number, z: number) => s.order(0, { t: 'build', what, ids: [], x, z });
+  go('mill', g.x, g.z - 12); go('bakery', g.x, g.z + 16); go('barracks', g.x + 30, g.z + 20); assert.equal(s.works(0).length, 3); run(s, 20); s.order(0, { t: 'buy', role: 'knight' }); assert.equal(s.queue[0].length, 0, 'no bread, no knight');
+  const loads = new Set<string>(); let bread = 0; for (let i = 0; i < 1500; i++) { s.step(); for (const f of s.view(0).folk) if (f.load) loads.add(f.load); bread = Math.max(bread, s.stock[0].bread!); assert.ok(s.stock[0].flour! >= 0 && s.stock[0].food >= 0); }
+  assert.deepEqual([...loads].sort(), ['bread', 'flour', 'food']); assert.ok(bread >= S.jobs.bakery.load * 2, `only ${bread}`); s.order(0, { t: 'buy', role: 'knight' }); assert.equal(s.queue[0].length, 1); assert.ok(s.stock[0].bread! <= bread - S.hire.knight.bread!);
+});
+
+test('every further hut costs more', () => {
+  const s = world(), spent = () => 2000 - s.stock[0].wood; s.order(0, { t: 'build', what: 'hut', ids: [], x: -140, z: -136 }); const a = spent(); s.order(0, { t: 'build', what: 'hut', ids: [], x: -128, z: -136 }); assert.equal(a, S.cost.hut.wood); assert.equal(spent() - a, S.cost.hut.wood + S.dearer.hut!);
 });
 
 test('stone comes from the quarry and pays for strong walls; buildings mend themselves', () => {

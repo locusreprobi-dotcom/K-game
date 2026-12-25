@@ -48,6 +48,7 @@ export function hood(s: Skin) {
 export const logs = () => { const g = new Geo(9); for (const [x, y] of [[-0.2, 0], [0.2, 0], [0, 0.32]]) { g.cyl(0.19, 0.19, 1.9, 7, '#7a553c', x, y, 0, [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) g.cyl(0.15, 0.15, 0.04, 7, '#dcb98a', x, y, s * 0.96, [Math.PI / 2, 0, 0]); } return g.build(); };
 /** Two poles and rungs, standing upright; the foot is the origin. */
 export function ladderGeo(h: number) { const g = new Geo(12); for (const k of [-1, 1]) g.loft([[k * 0.36, 0, 0, 0.07], [k * 0.31, h, 0, 0.055]], 6, '#8a6343', undefined, 0.1); for (let y = 0.35; y < h - 0.1; y += 0.46) g.cyl(0.045, 0.045, 0.72, 5, '#b08a5c', 0, y, 0, [0, 0, Math.PI / 2]); return g; }
+const flour = () => new Geo(9).lump(0.56, '#f4efe4', 0, 0, 0, 0.1, 1, 0.95, 0.04, true).cyl(0.16, 0.24, 0.24, 6, '#d9cdb4', 0, 0.55, 0).box(0.1, 0.1, 0.9, '#8a6a42', -0.18, 0.5, 0.45, [0.3, 0, 0]).build();
 const sack = () => new Geo(9).lump(0.56, '#d8b36a', 0, 0, 0, 0.1, 1, 0.95, 0.06, true).cyl(0.16, 0.24, 0.24, 6, '#b98f4c', 0, 0.55, 0).box(0.1, 0.1, 0.9, '#8a6a42', -0.18, 0.5, 0.45, [0.3, 0, 0]).build();
 const blocks = () => { const g = new Geo(9); g.box(0.85, 0.6, 0.6, '#b4b7c3', 0, 0, 0, undefined, 0.06).box(0.6, 0.5, 0.5, '#8f93a2', 0.08, 0.52, 0, [0, 0.3, 0], 0.06).box(1, 0.1, 0.1, '#8a6a42', 0, -0.36, 0.2); return g.build(); };
 type Who = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'archer';
@@ -240,6 +241,7 @@ const tools: Record<Tool, (g: Geo) => void> = {
 };
 /** Sawn boards, and a basket with whatever has been picked. */
 const boards = () => { const g = new Geo(9); for (let i = 0; i < 5; i++) g.box(0.3, 0.09, 2.3, ['#d8b283', '#c99f6c', '#e0bd90'][i % 3], (i % 2) * 0.2 - 0.1, Math.floor(i / 2) * 0.1 - 0.05 + (i === 4 ? 0.02 : 0), (i % 3) * 0.06, [0, (i % 2) * 0.03, 0]); return g.build(); };
+const loaves = () => { const g = new Geo(9); g.cyl(0.5, 0.38, 0.34, 10, '#b98f4c', 0, 0, 0, undefined, 0.04); g.cyl(0.53, 0.53, 0.08, 10, '#d0a860', 0, 0.17, 0); for (let i = 0; i < 7; i++) { const a = i * 1.05, d = i < 6 ? 0.28 : 0; g.lump(0.2, ['#d0893c', '#c47a30', '#dd9c4e'][i % 3], Math.cos(a) * d, i < 6 ? 0.26 : 0.42, Math.sin(a) * d, 0.05, 1, 0.75); } return g.build(); };
 const basket = () => { const g = new Geo(9); g.cyl(0.46, 0.34, 0.42, 10, '#b98f4c', 0, 0, 0, undefined, 0.04); g.cyl(0.49, 0.49, 0.08, 10, '#d0a860', 0, 0.21, 0); for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 0.1 + (i / 9) * 0.26; g.ball(0.13, ['#d0402f', '#e08a35', '#8fb45a'][i % 3], Math.cos(a) * d, 0.26 + (i < 4 ? 0.08 : 0), Math.sin(a) * d, 1); } return g.build(); };
 
 const cache = new Map<string, THREE.BufferGeometry>(), rims = TEAM.map((c) => new THREE.Color(c));
@@ -360,7 +362,7 @@ export class Figure {
     this.phase += run ? (Math.PI * v * dt) / (2 * S) : dt * (busy ? 3.4 : 1.7); this.clock += dt;
     const s = Math.sin(this.phase), c = Math.cos(this.phase), b = this.blow, ready = role && READY[role], q0 = this.goal, load = this.role === 'ladder' || (this.task === 'saw' && !run) ? null : this.load; let rate = 13, spin = 0, tool: Tool | null = null;
     if (this.had && !load) this.give = 0.55; this.had = load; this.give = Math.max(0, this.give - dt);
-    const hold = !load ? null : load === 'stone' || (load === 'food' && this.trade === 'none') ? 'front' : load === 'wood' ? 'log' : 'sack', task = !bare || run || busy || b || this.fall >= 0 ? null : this.task; let sit = 0; if (!task) this.playing = null;
+    const hold = !load ? null : load === 'stone' || load === 'bread' || (load === 'food' && this.trade === 'none') ? 'front' : load === 'wood' ? 'log' : 'sack', task = !bare || run || busy || b || this.fall >= 0 ? null : this.task; let sit = 0; if (!task) this.playing = null;
     // Between blows: arms swing with the steps, or the guard is up and the weight shifts from foot to foot.
     if (run) { const a = (0.3 + pace * 0.42) * (robe ? 0.7 : 1); q0.fill(0); q0[0] = c * a - 0.1; q0[2] = 0.1; q0[3] = role === 'peasant' ? 0.3 : 0.45; q0[4] = -c * a - 0.1; q0[6] = -0.1; q0[7] = c * 0.09 * (0.4 + pace); q0[9] = -s * 0.03; q0[12] = -pace * 0.35 - 0.1; q0[13] = -pace * 0.5 - 0.1; rate = 20; }
     else if (busy && ready) { this.blend(ready, ready, 0); q0[0] += s * 0.05; q0[4] -= s * 0.05; q0[8] += c * 0.02; q0[9] += s * 0.025; }
@@ -413,10 +415,10 @@ export class Figure {
       if (role === 'peasant') { const t: Tool = busy || b ? 'fork' : hold || this.role === 'ladder' ? 'none' : (tool ?? this.trade ?? 'fork'); if (t !== this.held) { this.held = t; this.tool.userData.geo = t === 'none' ? undefined : t === 'fork' ? geo(`t${this.skin.name}peasant`, () => arm('peasant', this.skin, 'tool')) : geo(`tool-${t}`, () => { const g = new Geo(6); tools[t](g); return g.build(); }); } }
     }
 
-    const cargo = load ? (load === 'stone' ? 'stone' : load === 'wood' ? (this.sawn ? 'boards' : 'logs') : hold === 'front' ? 'basket' : 'sack') : (task === 'pickup' || task === 'reach') ? 'basket' : null;
+    const cargo = load ? (load === 'stone' ? 'stone' : load === 'wood' ? (this.sawn ? 'boards' : 'logs') : load === 'bread' ? 'loaves' : load === 'flour' ? 'flour' : hold === 'front' ? 'basket' : 'sack') : (task === 'pickup' || task === 'reach') ? 'basket' : null;
     if (cargo && cargo !== this.carries) {
-      if (this.sack) this.hull.remove(this.sack); this.carries = cargo; this.sack = this.part(geo(cargo, { stone: blocks, boards, logs, basket, sack }[cargo]), this.hull);
-      if (cargo === 'logs' || cargo === 'boards') { this.sack.position.set(0.52, 2.2, -0.1); this.sack.rotation.x = -0.06; } else if (cargo === 'sack') this.sack.position.set(0.1, 1.55, -0.76); else this.sack.position.set(0, 1.12, 0.74);
+      if (this.sack) this.hull.remove(this.sack); this.carries = cargo; this.sack = this.part(geo(cargo, { stone: blocks, boards, logs, basket, sack, flour, loaves }[cargo]), this.hull);
+      if (cargo === 'logs' || cargo === 'boards') { this.sack.position.set(0.52, 2.2, -0.1); this.sack.rotation.x = -0.06; } else if (cargo === 'sack' || cargo === 'flour') this.sack.position.set(0.1, 1.55, -0.76); else this.sack.position.set(0, 1.12, 0.74);
     }
     if (cargo === 'basket' && this.sack) this.sack.position.set(load ? 0 : -0.4, load ? 1.12 : 1.18, load ? 0.74 : 0.56);
     if (this.role === 'ladder' && !this.sack) { this.sack = this.part(geo('ladder', () => ladderGeo(4.2).build()), this.hull); this.sack.position.set(0.5, 2.15, -1.6); this.sack.rotation.set(1.5, 0, 0); }

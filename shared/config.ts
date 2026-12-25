@@ -1,3 +1,5 @@
+import type { Goods, Stock, Buyable } from './types.ts';
+
 /** Every balance number in the game. Distances in metres, times in seconds. */
 export const CFG = {
   tick: 10,
@@ -8,12 +10,12 @@ export const CFG = {
    * Knight: each fourth blow sweeps everyone around the target. Witch: fire falls on a spot and burns all who stand there.
    * Spy: double damage to anyone who is busy with somebody else.
    */
-  strike: { king: 1.3, knight: 1.3, thief: 0.95, witch: 2.8, peasant: 1.4, tower: 1, wall: 1, trap: 1, wolf: 1.1, troll: 2.6, gate: 1, barracks: 1, cottage: 1, house: 1, lair: 1, ram: 2.4, hut: 1, farm: 1, quarry: 1, archer: 1.7, ladder: 1 },
-  wind: { king: 0.4, knight: 0.4, thief: 0.25, witch: 0.9, peasant: 0.4, tower: 0.8, wall: 0, trap: 0, wolf: 0.3, troll: 0.8, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 0.7, hut: 0, farm: 0, quarry: 0, archer: 0.55, ladder: 0 },
+  strike: { king: 1.3, knight: 1.3, thief: 0.95, witch: 2.8, peasant: 1.4, tower: 1, wall: 1, trap: 1, wolf: 1.1, troll: 2.6, gate: 1, barracks: 1, cottage: 1, house: 1, lair: 1, ram: 2.4, hut: 1, farm: 1, quarry: 1, mill: 1, bakery: 1, archer: 1.7, ladder: 1 },
+  wind: { king: 0.4, knight: 0.4, thief: 0.25, witch: 0.9, peasant: 0.4, tower: 0.8, wall: 0, trap: 0, wolf: 0.3, troll: 0.8, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 0.7, hut: 0, farm: 0, quarry: 0, mill: 0, bakery: 0, archer: 0.55, ladder: 0 },
   sweepEvery: 4, sweepRadius: 4.4, sweepPush: 2.2, fireRadius: 3.4, stab: 2,
-  hp: { king: 320, knight: 175, thief: 110, witch: 95, peasant: 55, tower: 0, wall: 0, trap: 1, wolf: 65, troll: 620, gate: 0, barracks: 700, cottage: 340, house: 320, lair: 480, ram: 420, hut: 220, farm: 200, quarry: 380, archer: 80, ladder: 170 },
-  dmg: { king: 17, knight: 20, thief: 10, witch: 24, peasant: 5, tower: 0, wall: 0, trap: 0, wolf: 8, troll: 34, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 110, hut: 0, farm: 0, quarry: 0, archer: 9, ladder: 0 },
-  reach: { king: 3.3, knight: 3.3, thief: 3.1, witch: 13, peasant: 3.3, tower: 0, wall: 0, trap: 0, wolf: 3, troll: 4.4, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 4, hut: 0, farm: 0, quarry: 0, archer: 15, ladder: 3 },
+  hp: { king: 320, knight: 175, thief: 110, witch: 95, peasant: 55, tower: 0, wall: 0, trap: 1, wolf: 65, troll: 620, gate: 0, barracks: 700, cottage: 340, house: 320, lair: 480, ram: 420, hut: 220, farm: 200, quarry: 380, mill: 300, bakery: 320, archer: 80, ladder: 170 },
+  dmg: { king: 17, knight: 20, thief: 10, witch: 24, peasant: 5, tower: 0, wall: 0, trap: 0, wolf: 8, troll: 34, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 110, hut: 0, farm: 0, quarry: 0, mill: 0, bakery: 0, archer: 9, ladder: 0 },
+  reach: { king: 3.3, knight: 3.3, thief: 3.1, witch: 13, peasant: 3.3, tower: 0, wall: 0, trap: 0, wolf: 3, troll: 4.4, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 4, hut: 0, farm: 0, quarry: 0, mill: 0, bakery: 0, archer: 15, ladder: 3 },
   /** Idle fighters attack rivals this close, and give up this far from their post. */
   aggro: 12,
   leash: 20,
@@ -62,7 +64,7 @@ export const CFG = {
    * Never touch speed, sight or anything that differs by role: hoods must stay alike.
    */
   handicap: {
-    light: { gain: 1.25, deal: 1.12, take: 0.88, stock: 15 },
+    light: { gain: 1.7, deal: 1.3, take: 0.7, stock: 60 },
     even: { gain: 1, deal: 1, take: 1, stock: 0 },
     heavy: { gain: 0.75, deal: 0.9, take: 1.15, stock: 0 },
   },
@@ -89,20 +91,29 @@ export const CFG = {
 
   /** The stronghold mode, where it differs. */
   siege: {
-    start: ['king', 'knight', 'knight', 'witch', 'peasant', 'peasant', 'peasant', 'peasant', 'peasant'], stock: { food: 60, wood: 110, stone: 0 },
+    start: ['king', 'knight', 'knight', 'witch', 'peasant', 'peasant', 'peasant', 'peasant', 'peasant'], stock: { food: 60, wood: 110, stone: 20, bread: 50 },
     /** Everything is built on a grid of this many metres. */
     cell: 4,
-    cost: { wall: { wood: 3 }, gate: { wood: 12 }, tower: { wood: 25 }, barracks: { wood: 30 }, cottage: { wood: 15 }, trap: { wood: 8 }, hut: { wood: 10 }, farm: { wood: 18 }, quarry: { wood: 25 } },
+    cost: { wall: { wood: 3 }, gate: { wood: 12 }, tower: { wood: 25 }, barracks: { wood: 30 }, cottage: { wood: 15 }, trap: { wood: 8 }, hut: { wood: 10 }, farm: { wood: 18 }, quarry: { wood: 20 }, mill: { wood: 20 }, bakery: { wood: 20 } },
+    /** Every further building of a kind costs this much more wood. */ dearer: { hut: 3 } as Partial<Record<string, number>>,
+    /** Soldiers march on bread; siege gear only takes wood. */
+    hire: { knight: { bread: 12, wood: 15 }, witch: { bread: 10, wood: 15 }, thief: { bread: 8, wood: 5 }, archer: { bread: 7, wood: 12 }, ram: { wood: 45 }, ladder: { wood: 15 } } as Record<Exclude<Buyable, 'peasant'>, Partial<Stock>>,
     /** Buildings go up on their own, in seconds. */
-    sec: { wall: 2, gate: 4, tower: 9, barracks: 9, cottage: 6, trap: 3, hut: 5, farm: 6, quarry: 8 }, max: { wall: 160, gate: 12, tower: 14, barracks: 3, cottage: 10, trap: 10, hut: 10, farm: 10, quarry: 4 },
+    sec: { wall: 2, gate: 4, tower: 9, barracks: 9, cottage: 6, trap: 3, hut: 5, farm: 6, quarry: 8, mill: 8, bakery: 7 }, max: { wall: 160, gate: 12, tower: 14, barracks: 3, cottage: 10, trap: 10, hut: 20, farm: 10, quarry: 6, mill: 6, bakery: 6 },
     /** Stone for one piece of wall, and the price of a better tower. */
     wallStone: 4, towerUp: [{ wood: 10, stone: 15 }, { wood: 15, stone: 30 }, { wood: 30, stone: 55 }],
-    /** Workplaces: how many work there, seconds of work for a load, and the size of the load. The hut also saws for a while. */
-    jobs: { hut: { crew: 1, sec: 4.6, load: 9 }, farm: { crew: 2, sec: 8, load: 6 }, quarry: { crew: 2, sec: 9, load: 5 } }, saw: 3.4,
+    /**
+     * Workplaces: how many work there, seconds of work for a load, what it is and how much. The hut also saws for a while.
+     * The mill and the bakery take `take` of `from` out of the granary first: wheat becomes flour, flour becomes bread.
+     */
+    jobs: {
+      hut: { crew: 1, sec: 6.5, load: 12, makes: 'wood', from: null, take: 0 }, farm: { crew: 2, sec: 8, load: 5, makes: 'food', from: null, take: 0 }, quarry: { crew: 2, sec: 9, load: 9, makes: 'stone', from: null, take: 0 },
+      mill: { crew: 1, sec: 6, load: 6, makes: 'flour', from: 'food', take: 12 }, bakery: { crew: 1, sec: 7, load: 8, makes: 'bread', from: 'flour', take: 6 },
+    } as Record<'hut' | 'farm' | 'quarry' | 'mill' | 'bakery', { crew: number; sec: number; load: number; makes: Goods; from: 'food' | 'flour' | null; take: number }>, saw: 4.5, /** The mill leaves this much wheat for the people to eat. */ spare: 40,
     /** Somebody new comes to the castle this often while there is room and food. Everybody eats one measure in `eat` seconds; when there is nothing left, people leave. */
     arrive: 9, /** Nobody new comes while this many already wait for something to do. */ waiting: 10, /** People without a place help to build: so many at once, and so much faster with each. */ hands: 2, hand: 0.25, eat: 60, starve: 12,
-    /** A felled tree comes back this fast. There are many huts here, so faster than in the valley. */
-    regrow: 14,
+    /** Seconds until one felled tree of a forest comes back. A forest feeds about one hut for good, so more huts need more forests. */
+    regrow: 30,
     /** Buildings mend themselves some time after the last blow: share of full strength a second. Nothing is built this close to rival soldiers. */
     mendAfter: 15, mend: 0.012, foeGap: 18,
     /** A share of the price comes back when an own building is taken down. */

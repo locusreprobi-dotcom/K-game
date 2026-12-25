@@ -27,6 +27,9 @@ export function duty(h: Hand, all: Iterable<Hand>, keeps: Iterable<{ v: TowerVie
     }
     if (own?.kind === 'hut') return { task: 'saw', at: { x: own.x - 0.15, z: own.z + 3.95 }, face: Math.PI, tree: -1, key: 'saw' };
     if (own?.kind === 'quarry') { let slot = 0; for (const q of all) if (q !== h && q.duty?.key === `m0${own.key}` && h.duty?.key !== `m0${own.key}`) slot = 1; return { task: 'mine', at: { x: own.x + (slot ? -0.35 : 1.75), z: own.z - 0.55 }, face: Math.PI + (slot ? 0.1 : -0.1), tree: -1, key: `m${slot}${own.key}` }; }
+    // The miller is busy with sacks by the door, the baker with his oven.
+    if (own?.kind === 'mill') return { task: 'pickup', at: { x: own.x - 1.6, z: own.z + 2.1 }, face: Math.PI + 0.5, tree: -1, key: 'mill' };
+    if (own?.kind === 'bakery') return { task: 'reach', at: { x: own.x + 2.35, z: own.z + 1.55 }, face: Math.PI, tree: -1, key: 'oven' };
     if (own?.kind === 'farm') {
       const v = look('farm', own.x, own.z), x = Math.max(-4.3, Math.min(4.3, me.x - own.x)), row = Math.max(0, Math.min(4, Math.round((me.z - own.z + 1.06) / 1.28))), z = -1.06 + row * 1.28;
       if (v === 2) { const k = Math.max(0, Math.min(4, Math.round((x + 4.4) / 2.2))), i = Math.max(0, Math.min(1, Math.round((z - 0.6) / 2.6))); return { task: 'reach', at: { x: own.x - 4.4 + k * 2.2, z: own.z - 1 + i * 2.6 + (k % 2) * 0.3 + 1.2 }, face: Math.PI, tree: -1, key: `f${k}${i}` }; }

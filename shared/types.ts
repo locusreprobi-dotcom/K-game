@@ -2,18 +2,19 @@
 export type Side = 0 | 1 | 2 | 3;
 /** How a player dresses his people. Looks only. `queen` puts a queen in the place of the king. */
 export interface Look { skin: number; trim: number; hair: number; extra: number; queen: boolean }
-export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower' | 'wall' | 'trap' | 'wolf' | 'troll' | 'gate' | 'barracks' | 'cottage' | 'house' | 'lair' | 'ram' | 'hut' | 'farm' | 'quarry' | 'archer' | 'ladder';
+export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower' | 'wall' | 'trap' | 'wolf' | 'troll' | 'gate' | 'barracks' | 'cottage' | 'house' | 'lair' | 'ram' | 'hut' | 'farm' | 'quarry' | 'mill' | 'bakery' | 'archer' | 'ladder';
 export type Boon = 'might' | 'swift' | 'sight';
 export type Buyable = 'peasant' | 'knight' | 'thief' | 'witch' | 'ram' | 'archer' | 'ladder';
 /** What can be put up in one place. */
-export type Build = 'tower' | 'trap' | 'gate' | 'barracks' | 'cottage' | 'hut' | 'farm' | 'quarry';
+export type Build = 'tower' | 'trap' | 'gate' | 'barracks' | 'cottage' | 'hut' | 'farm' | 'quarry' | 'mill' | 'bakery';
 /** `hoods`: find the hidden king. `siege`: build a stronghold and take the other one. */
 export type GameMode = 'hoods' | 'siege';
 /** Who commands the bot of the stronghold mode. */
 export type Lord = 'baron' | 'gromislaw';
-export type Goods = 'food' | 'wood' | 'stone';
-/** Stone exists only in the stronghold mode. */
-export type Stock = Record<'food' | 'wood', number> & { stone?: number };
+/** `food` is grain. */
+export type Goods = 'food' | 'wood' | 'stone' | 'flour' | 'bread';
+/** Stone, flour and bread exist only in the stronghold mode. */
+export type Stock = Record<'food' | 'wood', number> & { stone?: number; flour?: number; bread?: number };
 export type Mode = 'idle' | 'walk' | 'fight' | 'work';
 /** How hard a side has it: easier, even or harder. See `CFG.handicap`. */
 export type Level = 'light' | 'even' | 'heavy';
