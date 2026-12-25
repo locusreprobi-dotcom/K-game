@@ -36,7 +36,7 @@ cloudflared tunnel --url http://localhost:3000
 
 Cloudflared wypisze adres `https://….trycloudflare.com`. **Oboje otwórzcie grę pod tym adresem**, potem jedno wybiera „Zagraj z kimś” i wysyła link z pokoju. `graj-online.bat` robi to jednym kliknięciem. Adres działa, dopóki okno jest otwarte.
 
-**Na stałe.** Gra działa na https://kaptury.onrender.com (Render, plan darmowy, Frankfurt). Każdy push na `main` wgrywa nową wersję i kończy trwające partie. Jeden proces Node obsługuje stronę i WebSocket na porcie z `PORT`, więc wystarczy dowolny hosting z Dockerem lub Node. W repozytorium jest `Dockerfile` i `render.yaml`. Pokoje żyją w pamięci: używaj jednej instancji, a restart serwera kończy trwające partie.
+**Na stałe.** Gra działa na https://kaptury.onrender.com (Render, plan darmowy, Frankfurt). Push na `main` sam nie wgrywa nowej wersji, dopóki konto GitHub nie jest połączone z Render: w panelu usługi trzeba kliknąć „Manual Deploy”. Wgranie kończy trwające partie. Jeden proces Node obsługuje stronę i WebSocket na porcie z `PORT`, więc wystarczy dowolny hosting z Dockerem lub Node. W repozytorium jest `Dockerfile` i `render.yaml`. Pokoje żyją w pamięci: używaj jednej instancji, a restart serwera kończy trwające partie.
 
 ## Dla programisty
 

@@ -8,7 +8,7 @@ Browser game for two to four players. Read README.md for commands and DECISIONS.
 - Two modes: `Sim` (hoods) and `Siege` (stronghold) in `shared/siege.ts`. Map values are live bindings that change between matches: read them inside functions, never at module level.
 - A side is a kingdom (0–3), a team is who it plays with. Never write `1 - side`: ask `sim.friend()`, `foesOf()` or, on the page, `game.friend()` and `game.rivals()`. `Summary.winner` is a team.
 - Three or four kingdoms play on the square lands `glen` and `crown`. `OPEN` tells the stronghold lands from the others.
-- Every push to `main` deploys to Render and ends running matches.
+- The game runs on Render (service `kaptury`). A push does not deploy by itself; a manual deploy does, and it ends running matches.
 - Balance numbers live only in `shared/config.ts`. After changing rules run `npm test` and `npm run balance`.
 - Player-facing text is written in Polish inside `tr()` or `table()`, and its English goes to `client/src/en.ts`; `tests/lang.test.ts` checks both. Polish is the default. Code and comments are English.
 - Visual reference: `reference/dolina.png`.
