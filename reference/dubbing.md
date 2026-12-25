@@ -1,0 +1,191 @@
+# Scenariusz dubbingu
+
+Głosy: ElevenLabs, model `eleven_v4`. Słowa w nawiasach kwadratowych to wskazówki dla głosu, nie są czytane. Nazwa w pierwszej kolumnie to nazwa pliku w `client/public/audio/voice`.
+
+## Doradca
+
+Uprzejmy dworak: suchy meldunek, potem szpila. Głos `sjrOnJlddhIMamZbzwP1`.
+
+| Plik | Kwestia |
+| --- | --- |
+| `news-chest-1` | Skrzynia, panie. Właściciel już się nie upomni. |
+| `news-chest-2` | Mamy skrzynię, panie. Ubyło z niej mniej niż zwykle. |
+| `news-boon-1` | Kamienie dały nam moc. O cenę nikt nie pytał. |
+| `news-vet-1` | Mamy weterana, panie. Nauczył się najważniejszego: stać za innymi. |
+| `news-tower-1` | Strażnica gotowa. Klęskę zobaczymy z wyprzedzeniem. |
+| `news-tower-2` | Wieża stoi, panie. Budowniczowie w większości też. |
+| `news-village-1` | Wioska jest nasza. Entuzjazm ludności wymaga jeszcze pracy. |
+| `news-village-2` | Nowi poddani, panie. Podatki już znają, Ciebie dopiero poznają. |
+| `news-village-3` | Wioska wyzwolona, panie. O zdanie nie pytaliśmy. |
+| `news-lostvillage-1` | Straciliśmy wioskę, panie. Ludność zniosła to podejrzanie dobrze. |
+| `news-lostvillage-2` | Wróg ma naszą wioskę. Podobno obiecał im mniej Ciebie. |
+| `news-raid-1` | Atakują naszą wioskę, panie. Można pomóc albo wysłać kondolencje. |
+| `news-danger-1` | [urgently] Król krwawi, panie! Następcy już pytają o szczegóły. |
+| `news-danger-2` | [urgently] Biją króla! [dryly] Straż obiecała się tym zainteresować. |
+| `news-fog-1` | Mgła się zbliża, panie. Z nią nie da się negocjować. |
+| `news-hungry-1` | Spichlerz pusty, panie. Szczury wyprowadziły się pierwsze. |
+| `news-hungry-2` | Lud głoduje. Proszą o chleb albo o nowego króla. |
+| `news-hungry-3` | Nie ma chleba, panie. Na razie obwiniają pogodę. |
+| `news-nowood-1` | Brakuje drewna, panie. Las sam nie przyjdzie. |
+| `news-nowood-2` | Nie ma drewna. Nawet na szubienicę. |
+| `news-nofood-1` | Za mało zboża, panie. Za samą chwałę już nikt nie służy. |
+| `news-nostone-1` | Brakuje kamienia, panie. Z obietnic muru nie postawimy. |
+| `news-full-1` | Brak miejsc, panie. Zwykle rozwiązuje to wojna. |
+| `news-won-1` | Zwycięstwo, panie. Kronikarz pominie, jak blisko było. |
+| `news-won-2` | Wrogi król nie żyje. Jego doradca już szuka pracy. |
+| `news-lost-1` | Przegraliśmy, panie. W kronikach napiszą, że padało. |
+| `news-lost-2` | To koniec, panie. Zwycięzca szuka doradcy. Odmówiłem tylko raz. |
+
+## Chłop
+
+Gbur, który wszystko rozumie; mówi też w wioskach. Głos `vqOgeIKbSrqoPlW9oJvu`.
+
+| Plik | Kwestia |
+| --- | --- |
+| `peasant-pick-1` | [grunts] Czego? |
+| `peasant-pick-2` | No, słucham. Byle krótko. |
+| `peasant-pick-3` | Znowu ja? Reszta wymarła? |
+| `peasant-pick-4` | Jak trzeba umierać, to nie dziś. |
+| `peasant-pick-5` | [sighs] Król pomyślał, chłop zapłaci. |
+| `peasant-go-1` | Idę. Zachwyt osobno płatny. |
+| `peasant-go-2` | Konno byłoby szybciej. Ale konia szkoda. |
+| `peasant-go-3` | Pewnie, że daleko. Blisko poszedłby pan sam. |
+| `peasant-go-4` | Byłem tam. Nie było warto. |
+| `peasant-food-1` | Ja sieję, ja zbieram, a tyje dwór. |
+| `peasant-food-2` | Zboże dla króla. Dla nas zapach. |
+| `peasant-food-3` | Urodzaj jest. Dla kogo, to się zobaczy. |
+| `peasant-wood-1` | Las stał sto lat. Aż król zechciał płot. |
+| `peasant-wood-2` | Drzewo przynajmniej pada tylko raz. |
+| `peasant-wood-3` | Rąbię. Wyobraźnia pomaga. |
+| `peasant-build-1` | Postoi. Dłużej niż ten, co kazał. |
+| `peasant-build-2` | Mur dla króla, błoto dla nas. |
+| `peasant-build-3` | Zbuduję. Mieszkać tam nie muszę. |
+| `peasant-annoyed-1` | [annoyed] Słyszałem za pierwszym razem. Nie odpowiedziałem celowo. |
+| `peasant-annoyed-2` | [angry] Szturchnij jeszcze raz, a przypomnę sobie, że mam widły. |
+| `peasant-annoyed-3` | [annoyed] Tamten król przynajmniej nie szturcha. |
+| `news-timber-1` | [shouting] Leci! [flatly] Kto nie słyszał, ten już nie usłyszy. |
+| `life-village-1` | Król chodzi w kapturze. Też bym się wstydził. |
+| `life-village-2` | Syn poszedł na wojnę. Wróciły buty. |
+| `life-village-3` | Podatek za dach. Dachu nie ma, podatek jest. |
+| `life-village-4` | Nowy pan, stare batogi. |
+| `life-village-5` | Troll zjadł poborcę. Pierwszy pożytek z trolla. |
+| `life-village-6` | Wczoraj nas wyzwolili. Jutro znowu wyzwolą. |
+
+## Rycerz
+
+Tubalny, zmęczony wojną, sarkastyczny. Głos `jvnwbBkaYa50s0c2N7VF`.
+
+| Plik | Kwestia |
+| --- | --- |
+| `knight-pick-1` | Rozkazuj. Gorsze rzeczy robiłem za darmo. |
+| `knight-pick-2` | Słucham. Ktoś tu musi umieć walczyć. |
+| `knight-pick-3` | Komu tym razem niesiemy pokój? |
+| `knight-pick-4` | Byle nie znowu pilnować owiec. |
+| `knight-go-1` | Idę. Kłopoty same się nie zaczną. |
+| `knight-go-2` | W tej zbroi wszędzie jest daleko. |
+| `knight-go-3` | Bohaterowie idą przodem. Mądrzy wracają. |
+| `knight-go-4` | Dobrze. Testament mam spisany. |
+| `knight-attack-1` | [shouting] Módl się krótko! |
+| `knight-attack-2` | [shouting] Nic osobistego! Taki zawód! |
+| `knight-attack-3` | [shouting] Poddaj się! Oszczędzisz mi czyszczenia miecza! |
+| `knight-attack-4` | [shouting] Za króla! On za ciebie by nie umarł! |
+| `knight-guard-1` | Stoję. Kto przejdzie, ten pożałuje. |
+| `knight-guard-2` | Popilnuję. Ktoś musi być trzeźwy. |
+| `knight-annoyed-1` | [annoyed] Zabijałem za mniej. |
+| `knight-annoyed-2` | [annoyed] Cierpliwość to cnota. Moja się kończy. |
+
+## Wiedźma
+
+Słodycz podszyta groźbą; gotowy głos „Agatha”. Głos `HH3kybY6uEJ2ebSa9Vy3`.
+
+| Plik | Kwestia |
+| --- | --- |
+| `witch-pick-1` | [mischievously] Kogo podpiec, skarbie? |
+| `witch-pick-2` | Mów szybko. Kocioł kipi. |
+| `witch-pick-3` | Czego chcesz, żabko? Jeszcze nie jesteś żabką? [cackles] Szkoda. |
+| `witch-go-1` | Już lecę. Miotła w naprawie, więc pieszo. |
+| `witch-go-2` | Dobrze, dobrze... Stare kości, młode zaklęcia. |
+| `witch-go-3` | Pójdę. Ale kota nie zostawię. |
+| `witch-attack-1` | [cackles] Pachnie kolacją! |
+| `witch-attack-2` | Będzie ciepło, kochaniutki! |
+| `witch-attack-3` | Średnio wysmażony czy na węgiel? |
+
+## Szpieg
+
+Szept, cwaniak; gotowy głos „Callum”. Głos `N2lVS1w4EtoT3dr4eOWO`.
+
+| Plik | Kwestia |
+| --- | --- |
+| `thief-pick-1` | [whispers] Mnie tu nie ma. |
+| `thief-pick-2` | [whispers] Ciszej... Ściany mają uszy. Sam je sprzedałem. |
+| `thief-pick-3` | To nie moja sakiewka. Ale już moja. |
+| `thief-go-1` | [whispers] Nikt mnie nie zobaczy. Ty też nie. |
+| `thief-go-2` | [whispers] Zajrzę, komu trzeba. |
+| `thief-go-3` | Idę. Drzwiami to dla amatorów. |
+| `thief-attack-1` | [whispers] Puk, puk. Od tyłu. |
+| `thief-attack-2` | Nic osobistego. No, może sakiewka. |
+
+## Łucznik
+
+Znudzony strzelec wyborowy: celny, wygodny i zawsze daleko od kłopotów. Głos `jkxMQHLKLm4RNNsCiAnv`. Po angielsku mówi za niego szpieg.
+
+| Plik | Kwestia |
+| --- | --- |
+| `archer-pick-1` | Słucham. Z bezpiecznej odległości. |
+| `archer-pick-2` | Kogo mam nie lubić? |
+| `archer-pick-3` | Widzę go stąd. Szkoda, że bez wzajemności. |
+| `archer-pick-4` | Strzały są drogie. Wskaż kogoś ważnego. |
+| `archer-go-1` | Idę. Byle nie za blisko. |
+| `archer-go-2` | Znajdę miejsce z widokiem. |
+| `archer-go-3` | Rycerze przodem. Ja popatrzę. |
+| `archer-attack-1` | Stój spokojnie. Zaraz po wszystkim. |
+| `archer-attack-2` | Nie biegnij. Umrzesz zmęczony. |
+| `archer-attack-3` | To nie był strzał ostrzegawczy. |
+| `archer-annoyed-1` | [annoyed] Mam jeszcze jedną strzałę. I ciebie na oku. |
+| `archer-annoyed-2` | [annoyed] Cięciwa i moje nerwy. Jedno zaraz pęknie. |
+
+## Król
+
+Wyniosły i podejrzliwy; gotowy głos „George”. Głos `JBFqnCBsd6RMkjVDRZzb`.
+
+| Plik | Kwestia |
+| --- | --- |
+| `king-pick-1` | [coldly] Mów. Cierpliwość też opodatkuję. |
+| `king-pick-2` | Oby to było ważniejsze od kolacji. |
+| `king-pick-3` | Ciszej. Połowa dworu chce mojej głowy, druga korony. |
+| `king-pick-4` | Kaptur noszę dla bezpieczeństwa. Waszego. |
+| `king-go-1` | Pójdę. Zapamiętam, kto mnie o to prosił. |
+| `king-go-2` | Król nie ucieka. Król przenosi stolicę. |
+| `king-go-3` | Idę. Straż niech ginie w odpowiedniej kolejności. |
+
+## Troll
+
+Niski, tępy, głodny; gotowy głos „Dante”. Głos `wXvR48IpOq9HACltTmt7`.
+
+| Plik | Kwestia |
+| --- | --- |
+| `troll-spot-1` | Małe. Chrupiące. |
+| `troll-spot-2` | Troll głodny. Troll zawsze głodny. |
+| `troll-spot-3` | Mój most! [confused] Gdzie most? |
+| `troll-spot-4` | Obiad sam przyszedł! Mniam! |
+
+## Baron Lichwa
+
+Władca bota w Twierdzy. Lichwiarz, dla którego wojna to windykacja: spokojny, zimny, lekko znudzony; gotowy głos „Silas”. Głos `WzVKtqQpTUUQ2JNx8YxI`. Te same słowa pokazuje ekran (`BARON` w `client/src/text.ts`).
+
+| Plik | Kwestia |
+| --- | --- |
+| `baron-start-1` | Nie przeszkadzaj sobie. Ja tylko wyceniam zamek. |
+| `baron-start-2` | Ładna ziemia. Szkoda, że chwilowo twoja. |
+| `baron-took-1` | Biorę wioskę. Potraktuj to jako odsetki. |
+| `baron-took-2` | Ludzie nie stawiali oporu. Znali twoje podatki. |
+| `baron-lost-1` | Zatrzymaj ją. Dopiszę do rachunku. |
+| `baron-lost-2` | Wioska twoja. Teraz zobaczysz, ile kosztuje. |
+| `baron-hurt-1` | Nie umieraj za szybko. Wycena jeszcze trwa. |
+| `baron-hurt-2` | Krwawisz na mój przyszły dywan. |
+| `baron-bleed-1` | Zapamiętam to. Z datą i kwotą. |
+| `baron-bleed-2` | Drogo mnie to kosztuje. Ciebie będzie drożej. |
+| `baron-bored-1` | Cicho u ciebie. Oszczędzasz czy już po wszystkim? |
+| `baron-bored-2` | Buduj, buduj. Podnosisz mi wartość. |
+| `baron-win-1` | Rachunek zamknięty. Zamek też. |
+| `baron-lose-1` | Wygrana jest twoja. Moje długi też. |

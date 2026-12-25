@@ -8,17 +8,20 @@ import { HAMLETS, HOMES, NEAR_WOOD, SITES, dist } from '../../shared/map.ts';
 import { el } from './dom.ts';
 import { Game, soundscape } from './game.ts';
 import { Hud } from './hud.ts';
+import { LANG, tr } from './lang.ts';
 import { Music } from './music.ts';
 import { Local, Online, type Link } from './net.ts';
-import { Screens, loadPrefs, savePrefs, type Prefs } from './screens.ts';
+import { Rival } from './rival.ts';
+import { Screens, called, loadPrefs, savePrefs, type Prefs } from './screens.ts';
 import { Sfx } from './sfx.ts';
 import { SKINS, dress as tailor, type Skin } from './skins.ts';
-import { LEVEL, STEPS, beaten, crown, fell } from './text.ts';
+import { BARON, LEVEL, STEPS, beaten, crown, fell } from './text.ts';
 import { CORNER } from './world/geo.ts';
 import { Figure } from './world/figure.ts';
 import { standY } from './world/terrain.ts';
 import { Stage } from './world/stage.ts';
 
+document.documentElement.lang = LANG;
 const ui = document.getElementById('ui')!, prefs = loadPrefs();
 let game: Game | null = null, link: Link | null = null, room: Extract<ServerMsg, { m: 'room' }> | null = null, kind = 'table', realms: Realm[] = [], step = -1, music = '';
 const stage = new Stage(document.getElementById('view') as HTMLCanvasElement, () => game?.snap?.time ?? 0);
@@ -33,7 +36,7 @@ let quality: Prefs['quality'] = 'medium';
 const play = (what: 'menu' | 'match') => { if (music === what) return; music = what; if (what === 'menu') sound.menu(); else sound.match(); };
 
 const screens = new Screens(ui, prefs, {
-  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || 'Ty', receive, k === 'tutorial' ? 'hoods' : prefs.game); }, tell(msg) { link?.send(msg); },
+  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || tr('Ty'), receive, k === 'tutorial' ? 'hoods' : prefs.game); }, tell(msg) { link?.send(msg); },
   host() { connect(null); }, join(code) { connect(code); }, quit() { home(); },
   ready(on) { link?.send({ m: 'ready', on }); }, surrender() { link?.send({ m: 'surrender' }); screens.close(); },
   look(l) { dress(); link?.send({ m: 'look', look: l }); }, show: parade, table() { if (room) screens.room(room, kind === 'solo'); else home(); },
@@ -53,22 +56,25 @@ function dress() {
 hud.modal = () => screens.open !== '';
 
 function connect(code: string | null) {
-  leave(); kind = 'table'; screens.wait('Łączę z doliną…');
+  leave(); kind = 'table'; screens.wait(tr('Łączę z doliną…'));
   link = new Online(prefs.name, code, receive, (s) => {
-    veil.textContent = s === 'lost' && room ? 'Utracono połączenie. Próbuję wrócić…' : ''; veil.classList.toggle('on', s === 'lost' && !!room);
-    if (s === 'failed') home('Nie udało się połączyć z serwerem gry. Gra z botami działa bez niego.');
+    veil.textContent = s === 'lost' && room ? tr('Utracono połączenie. Próbuję wrócić…') : ''; veil.classList.toggle('on', s === 'lost' && !!room);
+    if (s === 'failed') home(tr('Nie udało się połączyć z serwerem gry. Gra z botami działa bez niego.'));
   });
 }
 function leave() { held = null; link?.close(); link = null; room = null; step = -1; veil.classList.remove('on'); game?.dispose(); game = null; hud.bind(null); hud.show(false); }
 function home(note = '') { leave(); setUrl(null); stage.orbit = 0; stage.look(0, 2, 215); stage.setTime(0.3); stage.setVision(null); play('menu'); screens.menu(null, note); }
 function menu() { if (!game || !link) return; if (screens.open) { screens.close(); link.paused = false; } else { if (link.solo) link.paused = true; screens.pause(link.solo, !!game.snap?.out[game.me]); } }
 
-const odds = (all: Realm[], me: Side) => { const mates = all.filter((r, s) => s !== me && r.team === all[me].team).map((r) => r.name), lv = (l: Level) => LEVEL[l].toLowerCase(); if (mates.length) return `Grasz razem z: ${mates.join(', ')}`; if (all.length > 2) return 'Każdy gra na siebie'; const foe = all[1 - me]; return foe.level === all[me].level ? 'Macie równe szanse' : `Tobie: ${lv(all[me].level)}, rywalowi: ${lv(foe.level)}`; };
+const odds = (all: Realm[], me: Side) => {
+  const mates = all.filter((r, s) => s !== me && r.team === all[me].team).map((r) => r.name), low = (l: Level) => LEVEL[l].toLowerCase(); if (mates.length) return tr('Grasz razem z: {names}', { names: mates.join(', ') });
+  if (all.length > 2) return tr('Każdy gra na siebie'); const foe = all[1 - me]; return foe.level === all[me].level ? tr('Macie równe szanse') : tr('Tobie: {me}, rywalowi: {foe}', { me: low(all[me].level), foe: low(foe.level) });
+};
 /** Messages wait while another land is being drawn. */
 let held: ServerMsg[] | null = null;
 function land(game: GameMode, many: boolean): boolean {
   const id = game === 'siege' ? (many ? 'crown' as const : 'realm' as const) : many ? 'glen' as const : 'valley' as const; if (stage.map === id) return false;
-  held = []; veil.textContent = 'Rysuję krainę…'; veil.classList.add('on'); screens.close();
+  held = []; veil.textContent = tr('Rysuję krainę…'); veil.classList.add('on'); screens.close();
   setTimeout(() => { stage.setMap(id); veil.classList.remove('on'); const q = held!; held = null; q.forEach(receive); }, 60); return true;
 }
 function receive(m: ServerMsg) {
@@ -80,25 +86,25 @@ function receive(m: ServerMsg) {
       if (screens.open !== 'skins' && (m.phase === 'lobby' || (m.phase === 'end' && screens.open === 'room'))) screens.room(m, kind === 'solo'); if (m.phase === 'end') screens.rematch(m); break;
     }
     case 'start':
-      screens.close(); parade(false); stage.orbit = null; game?.dispose(); realms = m.realms; crown(realms[m.side].look.queen); paint(realms.map((r) => tailor(r.look)), m.side); hud.show(true);
-      game = new Game(m.game, m.side, realms, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; game.onEdge = (on) => { prefs.edge = on; savePrefs(prefs); }; hud.bind(game); music = ''; play('match');
-      if (kind === 'tutorial') lesson(0); else hud.big(m.game === 'siege' ? 'Zbuduj twierdzę' : realms.length > 2 ? 'Znajdź wrogich władców' : `Znajdź ${realms[1 - m.side].look.queen ? 'wrogą królową' : 'wrogiego króla'}`, odds(realms, m.side)); break;
+      screens.close(); parade(false); stage.orbit = null; game?.dispose(); realms = m.realms.map((r) => ({ ...r, name: called(r.name) })); { const foe = realms.length === 2 ? realms[1 - m.side] : null; if (foe?.bot && m.game === 'siege') foe.name = BARON.name; } crown(realms[m.side].look.queen); paint(realms.map((r) => tailor(r.look)), m.side); hud.show(true);
+      game = new Game(m.game, m.side, realms, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; game.onEdge = (on) => { prefs.edge = on; savePrefs(prefs); }; if (m.game === 'siege' && realms.length === 2 && realms[1 - m.side].bot) game.rival = new Rival(m.side, sfx.voices, (n, t, s) => hud.speech(n, t, s)); hud.bind(game); music = ''; play('match');
+      if (kind === 'tutorial') lesson(0); else hud.big(m.game === 'siege' ? tr('Zbuduj twierdzę') : realms.length > 2 ? tr('Znajdź wrogich władców') : realms[1 - m.side].look.queen ? tr('Znajdź wrogą królową') : tr('Znajdź wrogiego króla'), odds(realms, m.side)); break;
     case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
-    case 'pause': veil.textContent = m.left === null ? '' : `Ktoś stracił połączenie. Czekamy jeszcze ${m.left} s.`; veil.classList.toggle('on', m.left !== null); break;
+    case 'pause': veil.textContent = m.left === null ? '' : tr('Ktoś stracił połączenie. Czekamy jeszcze {n} s.', { n: m.left }); veil.classList.toggle('on', m.left !== null); break;
     case 'end': {
-      const g = game, s = m.summary, won = s.winner === s.teams[m.side], foe = realms.find((r) => r.team !== s.teams[m.side]); screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; sound.hush(); sfx.end(won, s.reason === 'king' || s.reason === 'zone'); setTimeout(() => sfx.voices.news(won ? 'news-won' : 'news-lost'), 1500);
-      hud.big(s.winner === null ? 'Remis' : won ? beaten(!!foe?.look.queen) : fell(!!realms[m.side]?.look.queen), ''); if ((s.reason !== 'king' || realms.length > 2) && s.winner !== null) hud.big(won ? 'Zwycięstwo' : 'Koniec partii', '');
+      const g = game, s = m.summary, won = s.winner === s.teams[m.side], foe = realms.find((r) => r.team !== s.teams[m.side]); screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; sound.hush(); sfx.end(won, s.reason === 'king' || s.reason === 'zone'); setTimeout(() => sfx.voices.news(won ? 'news-won' : 'news-lost'), 1500); if (s.winner !== null) g?.rival?.end(s.winner === m.side);
+      hud.big(s.winner === null ? tr('Remis') : won ? beaten(!!foe?.look.queen) : fell(!!realms[m.side]?.look.queen), ''); if ((s.reason !== 'king' || realms.length > 2) && s.winner !== null) hud.big(won ? tr('Zwycięstwo') : tr('Koniec partii'), '');
       setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && won) screens.lessonDone(); else { screens.end(s, m.side, realms, kind !== 'table'); if (room) screens.rematch(room); } play('menu'); }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
       break;
     }
-    case 'error': if (m.code === 'bad') break; home(m.code === 'noroom' ? 'Ten pokój już nie istnieje. Poproś o nowy link albo utwórz własny.' : 'W tym pokoju nie ma już wolnych miejsc.'); break;
+    case 'error': if (m.code === 'bad') break; home(m.code === 'noroom' ? tr('Ten pokój już nie istnieje. Poproś o nowy link albo utwórz własny.') : tr('W tym pokoju nie ma już wolnych miejsc.')); break;
   }
 }
 
 // ---------- tutorial ----------
 const GOAL = { x: -70, z: -60 }; let sawPrint = false;
 function lesson(i: number) {
-  step = i; sawPrint = false; const s = STEPS[i]; hud.tutorial.hidden = false; hud.tutorial.replaceChildren(el('span', { class: 'who' }, `Lekcja ${i + 1} z ${STEPS.length}`), el('h3', {}, s.title), el('p', {}, s.body));
+  step = i; sawPrint = false; const s = STEPS[i]; hud.tutorial.hidden = false; hud.tutorial.replaceChildren(el('span', { class: 'who' }, tr('Lekcja {i} z {n}', { i: i + 1, n: STEPS.length })), el('h3', {}, s.title), el('p', {}, s.body));
   if (!game) return; game.onHoverPrint = (king) => { if (king) sawPrint = true; };
   const at = [GOAL, SITES[0], SITES[NEAR_WOOD[0]], null, HAMLETS[0], { x: -60, z: -44 }, { x: -35, z: -45 }, { x: 4, z: -5 }][i]; game.mark(at); if (i > 0) sfx.flag(true);
   if (at && i > 0) stage.look(i === 1 ? -108 : i === 2 ? -84 : at.x, i === 1 ? -44 : i === 2 ? -28 : at.z, i > 5 ? 66 : i === 1 || i === 2 ? 100 : 80);
