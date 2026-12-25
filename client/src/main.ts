@@ -10,10 +10,11 @@ import { Game, soundscape } from './game.ts';
 import { Hud } from './hud.ts';
 import { Music } from './music.ts';
 import { Local, Online, type Link } from './net.ts';
+import { Rival } from './rival.ts';
 import { Screens, loadPrefs, savePrefs, type Prefs } from './screens.ts';
 import { Sfx } from './sfx.ts';
 import { SKINS } from './skins.ts';
-import { LEVEL, STEPS } from './text.ts';
+import { BARON, LEVEL, STEPS } from './text.ts';
 import { Figure } from './world/figure.ts';
 import { standY } from './world/terrain.ts';
 import { Stage } from './world/stage.ts';
@@ -74,14 +75,14 @@ function receive(m: ServerMsg) {
     case 'room': if (!m.bot && !room) { link?.send({ m: 'skin', n: prefs.skin }); if (m.side === 0 && m.phase === 'lobby') link?.send({ m: 'game', game: prefs.game }); } room = m; if (!m.bot) { setUrl(m.code); if (m.phase === 'lobby') screens.room(m); if (m.phase === 'end') screens.rematch(m); } break;
     case 'start':
       screens.close(); parade(false); stage.orbit = null; game?.dispose(); paint(m.skins[0], m.skins[1], m.side); hud.show(true);
-      game = new Game(m.game, m.side, m.levels, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; hud.bind(game); music = ''; play('match');
+      game = new Game(m.game, m.side, m.levels, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; if (m.game === 'siege' && room?.bot) game.rival = new Rival(m.side, sfx.voices, (n, t, s) => hud.speech(n, t, s)); hud.bind(game); music = ''; play('match');
       if (kind === 'tutorial') lesson(0); else hud.big(m.game === 'siege' ? 'Zbuduj twierdzę' : 'Znajdź króla rywala', odds(m.levels[m.side], m.levels[1 - m.side])); break;
     case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
     case 'pause': veil.textContent = m.left === null ? '' : `Rywal stracił połączenie. Czekamy jeszcze ${m.left} s.`; veil.classList.toggle('on', m.left !== null); break;
     case 'end': {
-      const g = game, s = m.summary; screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; sound.hush(); sfx.end(s.winner === m.side, s.reason === 'king' || s.reason === 'zone'); setTimeout(() => sfx.voices.news(s.winner === m.side ? 'news-won' : 'news-lost'), 1500);
+      const g = game, s = m.summary; screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; sound.hush(); sfx.end(s.winner === m.side, s.reason === 'king' || s.reason === 'zone'); setTimeout(() => sfx.voices.news(s.winner === m.side ? 'news-won' : 'news-lost'), 1500); if (s.winner !== null) g?.rival?.end(s.winner === m.side);
       hud.big(s.winner === null ? 'Remis' : s.winner === m.side ? 'Król rywala pokonany' : 'Twój król poległ', ''); if (s.reason !== 'king' && s.winner !== null) hud.big(s.winner === m.side ? 'Zwycięstwo' : 'Koniec partii', '');
-      setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? 'Ty', room?.names[1 - i] ?? 'Rywal'], !!room?.bot); if (room) screens.rematch(room); } play('menu'); }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
+      setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? 'Ty', g?.rival ? BARON.name : room?.names[1 - i] ?? 'Rywal'], !!room?.bot); if (room) screens.rematch(room); } play('menu'); }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
       break;
     }
     case 'error': if (m.code === 'bad') break; home(m.code === 'noroom' ? 'Ten pokój już nie istnieje. Poproś o nowy link albo utwórz własny.' : 'W tym pokoju grają już dwie osoby.'); break;

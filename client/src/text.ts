@@ -52,3 +52,18 @@ export const SIEGE_RULES = [
   'Wolny człowiek z ogniska może zostać żołnierzem w koszarach.', 'Wszyscy jedzą zboże. Gdy go zabraknie, ludzie odchodzą.', 'Kamień wzmacnia mury i baszty. Kamieniołom stoi tylko na jasnych skałach.', 'Zajęta wioska pracuje dla Ciebie sama.',
   'Mur zatrzymuje wszystkich, także Twoich. Zostaw bramę.', 'Taran kruszy mury pięć razy szybciej niż żołnierz.',
 ];
+
+/** The lord behind the bot in the stronghold mode. The order of the lines is the order of the files `baron-<cue>-<n>.ogg`. */
+export const BARON = {
+  name: 'Baron Lichwa',
+  lines: {
+    start: ['Nie przeszkadzaj sobie. Ja tylko wyceniam zamek.', 'Ładna ziemia. Szkoda, że chwilowo twoja.'],
+    took: ['Biorę wioskę. Potraktuj to jako odsetki.', 'Ludzie nie stawiali oporu. Znali twoje podatki.'],
+    lost: ['Zatrzymaj ją. Dopiszę do rachunku.', 'Wioska twoja. Teraz zobaczysz, ile kosztuje.'],
+    hurt: ['Nie umieraj za szybko. Wycena jeszcze trwa.', 'Krwawisz na mój przyszły dywan.'],
+    bleed: ['Zapamiętam to. Z datą i kwotą.', 'Drogo mnie to kosztuje. Ciebie będzie drożej.'],
+    bored: ['Cicho u ciebie. Oszczędzasz czy już po wszystkim?', 'Buduj, buduj. Podnosisz mi wartość.'],
+    win: ['Rachunek zamknięty. Zamek też.'],
+    lose: ['Wygrana jest twoja. Moje długi też.'],
+  },
+} as const;

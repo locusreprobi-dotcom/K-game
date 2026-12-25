@@ -43,6 +43,7 @@
 - **A gallery for models:** `gallery.html` under `npm run dev` shows every model on its own.
 
 - **Voices keep the secret.** Only own people speak words. Cries of pain are the same for everybody, so a hood hides the voice too. One person talks at a time, and answers have a pause between them.
+- **The bot of the stronghold mode is Baron Lichwa.** He lives in the page only (`client/src/rival.ts`) and remarks on what the player's own snapshot shows: villages changing hands, blood on either king, a long calm. He waits for the advisor and speaks at most once in 75 seconds.
 
 - **A calm picture while the view moves.** Shadows snap to whole texels along the light, grass takes the light of the ground, and `post.ts` blends each frame with the ones before. People and beasts mark themselves in alpha and are left out, or they would smear.
 
