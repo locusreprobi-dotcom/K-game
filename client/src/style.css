@@ -25,6 +25,7 @@ kbd { font: 700 12px/1 'Plus Jakarta Sans Variable', sans-serif; background: rgb
 .screens.mid { align-items: center; justify-content: center; padding: 16px; background: rgba(16, 11, 32, .5); }
 .hero { width: min(430px, 100%); max-height: 100%; overflow: auto; padding: 6px; } .hero h1 { font-size: clamp(48px, 6vw, 76px); letter-spacing: .01em; } .hero h2 { font-size: 36px; }
 .lead { font-size: 18px; color: var(--soft); margin: 10px 0 26px; }
+.tongue { position: fixed; top: 22px; right: 24px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; } .tongue:hover { border-color: var(--gold); }
 .hero nav, .hero .field { max-width: 350px; } nav { display: grid; gap: 10px; } nav .btn { text-align: left; }
 .field { display: grid; gap: 6px; margin-bottom: 18px; } .field span { font-size: 13px; color: var(--soft); }
 input:not([type]), select { background: rgba(10, 7, 22, .6); border: 1px solid var(--line); border-radius: 9px; padding: 10px 13px; user-select: text; } input::placeholder { color: #9086b5; } select option { background: #1d1736; }

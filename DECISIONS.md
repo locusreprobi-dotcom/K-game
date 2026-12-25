@@ -13,7 +13,7 @@
 - **Solo play runs the same `Room` in the page.** The bot receives the filtered snapshot a human would get.
 - **One Node process, no database.** Rooms live in memory. Use a single instance.
 - **Loudness is measured, not guessed.** `scripts/levels.py` writes a gain for every file; volumes in `sfx.ts` and `music.ts` start from equal loudness.
-- **Audio comes from Warbell.** Tension changes only with what the player can perceive.
+- **Music comes from Warbell, effects are made for what they show.** A sound borrowed from another game's action always felt wrong: an arrow is not a sword swing. Tension changes only with what the player can perceive.
 - **Style reference:** `reference/dolina.png`.
 
 - **Every blow has a wind-up.** The rules announce it (`wind`), then it lands (`hit`), so animations, sounds and numbers match what really happened. Each role has one signature attack: sweep, fire on a marked spot, stab.
@@ -42,6 +42,8 @@
 - **Animals move by distance.** A gait advances with the ground covered, so a slow frame never makes a deer leap.
 - **A gallery for models:** `gallery.html` under `npm run dev` shows every model on its own.
 
+- **A crowd sounds like a few people.** Each kind of sound has a shortest gap (`GAP` in `client/src/sfx.ts`), steps and work stay far below fights, and what is out of earshot is silent. Someone who comes into view has not just dropped a hood, so nothing is heard.
+- **Two languages, one source.** The Polish sentence is the key of its English version. Changing the language reloads the page, so it is offered only in the menu.
 - **Voices keep the secret.** Only own people speak words. Cries of pain are the same for everybody, so a hood hides the voice too. One person talks at a time, and answers have a pause between them.
 - **The bot of the stronghold mode is Baron Lichwa.** He lives in the page only (`client/src/rival.ts`) and remarks on what the player's own snapshot shows: villages changing hands, blood on either king, a long calm. He waits for the advisor and speaks at most once in 75 seconds.
 

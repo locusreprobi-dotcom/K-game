@@ -52,8 +52,8 @@ Cloudflared wypisze adres `https://….trycloudflare.com`. **Oboje otwórzcie gr
 - `shared/config.ts` – **wszystkie liczby decydujące o balansie**.
 - `server/` – strona i WebSocket.
 - `client/gallery.html` – galeria modeli, przy włączonym `npm run dev` pod adresem http://localhost:5173/gallery.html.
-- `client/` – Three.js, interfejs i dźwięk. Teksty są w `client/src/text.ts` i `screens.ts`.
+- `client/` – Three.js, interfejs i dźwięk. Teksty są w `client/src/text.ts` i `screens.ts`, a ich angielskie wersje w `client/src/en.ts`. Język zmienia się w menu, domyślny jest polski.
 
-Dźwięk: `client/public/audio/`, z podziałem na `music`, `ambient` i `sfx`. Dobór utworów i ich głośność są na początku `client/src/music.ts`, a efekty w `client/src/sfx.ts`.
+Dźwięk: `client/public/audio/`, z podziałem na `music`, `ambient`, `sfx` i `voice` (angielskie głosy w `voice/en`). Dobór utworów i ich głośność są na początku `client/src/music.ts`, a efekty w `client/src/sfx.ts`.
 
 Decyzje projektowe opisuje [DECISIONS.md](DECISIONS.md), źródła dźwięków [CREDITS.md](CREDITS.md).

@@ -17,7 +17,7 @@ def loud(path, kind):
 TARGET = {'music': -20, 'ambient': -30, 'sfx': -16, 'voice': -17}
 out = {}
 for kind, t in TARGET.items():
-    for f in sorted(glob.glob(f'{ROOT}/{kind}/*.ogg')):
-        out[f'{kind}/{os.path.basename(f)[:-4]}'] = round(float(t - loud(f, kind)), 1)
+    for f in sorted(glob.glob(f'{ROOT}/{kind}/**/*.ogg', recursive=True)):
+        out[os.path.relpath(f, ROOT)[:-4].replace(os.sep, '/')] = round(float(t - loud(f, kind)), 1)
 with open(os.path.join(ROOT, '..', '..', 'src', 'levels.ts'), 'w') as f:
-    f.write('/** Gain in decibels that makes all sounds equally loud. Written by scripts/levels.py. */\nconst DB: Record<string, number> = {\n' + ''.join(f"  '{k}': {v},\n" for k, v in out.items()) + '};\nexport const level = (name: string) => 10 ** ((DB[name] ?? 0) / 20);\n')
+    f.write('/** Gain in decibels that makes all sounds equally loud. Written by scripts/levels.py. */\nconst DB: Record<string, number> = {\n' + ''.join(f"  '{k}': {v},\n" for k, v in out.items()) + '};\nexport const level = (name: string) => 10 ** ((DB[name] ?? 0) / 20);\n/** True when the sound was recorded. */\nexport const recorded = (name: string) => name in DB;\n')

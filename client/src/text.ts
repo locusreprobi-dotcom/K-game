@@ -1,24 +1,24 @@
+import { table } from './lang.ts';
 import { MAP } from '../../shared/map.ts';
 import type { GameMode, Boon, EndReason, Role } from '../../shared/types.ts';
 
 /** Every sentence the players read. */
-export const ROLE: Record<Role, string> = { king: 'Król', knight: 'Rycerz', thief: 'Szpieg', witch: 'Wiedźma', peasant: 'Chłop', tower: 'Strażnica', wall: 'Mur', trap: 'Wilczy dół', wolf: 'Dziki zwierz', troll: 'Troll', gate: 'Brama', barracks: 'Koszary', cottage: 'Chata', house: 'Dom', lair: 'Jaskinia bestii', ram: 'Taran', hut: 'Chata drwala', farm: 'Farma', quarry: 'Kamieniołom', archer: 'Łucznik', ladder: 'Drabina' };
-export const ROLE_ACC: Record<Role, string> = { king: 'króla', knight: 'rycerza', thief: 'szpiega', witch: 'wiedźmę', peasant: 'chłopa', tower: 'strażnicę', wall: 'mur', trap: 'wilczy dół', wolf: 'wilka', troll: 'trolla', gate: 'bramę', barracks: 'koszary', cottage: 'chatę', house: 'dom', lair: 'jaskinię', ram: 'taran', hut: 'chatę drwala', farm: 'farmę', quarry: 'kamieniołom', archer: 'łucznika', ladder: 'drabinę' };
-export const MANY: Record<Role, string> = { king: 'Król', knight: 'Rycerze', thief: 'Szpiedzy', witch: 'Wiedźmy', peasant: 'Chłopi', tower: 'Strażnice', wall: 'Mury', trap: 'Wilcze doły', wolf: 'Wilki', troll: 'Trolle', gate: 'Bramy', barracks: 'Koszary', cottage: 'Chaty', house: 'Domy', lair: 'Jaskinie', ram: 'Tarany', hut: 'Chaty drwali', farm: 'Farmy', quarry: 'Kamieniołomy', archer: 'Łucznicy', ladder: 'Drabiny' };
-export const SKY = { sun: 'Pogodnie', rain: 'Deszcz zmywa ślady', fog: 'Mgła: widać bliżej', storm: 'Burza zmywa ślady' } as const;
+export const ROLE: Record<Role, string> = table({ king: 'Król', knight: 'Rycerz', thief: 'Szpieg', witch: 'Wiedźma', peasant: 'Chłop', tower: 'Strażnica', wall: 'Mur', trap: 'Wilczy dół', wolf: 'Dziki zwierz', troll: 'Troll', gate: 'Brama', barracks: 'Koszary', cottage: 'Chata', house: 'Dom', lair: 'Jaskinia bestii', ram: 'Taran', hut: 'Chata drwala', farm: 'Farma', quarry: 'Kamieniołom', archer: 'Łucznik', ladder: 'Drabina' });
+export const MANY: Record<Role, string> = table({ king: 'Król', knight: 'Rycerze', thief: 'Szpiedzy', witch: 'Wiedźmy', peasant: 'Chłopi', tower: 'Strażnice', wall: 'Mury', trap: 'Wilcze doły', wolf: 'Wilki', troll: 'Trolle', gate: 'Bramy', barracks: 'Koszary', cottage: 'Chaty', house: 'Domy', lair: 'Jaskinie', ram: 'Tarany', hut: 'Chaty drwali', farm: 'Farmy', quarry: 'Kamieniołomy', archer: 'Łucznicy', ladder: 'Drabiny' });
+export const SKY = table({ sun: 'Pogodnie', rain: 'Deszcz zmywa ślady', fog: 'Mgła: widać bliżej', storm: 'Burza zmywa ślady' });
 /** The one thing each role is for. */
-export const SKILL: Record<Role, string> = {
+export const SKILL: Record<Role, string> = table({
   king: 'Gdy zginie, przegrywasz.', knight: 'Zmiata wszystkich dookoła.', thief: 'Zagląda pod kaptury i dźga zajętych walką.', witch: 'Zrzuca ogień na całą grupę.', peasant: 'Zbiera i buduje.', tower: 'Strzela do wrogów w zasięgu.', wall: 'Przepuszcza tylko swoich.', trap: 'Rywal go nie widzi.', wolf: 'Pilnuje leża. ', troll: 'Bije mocno, ale strzeże skarbu. ', gate: 'Przepuszcza Twoich ludzi, zatrzymuje obcych.', barracks: 'Tu najmujesz żołnierzy.', cottage: 'Miejsce dla 8 ludzi.', house: 'Mieszka tu jeden pracownik wioski.', lair: 'Zburz ją, a bestie nie wrócą.', ram: 'Kruszy mury i domy. Ludzi nie rusza.', hut: 'Drwal ścina drzewa. Stawiaj blisko lasu.', farm: 'Dwoje ludzi uprawia zboże.', quarry: 'Tylko na jasnych skałach. Daje kamień.', archer: 'Strzela z daleka, a z muru jeszcze dalej.', ladder: 'Przystaw ją do wrogiego muru, a Twoi wejdą górą.',
-};
+});
 /** The same people do other things in the stronghold mode. */
-export const SIEGE_SKILL: Partial<Record<Role, string>> = { thief: 'Dźga zajętych walką i widzi wilcze doły.', tower: 'Baszta z łucznikami.', peasant: 'Sam przychodzi i sam znajduje pracę.', wall: 'Zatrzymuje wszystkich. Przeciągnij od rogu do rogu.' };
-const REALM = ['Wrzosowa Wioska', 'Jesienna Wioska', 'Śnieżna Wioska', 'Lodowa Wioska', 'Gliniana Wioska', 'Palmowa Wioska', 'Bagienna Wioska', 'Olchowa Wioska'];
+export const SIEGE_SKILL: Partial<Record<Role, string>> = table({ thief: 'Dźga zajętych walką i widzi wilcze doły.', tower: 'Baszta z łucznikami.', peasant: 'Sam przychodzi i sam znajduje pracę.', wall: 'Zatrzymuje wszystkich. Przeciągnij od rogu do rogu.' });
+const REALM = table(['Wrzosowa Wioska', 'Jesienna Wioska', 'Śnieżna Wioska', 'Lodowa Wioska', 'Gliniana Wioska', 'Palmowa Wioska', 'Bagienna Wioska', 'Olchowa Wioska']);
 export const hamlet = (i: number) => (MAP === 'realm' ? REALM : HAMLET)[i];
-const HAMLET = ['Lipowa Wioska', 'Wyspa', 'Gliniana Wioska', 'Śnieżna Wioska', 'Bagienna Wioska', 'Lodowy Przysiółek', 'Olchowy Przysiółek'];
-export const DENIED = { food: 'Za mało zboża', wood: 'Za mało drewna', limit: 'Brak miejsca dla ludzi', barracks: 'Najpierw postaw koszary', stone: 'Za mało kamienia', hands: 'Brak wolnych ludzi. Postaw chatę', place: 'Tu nie można budować', many: 'Więcej już nie można' };
-export const BOON: Record<Boon, [string, string]> = { might: ['Dar siły', 'Twoi ludzie biją mocniej'], swift: ['Dar szybkości', 'Twoi ludzie biegną szybciej'], sight: ['Dar wzroku', 'Widzisz wszystkich w dolinie'] };
+const HAMLET = table(['Lipowa Wioska', 'Wyspa', 'Gliniana Wioska', 'Śnieżna Wioska', 'Bagienna Wioska', 'Lodowy Przysiółek', 'Olchowy Przysiółek']);
+export const DENIED = table({ food: 'Za mało zboża', wood: 'Za mało drewna', limit: 'Brak miejsca dla ludzi', barracks: 'Najpierw postaw koszary', stone: 'Za mało kamienia', hands: 'Brak wolnych ludzi. Postaw chatę', place: 'Tu nie można budować', many: 'Więcej już nie można' });
+export const BOON: Record<Boon, [string, string]> = table({ might: ['Dar siły', 'Twoi ludzie biją mocniej'], swift: ['Dar szybkości', 'Twoi ludzie biegną szybciej'], sight: ['Dar wzroku', 'Widzisz wszystkich w dolinie'] });
 export const BOON_COLOR: Record<Boon, string> = { might: '#ff8a5c', swift: '#7fe0ff', sight: '#ffe27a' };
-export const REASON: Record<EndReason, [string, string]> = {
+export const REASON: Record<EndReason, [string, string]> = table({
   king: ['Król rywala został pokonany.', 'Twój król został pokonany.'],
   zone: ['Król rywala zgubił się we mgle.', 'Twój król zgubił się we mgle.'],
   hamlets: ['Czas minął, a Ty masz więcej wiosek.', 'Czas minął, a rywal ma więcej wiosek.'],
@@ -26,12 +26,12 @@ export const REASON: Record<EndReason, [string, string]> = {
   left: ['Rywal opuścił grę.', 'Opuszczono grę.'],
   surrender: ['Rywal się poddał.', 'Partia poddana.'],
   draw: ['Nikt nie okazał się sprytniejszy.', 'Nikt nie okazał się sprytniejszy.'],
-};
-export const RULES = [
+});
+export const RULES = table([
   'Chłopi zbierają zboże i drewno, a Ty najmujesz za nie ludzi.', 'Wioskę zajmuje postać, która postoi w niej 8 sekund bez wroga.', 'Król ze strażą traci połowę życia od ciosu.', 'Kaptur spada w walce i przy szpiegu.', 'Król zostawia złote ślady.',
   'Mgła skraca wzrok, a deszcz zmywa ślady.', 'Skrzynie, leża zwierząt i kamienne kręgi kryją nagrody.', 'Mur przepuszcza swoich, a wilczego dołu rywal nie widzi.', 'Po 10 minutach dolina zamyka się wokół wyspy.',
-];
-export const STEPS = [
+]);
+export const STEPS = table([
   { title: 'Ruch', body: 'Kliknij rycerza, a potem prawym przyciskiem jasny krąg.' },
   { title: 'Zboże', body: 'Kliknij chłopa, a potem prawym pole.' },
   { title: 'Drewno', body: 'Teraz wyślij go do pomarańczowego lasu.' },
@@ -40,21 +40,21 @@ export const STEPS = [
   { title: 'Strażnica', body: 'Kliknij chłopa, ikonę wieży na dole i miejsce w kręgu.' },
   { title: 'Złote ślady', body: 'Zostawia je król. Wyślij rycerza w krąg i najedź na ślady kursorem.' },
   { title: 'Atak', body: 'Zaznacz obu rycerzy ramką i kliknij prawym kogoś na wyspie.' },
-];
+]);
 export const time = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-export const LEVEL = { light: 'Łatwiej', even: 'Równo', heavy: 'Trudniej' } as const;
-export const LEVEL_INFO = { light: 'szybciej zbierasz, mocniej bijesz, więcej wytrzymujesz i masz większy zapas na start.', even: 'zwykłe zasady, bez ułatwień i utrudnień.', heavy: 'wolniej zbierasz, słabiej bijesz i mniej wytrzymujesz.' } as const;
+export const LEVEL = table({ light: 'Łatwiej', even: 'Równo', heavy: 'Trudniej' });
+export const LEVEL_INFO = table({ light: 'szybciej zbierasz, mocniej bijesz, więcej wytrzymujesz i masz większy zapas na start.', even: 'zwykłe zasady, bez ułatwień i utrudnień.', heavy: 'wolniej zbierasz, słabiej bijesz i mniej wytrzymujesz.' });
 
-export const MODE: Record<GameMode, [string, string]> = { siege: ['Twierdza', 'Budujesz zamek od zera, wioski pracują dla Ciebie, a mury kruszy taran.'], hoods: ['Kaptury', 'Szukasz króla ukrytego wśród ludzi w kapturach.'] };
-export const SIEGE_RULES = [
+export const MODE: Record<GameMode, [string, string]> = table({ siege: ['Twierdza', 'Budujesz zamek od zera, wioski pracują dla Ciebie, a mury kruszy taran.'], hoods: ['Kaptury', 'Szukasz króla ukrytego wśród ludzi w kapturach.'] });
+export const SIEGE_RULES = table([
   'Zaczynasz z wieżą i spichlerzem. Tych dwóch budowli nie da się zburzyć.', 'Budujesz na siatce, w dowolnym miejscu, które widzisz. Budynki powstają same.', 'Ludzie przychodzą do zamku, póki mają miejsce i zboże. Chata daje miejsce dla 8 osób, a na pracę czeka najwyżej 10.', 'Każdy sam znajduje pracę w chacie drwala, na farmie albo w kamieniołomie.',
   'Wolny człowiek z ogniska może zostać żołnierzem w koszarach.', 'Wszyscy jedzą zboże. Gdy go zabraknie, ludzie odchodzą.', 'Kamień wzmacnia mury i baszty. Kamieniołom stoi tylko na jasnych skałach.', 'Zajęta wioska pracuje dla Ciebie sama.',
   'Mur zatrzymuje wszystkich, także Twoich. Zostaw bramę.', 'Prawy na swój mur, a zaznaczeni wskakują na górę. Schodów nie trzeba.', 'Na murze strzela się dalej, a strzały z dołu ranią słabiej.', 'Taran kruszy mury pięć razy szybciej niż żołnierz, a drabina pozwala wejść górą.',
-];
+]);
 
 /** The lord behind the bot in the stronghold mode. The order of the lines is the order of the files `baron-<cue>-<n>.ogg`. */
-export const BARON = {
+export const BARON = table({
   name: 'Baron Lichwa',
   lines: {
     start: ['Nie przeszkadzaj sobie. Ja tylko wyceniam zamek.', 'Ładna ziemia. Szkoda, że chwilowo twoja.'],
@@ -66,4 +66,4 @@ export const BARON = {
     win: ['Rachunek zamknięty. Zamek też.'],
     lose: ['Wygrana jest twoja. Moje długi też.'],
   },
-} as const;
+});

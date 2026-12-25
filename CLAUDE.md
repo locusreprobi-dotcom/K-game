@@ -7,6 +7,6 @@
 - Hooded figures must stay identical for every role, in mesh, movement, sound and data.
 - Two modes: `Sim` (hoods) and `Siege` (stronghold) in `shared/siege.ts`. Map values are live bindings that change between matches: read them inside functions, never at module level.
 - Balance numbers live only in `shared/config.ts`. After changing rules run `npm test` and `npm run balance`.
-- Player-facing text is Polish. Code and comments are English.
+- Player-facing text is written in Polish inside `tr()` or `table()`, and its English goes to `client/src/en.ts`; `tests/lang.test.ts` checks both. Polish is the default. Code and comments are English.
 - Visual reference: `reference/dolina.png`.
 - No Claude Code footers in commits or pull requests.

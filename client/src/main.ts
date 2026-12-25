@@ -8,6 +8,7 @@ import { HAMLETS, HOMES, NEAR_WOOD, SITES, dist } from '../../shared/map.ts';
 import { el } from './dom.ts';
 import { Game, soundscape } from './game.ts';
 import { Hud } from './hud.ts';
+import { LANG, tr } from './lang.ts';
 import { Music } from './music.ts';
 import { Local, Online, type Link } from './net.ts';
 import { Rival } from './rival.ts';
@@ -19,6 +20,7 @@ import { Figure } from './world/figure.ts';
 import { standY } from './world/terrain.ts';
 import { Stage } from './world/stage.ts';
 
+document.documentElement.lang = LANG;
 const ui = document.getElementById('ui')!, prefs = loadPrefs();
 let game: Game | null = null, link: Link | null = null, room: Extract<ServerMsg, { m: 'room' }> | null = null, kind = 'duel', step = -1, music = '';
 const stage = new Stage(document.getElementById('view') as HTMLCanvasElement, () => game?.snap?.time ?? 0);
@@ -33,7 +35,7 @@ let quality: Prefs['quality'] = 'medium';
 const play = (what: 'menu' | 'match') => { if (music === what) return; music = what; if (what === 'menu') sound.menu(); else sound.match(); };
 
 const screens = new Screens(ui, prefs, {
-  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || 'Ty', receive, k === 'tutorial' ? 'even' : prefs.level, k === 'tutorial' ? 'hoods' : prefs.game); const l = link; queueMicrotask(() => l.send({ m: 'skin', n: prefs.skin })); },
+  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || tr('Ty'), receive, k === 'tutorial' ? 'even' : prefs.level, k === 'tutorial' ? 'hoods' : prefs.game); const l = link; queueMicrotask(() => l.send({ m: 'skin', n: prefs.skin })); },
   host() { connect(null); }, join(code) { connect(code); }, quit() { home(); },
   ready(on) { link?.send({ m: 'ready', on }); }, surrender() { link?.send({ m: 'surrender' }); screens.close(); },
   skin(n) { dress(n); link?.send({ m: 'skin', n }); }, level(seat, level) { link?.send({ m: 'level', seat, level }); }, game(g) { link?.send({ m: 'game', game: g }); }, show: parade,
@@ -51,22 +53,22 @@ function dress(n: number) {
 hud.modal = () => screens.open !== '';
 
 function connect(code: string | null) {
-  leave(); kind = 'duel'; screens.wait('Łączę z doliną…');
+  leave(); kind = 'duel'; screens.wait(tr('Łączę z doliną…'));
   link = new Online(prefs.name, code, receive, (s) => {
-    veil.textContent = s === 'lost' && room ? 'Utracono połączenie. Próbuję wrócić…' : ''; veil.classList.toggle('on', s === 'lost' && !!room);
-    if (s === 'failed') home('Nie udało się połączyć z serwerem gry. Trening z botem działa bez niego.');
+    veil.textContent = s === 'lost' && room ? tr('Utracono połączenie. Próbuję wrócić…') : ''; veil.classList.toggle('on', s === 'lost' && !!room);
+    if (s === 'failed') home(tr('Nie udało się połączyć z serwerem gry. Trening z botem działa bez niego.'));
   });
 }
 function leave() { held = null; link?.close(); link = null; room = null; step = -1; veil.classList.remove('on'); game?.dispose(); game = null; hud.bind(null); hud.show(false); }
 function home(note = '') { leave(); setUrl(null); stage.orbit = 0; stage.look(0, 2, 215); stage.setTime(0.3); stage.setVision(null); play('menu'); screens.menu(null, note); }
 function menu() { if (!game || !link) return; if (screens.open) { screens.close(); link.paused = false; } else { if (link.solo) link.paused = true; screens.pause(link.solo); } }
 
-const odds = (me: Level, foe: Level) => (me === foe ? 'Macie równe szanse' : `Tobie: ${LEVEL[me].toLowerCase()}, rywalowi: ${LEVEL[foe].toLowerCase()}`);
+const odds = (me: Level, foe: Level) => (me === foe ? tr('Macie równe szanse') : tr('Tobie: {me}, rywalowi: {foe}', { me: LEVEL[me].toLowerCase(), foe: LEVEL[foe].toLowerCase() }));
 /** Messages wait while another land is being drawn. */
 let held: ServerMsg[] | null = null;
 function land(game: GameMode): boolean {
   const id = game === 'siege' ? 'realm' as const : 'valley' as const; if (stage.map === id) return false;
-  held = []; veil.textContent = 'Rysuję krainę…'; veil.classList.add('on'); screens.close();
+  held = []; veil.textContent = tr('Rysuję krainę…'); veil.classList.add('on'); screens.close();
   setTimeout(() => { stage.setMap(id); veil.classList.remove('on'); const q = held!; held = null; q.forEach(receive); }, 60); return true;
 }
 function receive(m: ServerMsg) {
@@ -76,23 +78,23 @@ function receive(m: ServerMsg) {
     case 'start':
       screens.close(); parade(false); stage.orbit = null; game?.dispose(); paint(m.skins[0], m.skins[1], m.side); hud.show(true);
       game = new Game(m.game, m.side, m.levels, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; if (m.game === 'siege' && room?.bot) game.rival = new Rival(m.side, sfx.voices, (n, t, s) => hud.speech(n, t, s)); hud.bind(game); music = ''; play('match');
-      if (kind === 'tutorial') lesson(0); else hud.big(m.game === 'siege' ? 'Zbuduj twierdzę' : 'Znajdź króla rywala', odds(m.levels[m.side], m.levels[1 - m.side])); break;
+      if (kind === 'tutorial') lesson(0); else hud.big(m.game === 'siege' ? tr('Zbuduj twierdzę') : tr('Znajdź króla rywala'), odds(m.levels[m.side], m.levels[1 - m.side])); break;
     case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
-    case 'pause': veil.textContent = m.left === null ? '' : `Rywal stracił połączenie. Czekamy jeszcze ${m.left} s.`; veil.classList.toggle('on', m.left !== null); break;
+    case 'pause': veil.textContent = m.left === null ? '' : tr('Rywal stracił połączenie. Czekamy jeszcze {n} s.', { n: m.left }); veil.classList.toggle('on', m.left !== null); break;
     case 'end': {
       const g = game, s = m.summary; screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; sound.hush(); sfx.end(s.winner === m.side, s.reason === 'king' || s.reason === 'zone'); setTimeout(() => sfx.voices.news(s.winner === m.side ? 'news-won' : 'news-lost'), 1500); if (s.winner !== null) g?.rival?.end(s.winner === m.side);
-      hud.big(s.winner === null ? 'Remis' : s.winner === m.side ? 'Król rywala pokonany' : 'Twój król poległ', ''); if (s.reason !== 'king' && s.winner !== null) hud.big(s.winner === m.side ? 'Zwycięstwo' : 'Koniec partii', '');
-      setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? 'Ty', g?.rival ? BARON.name : room?.names[1 - i] ?? 'Rywal'], !!room?.bot); if (room) screens.rematch(room); } play('menu'); }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
+      hud.big(s.winner === null ? tr('Remis') : s.winner === m.side ? tr('Król rywala pokonany') : tr('Twój król poległ'), ''); if (s.reason !== 'king' && s.winner !== null) hud.big(s.winner === m.side ? tr('Zwycięstwo') : tr('Koniec partii'), '');
+      setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? tr('Ty'), g?.rival ? BARON.name : room?.names[1 - i] ?? tr('Rywal')], !!room?.bot); if (room) screens.rematch(room); } play('menu'); }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
       break;
     }
-    case 'error': if (m.code === 'bad') break; home(m.code === 'noroom' ? 'Ten pokój już nie istnieje. Poproś o nowy link albo utwórz własny.' : 'W tym pokoju grają już dwie osoby.'); break;
+    case 'error': if (m.code === 'bad') break; home(m.code === 'noroom' ? tr('Ten pokój już nie istnieje. Poproś o nowy link albo utwórz własny.') : tr('W tym pokoju grają już dwie osoby.')); break;
   }
 }
 
 // ---------- tutorial ----------
 const GOAL = { x: -70, z: -60 }; let sawPrint = false;
 function lesson(i: number) {
-  step = i; sawPrint = false; const s = STEPS[i]; hud.tutorial.hidden = false; hud.tutorial.replaceChildren(el('span', { class: 'who' }, `Lekcja ${i + 1} z ${STEPS.length}`), el('h3', {}, s.title), el('p', {}, s.body));
+  step = i; sawPrint = false; const s = STEPS[i]; hud.tutorial.hidden = false; hud.tutorial.replaceChildren(el('span', { class: 'who' }, tr('Lekcja {i} z {n}', { i: i + 1, n: STEPS.length })), el('h3', {}, s.title), el('p', {}, s.body));
   if (!game) return; game.onHoverPrint = (king) => { if (king) sawPrint = true; };
   const at = [GOAL, SITES[0], SITES[NEAR_WOOD[0]], null, HAMLETS[0], { x: -60, z: -44 }, { x: -35, z: -45 }, { x: 4, z: -5 }][i]; game.mark(at); if (i > 0) sfx.flag(true);
   if (at && i > 0) stage.look(i === 1 ? -108 : i === 2 ? -84 : at.x, i === 1 ? -44 : i === 2 ? -28 : at.z, i > 5 ? 66 : i === 1 || i === 2 ? 100 : 80);
