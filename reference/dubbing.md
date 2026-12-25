@@ -36,6 +36,22 @@ Uprzejmy dworak: suchy meldunek, potem szpila. Głos `sjrOnJlddhIMamZbzwP1`.
 | `news-lost-1` | Przegraliśmy, panie. W kronikach napiszą, że padało. |
 | `news-lost-2` | To koniec, panie. Zwycięzca szuka doradcy. Odmówiłem tylko raz. |
 
+### Dyplomacja
+
+| Plik | Kwestia |
+| --- | --- |
+| `news-offer-1` | Poselstwo, panie. Uśmiechają się, więc czegoś chcą. |
+| `news-offer-2` | Goniec przybył, panie. Nawet zapukał. Podejrzane. |
+| `news-deal-1` | Umowa stoi, panie. Obie strony czują się oszukane, więc jest uczciwa. |
+| `news-refused-1` | Odmówili, panie. Uprzejmie, co boli bardziej. |
+| `news-pact-1` | Mamy sojusz, panie. Na wieki, czyli do wtorku. |
+| `news-pact-2` | Sojusznik, panie. Przynajmniej wiemy, kto stoi nam za plecami. |
+| `news-betrayed-1` | [shocked] Zdradzili nas, panie! [dryly] A mogliśmy być pierwsi. |
+| `news-traitor-1` | [nervously] Zdrada udana, panie. Wojsku tak się spodobała, że teraz zdradza nas. |
+| `news-traitor-2` | [whispers] Panie, żołnierze widzieli, co robisz z przyjaciółmi. [panicked] Idą tutaj! |
+| `knight-mutiny-1` (rycerz) | [angrily, shouting] Dziś sojusznik, jutro my! Do broni! |
+| `knight-mutiny-2` (rycerz) | [shouting] Za honor! Ktoś tu musi go mieć! |
+
 ## Chłop
 
 Gbur, który wszystko rozumie; mówi też w wioskach. Głos `vqOgeIKbSrqoPlW9oJvu`.

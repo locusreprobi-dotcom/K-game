@@ -1,7 +1,7 @@
 import { CFG } from './config.ts';
 import { useMap, type MapId, DENS, FORESTS, H, PACKS, SHRINES, VILLAGE_R, W, WONDERS, HAMLETS, HOMES, FIELDS, SITES, bank, dist, inSite, roadDist, solid, forestAt, fromCastle, anyCastle, isHome, onBridge, HOME_FIELD, type Site } from './map.ts';
 import { HARD, blocked, cell, clear, findPath, nearestFree, newFence } from './path.ts';
-import type { Blow, Boon, Buyable, EndReason, Foe, GameEvent, Goods, Level, Mode, MyUnit, Order, P, Print, Role, Side, Snapshot, Stock, Summary, TowerView, Weather } from './types.ts';
+import type { Blow, Boon, Buyable, EndReason, Foe, GameEvent, Goods, Level, Offer, Mode, MyUnit, Order, P, Print, Role, Side, Snapshot, Stock, Summary, TowerView, Weather } from './types.ts';
 
 /** People, beasts and buildings alike: everything that stands somewhere and can be struck. */
 export interface Unit extends P {
@@ -49,7 +49,7 @@ export class Sim {
   static lands: readonly [MapId, MapId] = ['valley', 'glen'];
   readonly map: MapId;
   /** Every kingdom, the team of each, and whose king has fallen. */
-  readonly sides: Side[]; readonly teams: readonly number[]; out: boolean[];
+  readonly sides: Side[]; teams: number[]; out: boolean[];
   /** Are people hidden under hoods, with footprints and spies? */
   get hoods() { return true; }
   time = 0;
@@ -88,10 +88,10 @@ export class Sim {
   readonly levels: Level[];
 
   constructor(seed = 1, start: readonly Role[] = CFG.start, levels: Level[] = ['even', 'even'], teams?: readonly number[]) {
-    const n = levels.length, per = <T>(f: () => T): T[] => levels.map(f); this.map = useMap((this.constructor as typeof Sim).lands[n > 2 ? 1 : 0]); this.sides = levels.map((_, i) => i as Side); this.teams = teams ?? this.sides; this.out = per(() => false);
+    const n = levels.length, per = <T>(f: () => T): T[] => levels.map(f); this.map = useMap((this.constructor as typeof Sim).lands[n > 2 ? 1 : 0]); this.sides = levels.map((_, i) => i as Side); this.teams = [...(teams ?? this.sides)]; this.out = per(() => false);
     this.stock = per(() => ({ ...CFG.startStock })); this.earned = per(() => 0); this.owners = HAMLETS.map(() => null); this.captures = HAMLETS.map(() => null); this.felled = FORESTS.map(() => 0); this.queue = per(() => []); this.forts = per(() => 0); this.boons = per(() => null); this.shrines = SHRINES.map(() => ({ ready: 0, side: 0 as Side, k: 0 })); this.fence = newFence();
     this.log.paths = per(() => []); this.log.kills = per(() => 0); this.events = per(() => []); this.names = per(() => new Map()); this.spied = per(() => new Set()); this.foundKing = per(() => new Set()); this.alarmAt = per(() => -99); this.eyes = per(() => null);
-    this.bits = this.sides.map((s) => this.sides.reduce<number>((b, q) => b | (this.friend(s, q) ? 16 << q : 1 << q), 0));
+    this.sortBits();
     this.levels = levels; levels.forEach((l, s) => { const n = CFG.handicap[l].stock; this.stock[s].food += n; this.stock[s].wood += n; });
     let a = seed >>> 0;
     this.rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -99,6 +99,16 @@ export class Sim {
     for (const side of this.sides) {
       start.forEach((role, i) => { const h = HOMES[side], k = side === 1 || side === 2 ? -1 : 1, row = Math.floor(i / 4), x = ((i % 4) - 1.5) * 4.6 + (row - 0.5) * 2.3, z = (row - 0.5) * 7; this.add(side, role, { x: h.x + x * k, z: h.z + z * k }); });
     }
+  }
+
+  protected sortBits() { this.bits = this.sides.map((s) => this.sides.reduce<number>((b, q) => b | (this.friend(s, q) ? 16 << q : 1 << q), 0)); }
+  /** Teams have changed: old friends may bar the way now, and new friends must not go on fighting each other. */
+  protected realign() {
+    this.sortBits(); this.eyes.fill(null);
+    for (const s of this.sides) for (const m of [this.names[s], this.spied[s], this.foundKing[s]]) for (const u of [...m.keys()]) if (this.friend(u.side, s)) m.delete(u);
+    for (const u of this.units) if (u.target && this.friend(u.target.side, u.side)) { u.target = null; u.auto = false; if (u.mode === 'fight') u.mode = 'idle'; }
+    this.hits = this.hits.filter((h) => !h.by || !this.friend(h.by.side, h.to.side)); this.swings = this.swings.filter((q) => !this.friend(q.by.side, q.to.side));
+    this.captures = this.captures.map((c, i) => (c && this.owners[i] !== null && this.friend(c.side, this.owners[i]!) ? null : c));
   }
 
   add(side: Side, role: Role, p: P): Unit {
@@ -133,7 +143,7 @@ export class Sim {
     if (o.t === 'crown') return this.crown(side, o.id);
     if (o.t === 'upgrade') return this.upgrade(side, o.id);
     if (o.t === 'fort') return this.strengthen(side);
-    if (o.t === 'raze' || o.t === 'man') return;
+    if (o.t === 'raze' || o.t === 'man' || o.t === 'offer' || o.t === 'pact' || o.t === 'answer' || o.t === 'betray') return;
     const us = this.mine(side, o.ids);
     if (!us.length) return;
     if (o.t === 'attack') {
@@ -696,7 +706,7 @@ export class Sim {
     };
   }
   /** What only some modes have. */
-  protected more(_: Side): Pick<Snapshot, 'folk' | 'standing' | 'people' | 'free'> & { stock?: Stock } { return { folk: [], standing: [], people: 0, free: 0 }; }
+  protected more(_: Side): Pick<Snapshot, 'folk' | 'standing' | 'people' | 'free'> & { stock?: Stock; teams?: number[]; traitors?: Side[]; offers?: Offer[] } { return { folk: [], standing: [], people: 0, free: 0 }; }
 }
 
 export const share = (u: Unit) => round(Math.max(0, u.hp) / maxHp(u));

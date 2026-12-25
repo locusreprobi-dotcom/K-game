@@ -15,6 +15,10 @@ export type Lord = 'baron' | 'gromislaw';
 export type Goods = 'food' | 'wood' | 'stone' | 'flour' | 'bread';
 /** Stone, flour and bread exist only in the stronghold mode. */
 export type Stock = Record<'food' | 'wood', number> & { stone?: number; flour?: number; bread?: number };
+/** An amount of each kind of goods. */
+export type Bag = Partial<Record<Goods, number>>;
+/** Something one kingdom proposed to another. Only the two of them know about it. */
+export interface Offer { id: number; from: Side; to: Side; kind: 'trade' | 'pact'; give: Bag; want: Bag; /** Seconds until it is withdrawn. */ left: number }
 export type Mode = 'idle' | 'walk' | 'fight' | 'work';
 /** How hard a side has it: easier, even or harder. See `CFG.handicap`. */
 export type Level = 'light' | 'even' | 'heavy';
@@ -41,7 +45,14 @@ export type Order =
   /** Take down an own building. */
   | { t: 'raze'; id: number }
   /** Climb an own wall, gate or tower. */
-  | { t: 'man'; ids: number[]; id: number };
+  | { t: 'man'; ids: number[]; id: number }
+  /** Offer goods for goods. With nothing in return it is a gift, and it arrives at once. */
+  | { t: 'offer'; to: Side; give: Bag; want: Bag }
+  /** Propose an alliance. */
+  | { t: 'pact'; to: Side }
+  | { t: 'answer'; id: number; yes: boolean }
+  /** Leave the own allies. */
+  | { t: 'betray' };
 
 export interface MyUnit extends P {
   id: number; role: Role; mode: Mode; hp: number; masked: boolean; guard: boolean; shield: boolean; vet: boolean;
@@ -85,6 +96,13 @@ export type GameEvent =
   | { e: 'boon'; kind: Boon; mine: boolean; side: Side }
   | { e: 'vet'; x: number; z: number; role: Role }
   | { e: 'weather'; kind: Weather }
+  | { e: 'offer'; from: Side; kind: 'trade' | 'pact' }
+  /** Goods changed hands with `with`. `asked` is true for the side that proposed it. */
+  | { e: 'deal'; with: Side; gave: Bag; got: Bag; asked: boolean }
+  | { e: 'refused'; by: Side; kind: 'trade' | 'pact' }
+  | { e: 'pact'; a: Side; b: Side }
+  /** `by` left his allies, and `n` of his soldiers went over to `heir`. */
+  | { e: 'betrayed'; by: Side; heir: Side; n: number; was: Side[] }
   | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' | 'barracks' | 'hands' };
 
 /** A villager who works for the player on his own. */
@@ -114,6 +132,8 @@ export interface Snapshot {
   folk: Folk[]; standing: [number, number][];
   /** Everyone in the castle, soldiers included, and how many are free for work or for the army. */
   people: number; free: number;
+  /** Siege only: the team of every side right now, who has ever broken an alliance, and offers from and to this side. */
+  teams?: number[]; traitors?: Side[]; offers?: Offer[];
 }
 
 export type EndReason = 'king' | 'zone' | 'hamlets' | 'goods' | 'draw' | 'left' | 'surrender';

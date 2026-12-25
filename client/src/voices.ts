@@ -4,7 +4,7 @@ import { level, recorded } from './levels.ts';
 /** What can be said. The takes are `public/audio/voice/<who>-<cue>-<n>.ogg`, in English under `voice/en/`; a line without a file stays silent. The words are in reference/dubbing.md. After adding a file run scripts/levels.py. */
 const LINES = [
   'news-chest', 'news-boon', 'news-vet', 'news-tower', 'news-village', 'news-lostvillage', 'news-raid', 'news-danger',
-  'news-fog', 'news-hungry', 'news-nowood', 'news-nofood', 'news-nostone', 'news-full', 'news-won', 'news-lost',
+  'news-fog', 'news-hungry', 'news-nowood', 'news-nofood', 'news-nostone', 'news-full', 'news-won', 'news-lost', 'news-offer', 'news-deal', 'news-refused', 'news-pact', 'news-betrayed', 'news-traitor', 'knight-mutiny',
   'peasant-pick', 'peasant-go', 'peasant-food', 'peasant-wood', 'peasant-build', 'peasant-annoyed', 'news-timber', 'life-village',
   'knight-pick', 'knight-go', 'knight-attack', 'knight-guard', 'knight-annoyed', 'witch-pick', 'witch-go', 'witch-attack',
   'thief-pick', 'thief-go', 'thief-attack', 'archer-pick', 'archer-go', 'archer-attack', 'archer-annoyed', 'king-pick', 'king-go', 'queen-pick', 'queen-go', 'baron-start', 'baron-took', 'baron-lost',

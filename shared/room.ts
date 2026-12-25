@@ -135,6 +135,7 @@ export class Room {
       for (let k = 0; k < 16; k++) { const t = k / 15; this.sim.traces.push({ x: -41.5 + 13 * t, z: -56 + 18.5 * t, a: 0.6, king: true, born: 260, side: 1, known: 0 }); }
     } else this.sim = this.game === 'siege' ? new Siege(seed, CFG.siege.start, levels, teams) : new Sim(seed, CFG.start, levels, teams);
     this.bots = this.kind === 'tutorial' ? [] : order.flatMap((i, side) => { const k = this.seats[i].kind; return k === 'easy' || k === 'normal' ? [{ mind: this.game === 'siege' ? new Warlord(side as Side, k, Math.random, teams, n === 2 ? this.lord : 'baron') : new Bot(side as Side, k, Math.random, teams), side: side as Side }] : []; });
+    for (const b of this.bots) if (b.mind instanceof Warlord) b.mind.kin = this.bots.map((q) => q.side);
     this.phase = 'play'; this.pausedLeft = null;
     for (const s of this.seats) if (s.kind === 'human') s.ready = false;
     this.tellRoom();

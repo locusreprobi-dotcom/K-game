@@ -132,6 +132,8 @@ export const CFG = {
     /** Workers of a village: how much each carries, and how long until a lost one is replaced. */
     haul: 6, /** Fewer villages for each when there are three or four kingdoms, so each gives more. */ haulCrowd: 11, folkBack: 25,
     lairGift: 25,
+    /** Diplomacy: an offer stands this long. Whoever betrays an ally loses his soldiers, who hesitate for `shock` seconds before the first blow. */
+    offer: 45, shock: 4,
     /** The keep: so many archers, their damage and range. The king of a stronghold is this many times tougher. */
     archers: 4, arrow: 13, range: 34, sight: 72, kingTough: 3.2, kingToughCrowd: 1.6,
     /** Buildings are seen from this much farther away than people. */ sightHouse: 26,

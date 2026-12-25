@@ -1,9 +1,13 @@
-import type { ClientMsg, Look, Order } from './types.ts';
+import type { Bag, ClientMsg, Goods, Look, Order } from './types.ts';
 
 const num = (v: unknown, m = 480): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
 const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 80 && v.every((n) => Number.isInteger(n) && n > 0);
 const some = (v: unknown): v is number[] => Array.isArray(v) && (v.length === 0 || ids(v));
 const name = (v: unknown) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').trim().slice(0, 16) : '');
+
+const GOODS: Goods[] = ['food', 'wood', 'stone', 'flour', 'bread'];
+/** Whole amounts of known goods, or null. */
+function bag(v: any): Bag | null { if (!v || typeof v !== 'object') return null; const out: Bag = {}; for (const k of GOODS) if (v[k] !== undefined) { if (!Number.isInteger(v[k]) || v[k] < 0 || v[k] > 9999) return null; if (v[k]) out[k] = v[k]; } return out; }
 
 function order(o: any): Order | null {
   if (!o || typeof o !== 'object') return null;
@@ -20,6 +24,10 @@ function order(o: any): Order | null {
     case 'help': return ids(o.ids) && ids([o.id]) ? { t: 'help', ids: o.ids, id: o.id } : null;
     case 'upgrade': return ids([o.id]) ? { t: 'upgrade', id: o.id } : null;
     case 'man': return ids(o.ids) && ids([o.id]) ? { t: 'man', ids: o.ids, id: o.id } : null;
+    case 'offer': { const give = bag(o.give), want = bag(o.want); return seat(o.to) && give && want && Object.keys(give).length + Object.keys(want).length ? { t: 'offer', to: o.to as 0, give, want } : null; }
+    case 'pact': return seat(o.to) ? { t: 'pact', to: o.to as 0 } : null;
+    case 'answer': return ids([o.id]) ? { t: 'answer', id: o.id, yes: o.yes === true } : null;
+    case 'betray': return { t: 'betray' };
     case 'raze': return ids([o.id]) ? { t: 'raze', id: o.id } : null;
     case 'crown': return ids([o.id]) ? { t: 'crown', id: o.id } : null;
   }

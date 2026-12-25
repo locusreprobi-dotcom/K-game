@@ -2,7 +2,7 @@ import { CFG } from './config.ts';
 import { HOUSE_OF, useMap, FIELDS, FORESTS, CASTLES, GRANARIES, HAMLETS, HOMES, HOUSES, PACKS, ROCKS, ROCK_R, SITES, VILLAGE_R, bank, dist, fromCastle, inSite, solid, type MapId } from './map.ts';
 import { HARD, blocked, cell, nearestFree } from './path.ts';
 import { BUILT, Sim, WILD, isPerson, maxHp, round, share, spot, type Hit, type Unit, type Work } from './sim.ts';
-import type { Build, Buyable, Folk, Level, Order, P, Role, Side, Snapshot, Stock } from './types.ts';
+import type { Bag, Build, Buyable, Folk, Goods, Level, Offer, Order, P, Role, Side, Snapshot, Stock } from './types.ts';
 
 /*
  * The stronghold mode: open land, everyone in plain sight, walls that stop everybody, villages that work for whoever holds them.
@@ -64,6 +64,11 @@ type Shop = keyof typeof S.jobs;
 export const TOWN = 1000;
 /** What a building costs somebody who already has `have` of them. */
 export const priceOf = (kind: Work, have: number): Partial<Stock> => ({ wood: S.cost[kind].wood + (S.dearer[kind] ?? 0) * have });
+/** May `a` and `b` join forces? The page asks the same question. */
+export function allies(a: Side, b: Side, teams: readonly number[], out: readonly boolean[]) {
+  if (a === b || teams[a] === undefined || teams[b] === undefined || out[a] || out[b] || teams[a] === teams[b]) return false; const live = teams.map((_, s) => s).filter((s) => !out[s]), size = (s: Side) => live.filter((q) => teams[q] === teams[s]).length;
+  return new Set(live.map((s) => teams[s])).size > 2 && (size(a) === 1 || size(b) === 1);
+}
 export const isShop = (r: string): r is Shop => r in S.jobs;
 export class Siege extends Sim {
   static override lands: readonly [MapId, MapId] = ['realm', 'crown'];
@@ -104,6 +109,7 @@ export class Siege extends Sim {
     }
     // Everything goes up on its own, and people find their work themselves.
     if (o.t === 'build' || o.t === 'wall') { if (this.over || this.out[side]) return; useMap(this.map); if (o.t === 'build') this.found(side, o, o.what); else this.raise(side, { x: o.ax, z: o.az }, { x: o.bx, z: o.bz }); return; }
+    if (o.t === 'offer' || o.t === 'pact' || o.t === 'answer' || o.t === 'betray') { if (this.over || this.out[side]) return; useMap(this.map); if (o.t === 'offer') this.trade(side, o.to, o.give, o.want); else if (o.t === 'pact') this.propose(side, o.to); else if (o.t === 'answer') this.reply(side, o.id, o.yes); else this.betray(side); return; }
     if (o.t === 'man') return this.man(side, o.ids, o.id);
     if ('ids' in o) for (const id of o.ids) this.raising.delete(this.units.find((u) => u.id === id)!);
     if (o.t === 'crown' || o.t === 'fort' || o.t === 'gather' || o.t === 'help') return;
@@ -251,6 +257,7 @@ export class Siege extends Sim {
   // ---------- goods ----------
   protected override economy(dt: number) {
     if (this.n % (S.regrow * CFG.tick) === 0) this.felled = this.felled.map((f) => Math.max(0, f - 1));
+    if (this.offers.length) this.offers = this.offers.filter((q) => q.until > this.time && !this.out[q.from] && !this.out[q.to]);
     for (const s of this.sides) {
       if (this.out[s]) continue; const g = (CFG.handicap[this.levels[s]].gain * dt) / CFG.castleEvery, st = this.stock[s], n = this.people(s); st.food += g; st.wood += g; this.earned[s] += 2 * g; st.food = Math.max(0, st.food - (n * dt) / S.eat);
       if (st.food > 1) { this.hungry[s] = 0; if (n < this.limit(s) && this.idle(s).length < S.waiting && (this.came[s] += dt * CFG.handicap[this.levels[s]].gain) >= S.arrive) { this.came[s] = 0; const u = this.add(s, 'peasant', fromCastle(s, { x: 0, z: 3 })); u.folk = TOWN; } }
@@ -349,6 +356,39 @@ export class Siege extends Sim {
     super.gather(u, dt);
   }
 
+  // ---------- diplomacy ----------
+  private offers: (Omit<Offer, 'left'> & { until: number })[] = []; private traitors: Side[] = [];
+  private afford(side: Side, b: Bag) { const s = this.stock[side]; return (Object.keys(b) as Goods[]).every((k) => Math.floor(s[k] ?? 0) >= b[k]!); }
+  private hand(from: Side, to: Side, b: Bag) { for (const k of Object.keys(b) as Goods[]) { this.stock[from][k] = (this.stock[from][k] ?? 0) - b[k]!; this.stock[to][k] = (this.stock[to][k] ?? 0) + b[k]!; } }
+  /** A new offer takes the place of an older one of the same kind. */
+  private put(from: Side, to: Side, kind: Offer['kind'], give: Bag, want: Bag) { this.offers = this.offers.filter((q) => q.from !== from || q.to !== to || q.kind !== kind); this.offers.push({ id: this.nextId++, from, to, kind, give, want, until: this.time + S.offer }); this.emit(to, { e: 'offer', from, kind }); }
+  private trade(side: Side, to: Side, give: Bag, want: Bag) {
+    if (side === to || !(to in this.sides) || this.out[to]) return; const lack = (Object.keys(give) as Goods[]).find((k) => (this.stock[side][k] ?? 0) < give[k]!); if (lack) return this.emit(side, { e: 'denied', why: lack });
+    if (Object.keys(want).length) return this.put(side, to, 'trade', give, want); if (!Object.keys(give).length) return;
+    this.hand(side, to, give); this.emit(side, { e: 'deal', with: to, gave: give, got: {}, asked: true }); this.emit(to, { e: 'deal', with: side, gave: {}, got: give, asked: false });
+  }
+  /** Two kingdoms may join forces while somebody is left to fight, and only when one of them stands alone. */
+  mayAlly(a: Side, b: Side) { return allies(a, b, this.teams, this.out); }
+  private propose(side: Side, to: Side) { if (!this.mayAlly(side, to)) return; this.put(side, to, 'pact', {}, {}); }
+  private reply(side: Side, id: number, yes: boolean) {
+    const o = this.offers.find((q) => q.id === id && q.to === side); if (!o || this.out[o.from]) return; const no = () => { this.offers = this.offers.filter((q) => q !== o); this.emit(o.from, { e: 'refused', by: side, kind: o.kind }); };
+    if (!yes) return no(); if (o.kind === 'pact') { if (!this.mayAlly(o.from, side)) return no(); this.offers = this.offers.filter((q) => q !== o); this.ally(o.from, side); return; }
+    if (!this.afford(side, o.want)) return this.emit(side, { e: 'denied', why: (Object.keys(o.want) as Goods[]).find((k) => (this.stock[side][k] ?? 0) < o.want[k]!)! }); if (!this.afford(o.from, o.give)) return no();
+    this.offers = this.offers.filter((q) => q !== o); this.hand(o.from, side, o.give); this.hand(side, o.from, o.want); this.emit(o.from, { e: 'deal', with: side, gave: o.give, got: o.want, asked: true }); this.emit(side, { e: 'deal', with: o.from, gave: o.want, got: o.give, asked: false });
+  }
+  private ally(a: Side, b: Side) {
+    const alone = (s: Side) => !this.sides.some((q) => q !== s && !this.out[q] && this.friend(q, s)), [one, all] = alone(a) ? [a, b] : [b, a], old = this.teams[one], next = this.teams[all];
+    this.teams = this.teams.map((t) => (t === old ? next : t)); this.realign(); this.refence(); this.offers = this.offers.filter((q) => q.kind === 'trade' || this.mayAlly(q.from, q.to)); this.emit('both', { e: 'pact', a, b });
+  }
+  /** Leaving one's friends is easy. The soldiers, however, have seen it, and they go over to the one who was betrayed. */
+  private betray(side: Side) {
+    const was = this.sides.filter((q) => q !== side && !this.out[q] && this.friend(q, side)); if (!was.length) return; const heir = was.slice().sort((p, q) => dist(CASTLES[p], CASTLES[side]) - dist(CASTLES[q], CASTLES[side]))[0], men = this.alive(side).filter((u) => u.role !== 'king'), king = this.king(side);
+    this.teams[side] = Math.max(...this.teams) + 1; if (!this.traitors.includes(side)) this.traitors.push(side); this.queue[side] = []; this.offers = this.offers.filter((q) => q.from !== side && q.to !== side);
+    for (const u of men) { this.climbs.delete(u); this.raising.delete(u); this.drop(u); u.guard = false; u.load = null; u.site = null; u.side = heir; u.mode = 'idle'; u.path = []; u.swing = S.shock; }
+    this.realign(); this.refence(); for (const u of men) { this.evade(u); if (king && u.role !== 'ram' && u.role !== 'ladder') { u.target = king; u.repath = 0; u.mode = 'walk'; } }
+    this.emit('both', { e: 'betrayed', by: side, heir, n: men.length, was });
+  }
+
   // ---------- the rest ----------
   protected override wonders() {
     if (this.n % 10) return; this.dens.forEach((d, i) => { if (d.back > this.time || this.units.some((u) => u.alive && u.den === i)) return; for (let k = 0; k < 3; k++) { const u = this.add(WILD, d.role, { x: d.at.x + Math.cos(k * 2.1 + 0.5) * 6.4, z: d.at.z + Math.sin(k * 2.1 + 0.5) * 6.4 }); u.den = i; u.post = { x: u.x, z: u.z }; } });
@@ -359,7 +399,7 @@ export class Siege extends Sim {
   protected override closing() { /* nothing */ }
   protected override more(side: Side) {
     const folk: Folk[] = []; for (const u of this.units) if (u.alive && u.side === side && u.folk >= 0) folk.push({ id: u.id, x: round(u.x), z: round(u.z), mode: u.mode, hp: share(u), load: u.load });
-    const list: [number, number][] = []; this.stands.forEach((u, i) => { if (u.hp < maxHp(u) && this.sees(side, u)) list.push([i, u.alive ? Math.max(0.01, share(u)) : 0]); }); const st = this.stock[side]; return { folk, standing: list, people: this.people(side), free: this.idle(side).length, stock: { food: Math.floor(st.food), wood: Math.floor(st.wood), stone: Math.floor(st.stone ?? 0), flour: Math.floor(st.flour ?? 0), bread: Math.floor(st.bread ?? 0) } };
+    const list: [number, number][] = []; this.stands.forEach((u, i) => { if (u.hp < maxHp(u) && this.sees(side, u)) list.push([i, u.alive ? Math.max(0.01, share(u)) : 0]); }); const st = this.stock[side]; return { folk, standing: list, people: this.people(side), free: this.idle(side).length, stock: { food: Math.floor(st.food), wood: Math.floor(st.wood), stone: Math.floor(st.stone ?? 0), flour: Math.floor(st.flour ?? 0), bread: Math.floor(st.bread ?? 0) }, teams: [...this.teams], traitors: [...this.traitors], offers: this.offers.filter((q) => q.from === side || q.to === side).map(({ until, ...q }) => ({ ...q, left: Math.max(0, Math.ceil(until - this.time)) })) };
   }
   /** Shows the owner how many work in each place. */
   override view(side: Side): Snapshot {

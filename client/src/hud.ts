@@ -6,6 +6,7 @@ import type { Buyable, P, Role, Snapshot, Stock } from '../../shared/types.ts';
 import { btn, el } from './dom.ts';
 import { CASTLE, type Game } from './game.ts';
 import { ICON } from './icons.ts';
+import { Parley } from './parley.ts';
 import { drawValley } from './minimap.ts';
 import * as T from './text.ts';
 import { CORNER, uiOf } from './world/geo.ts';
@@ -30,6 +31,7 @@ export class Hud {
   private toasts = el('div', { class: 'toasts', 'aria-live': 'polite' }); private banner = el('div', { class: 'banner', 'aria-live': 'assertive' }); private bannerT = 0; private talk = el('div', { class: 'speech', 'aria-live': 'polite' }); private talkT = 0;
   private tipBox = el('div', { class: 'tip', role: 'tooltip' }); private uiTip = false; private boxEl = el('div', { class: 'selbox' }); private labelBox = el('div', { class: 'labels' }); private labelMap = new Map<string, HTMLElement>();
   private map = el('canvas'); private mapBg = document.createElement('canvas'); private mapT; private pings: { p: P; c: string; t: number }[] = [];
+  parley = new Parley();
   tutorial = el('div', { class: 'panel lesson' });
   modal: () => boolean = () => false;
   private game: Game | null = null;
@@ -42,8 +44,8 @@ export class Hud {
     this.goal = el('button', { type: 'button', class: 'panel goal', onclick: () => { if (this.game) this.game.follow(this.game.advice()); } }, this.goalIcon, this.goalText);
     this.map.addEventListener('pointerdown', (e) => { const go = (q: PointerEvent) => { const r = this.map.getBoundingClientRect(); this.game?.lookAt(((q.clientX - r.left) / r.width) * W - W / 2, ((q.clientY - r.top) / r.height) * H - H / 2); }; go(e); this.map.setPointerCapture(e.pointerId); this.map.onpointermove = go; this.map.onpointerup = () => { this.map.onpointermove = null; }; });
     this.root.append(this.labelBox, this.boxEl,
-      el('div', { class: 'corner' }, el('div', { class: 'panel top' }, el('div', { class: 'purse', 'data-tip': tr('Zboże') }, el('i', { html: ICON.food }), this.food), this.flourPurse, this.breadPurse, el('div', { class: 'purse', 'data-tip': tr('Drewno') }, el('i', { html: ICON.wood }), this.wood), this.stonePurse, el('div', { class: 'purse', 'data-tip': tr('Twoi ludzie') }, el('i', { html: ICON.unknown }), this.people), this.freePurse, this.boon, this.clock, this.sky, this.hams), this.goal, this.tutorial, this.toasts),
-      el('div', { class: 'menus' }, document.fullscreenEnabled ? btn('', () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => {}); }, 'icon', { 'aria-label': tr('Pełny ekran'), 'data-tip': tr('Pełny ekran'), html: ICON.full }) : null, btn('', openMenu, 'icon', { 'aria-label': tr('Menu'), html: ICON.menu })),
+      el('div', { class: 'corner' }, el('div', { class: 'panel top' }, el('div', { class: 'purse', 'data-tip': tr('Zboże') }, el('i', { html: ICON.food }), this.food), this.flourPurse, this.breadPurse, el('div', { class: 'purse', 'data-tip': tr('Drewno') }, el('i', { html: ICON.wood }), this.wood), this.stonePurse, el('div', { class: 'purse', 'data-tip': tr('Twoi ludzie') }, el('i', { html: ICON.unknown }), this.people), this.freePurse, this.boon, this.clock, this.sky, this.hams), this.goal, this.tutorial, this.parley.cards, this.toasts),
+      this.parley.sheet, el('div', { class: 'menus' }, this.parley.button, document.fullscreenEnabled ? btn('', () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => {}); }, 'icon', { 'aria-label': tr('Pełny ekran'), 'data-tip': tr('Pełny ekran'), html: ICON.full }) : null, btn('', openMenu, 'icon', { 'aria-label': tr('Menu'), html: ICON.menu })),
       el('div', { class: 'fightbox', hidden: '' }, this.bat, el('button', { type: 'button', class: 'panel flee', 'aria-label': tr('Odwrót'), 'data-tip': tr('Odwrót pod zamek (R)'), html: ICON.flee, onclick: () => this.game?.retreat() })),
       el('div', { class: 'dock' }, this.idle, el('div', { class: 'panel map' }, this.map)), this.pick, this.keep, el('div', { class: 'forge' }, this.works, el('div', { class: 'panel shop' }, ...this.shop)), this.banner, this.tipBox);
     this.pick.append(el('div', { class: 'chips' }), this.orders); this.keep.hidden = true;
@@ -53,7 +55,7 @@ export class Hud {
     this.root.addEventListener('pointerout', (e) => { const t = (e.target as HTMLElement).closest?.('[data-tip]'), to = e.relatedTarget as Element | null; if (t && !t.contains(to)) { this.uiTip = false; this.tipBox.classList.remove('on'); } });
   }
   show(on: boolean) { this.root.hidden = !on; }
-  bind(g: Game | null) { this.game = g; clearTimeout(this.talkT); this.talk.classList.remove('on'); if (g) { this.mapT = drawValley(this.mapBg, 440); this.hamlets = HAMLETS.map(() => el('i', { class: 'ham', html: ICON.pennant })); this.hams.replaceChildren(...this.hamlets); this.works.hidden = this.breadPurse.hidden = this.flourPurse.hidden = this.stonePurse.hidden = this.freePurse.hidden = !g.siege; this.shop[0].hidden = g.siege; for (const i of [4, 5, 6]) this.shop[i].hidden = !g.siege; const key = this.chips.get('king'); if (key) { key.setAttribute('aria-label', T.MANY.king); key.dataset.tip = tr('Tylko {who} (Shift: bez nich)', { who: T.MANY.king.toLowerCase() }); } { const i = QUICK.findIndex(([k]) => k === 'guard'); this.quick[i].dataset.tip = `${g.realms[g.me].look.queen ? tr('Strzeż królowej') : tr('Strzeż króla')} (G)`; } this.shop.forEach((b, i) => { b.children[1].replaceWith(price(wage(BUY[i], g.siege))); b.dataset.tip = `${T.ROLE[BUY[i]]}. ${(g.siege && T.SIEGE_SKILL[BUY[i]]) || T.SKILL[BUY[i]]}`; }); } this.labelMap.forEach((c) => c.remove()); this.labelMap.clear(); this.placeMap.forEach((c) => c.remove()); this.placeMap.clear(); this.toasts.replaceChildren(); this.banner.className = 'banner'; this.tutorial.hidden = true; this.uiTip = false; this.tip(null); this.pings = []; this.keepKey = ''; this.pick.hidden = this.keep.hidden = true; this.root.classList.toggle('left-side', g !== null); }
+  bind(g: Game | null) { this.game = g; this.parley.bind(g); clearTimeout(this.talkT); this.talk.classList.remove('on'); if (g) { this.mapT = drawValley(this.mapBg, 440); this.hamlets = HAMLETS.map(() => el('i', { class: 'ham', html: ICON.pennant })); this.hams.replaceChildren(...this.hamlets); this.works.hidden = this.breadPurse.hidden = this.flourPurse.hidden = this.stonePurse.hidden = this.freePurse.hidden = !g.siege; this.shop[0].hidden = g.siege; for (const i of [4, 5, 6]) this.shop[i].hidden = !g.siege; const key = this.chips.get('king'); if (key) { key.setAttribute('aria-label', T.MANY.king); key.dataset.tip = tr('Tylko {who} (Shift: bez nich)', { who: T.MANY.king.toLowerCase() }); } { const i = QUICK.findIndex(([k]) => k === 'guard'); this.quick[i].dataset.tip = `${g.realms[g.me].look.queen ? tr('Strzeż królowej') : tr('Strzeż króla')} (G)`; } this.shop.forEach((b, i) => { b.children[1].replaceWith(price(wage(BUY[i], g.siege))); b.dataset.tip = `${T.ROLE[BUY[i]]}. ${(g.siege && T.SIEGE_SKILL[BUY[i]]) || T.SKILL[BUY[i]]}`; }); } this.labelMap.forEach((c) => c.remove()); this.labelMap.clear(); this.placeMap.forEach((c) => c.remove()); this.placeMap.clear(); this.toasts.replaceChildren(); this.banner.className = 'banner'; this.tutorial.hidden = true; this.uiTip = false; this.tip(null); this.pings = []; this.keepKey = ''; this.pick.hidden = this.keep.hidden = true; this.root.classList.toggle('left-side', g !== null); }
 
   update(s: Snapshot, g: Game) {
     this.food.textContent = String(s.stock.food); this.wood.textContent = String(s.stock.wood); this.clock.textContent = T.time(s.time);
@@ -66,7 +68,7 @@ export class Hud {
     const full = g.siege ? !s.free : s.units.length + s.queue.length >= s.limit;
     BUY.forEach((r, i) => { const b = this.shop[i], c = wage(r, g.siege), q = s.queue.filter((v) => v.role === r); b.disabled = full || (idle && r !== 'peasant') || s.stock.food < (c.food ?? 0) || s.stock.wood < (c.wood ?? 0) || (s.stock.bread ?? 0) < (c.bread ?? 0); b.dataset.n = q.length ? String(q.length) : ''; (b.lastElementChild as HTMLElement).style.width = q.length ? `${(1 - Math.max(0, q[0].left) / (CFG.spawnTime - s.castle)) * 100}%` : '0'; });
     const free = s.zone === null ? s.units.filter((v) => v.role === 'peasant' && v.site === null && v.mode === 'idle').length : 0; this.idle.hidden = !free; if (free) this.idle.lastElementChild!.textContent = String(free);
-    this.selection(s, g); this.battle(g); this.drawMap(s, g);
+    this.parley.update(s, g); this.selection(s, g); this.battle(g); this.drawMap(s, g);
   }
 
   private selection(s: Snapshot, g: Game) {

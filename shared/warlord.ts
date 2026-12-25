@@ -1,7 +1,7 @@
 import { CFG } from './config.ts';
 import { CASTLES, HAMLETS, HOMES, dist, useMap } from './map.ts';
-import { course, fits, isWall, priceOf, snap, type Thing } from './siege.ts';
-import type { Build, Buyable, Lord, MyUnit, Order, P, Role, Side, Snapshot } from './types.ts';
+import { allies, course, fits, isWall, priceOf, snap, type Thing } from './siege.ts';
+import type { Bag, Build, Buyable, Goods, Lord, MyUnit, Order, P, Role, Side, Snapshot } from './types.ts';
 
 type Plan = { kind: Build; x: number; z: number } | { kind: 'wall'; a: [number, number]; b: [number, number] } | { kind: 'stone' };
 /**
@@ -36,7 +36,28 @@ export class Warlord {
 
   due(time: number) { return time >= this.next; }
   think(s: Snapshot): Order[] {
-    if (s.time < this.next) return []; this.duo = s.out.length < 3; useMap(this.duo ? 'realm' : 'crown'); { const c = CASTLES[this.side], left = this.foes.filter((q) => !s.out[q]); if (!left.length) return []; if (!left.includes(this.foe)) this.war = null; if (!this.war) this.foe = left.sort((p, q) => dist(CASTLES[p], c) - dist(CASTLES[q], c) + (this.rnd() - 0.5) * 40)[0]; } const easy = this.level === 'easy', out: Order[] = []; this.next = s.time + (easy ? 3 : 1.2) + this.rnd() * 0.5;
+    if (s.time < this.next) return []; if (s.teams) this.foes = s.teams.map((_, q) => q as Side).filter((q) => s.teams![q] !== s.teams![this.side]); const talk = this.parley(s); return [...talk, ...this.rule(s)];
+  }
+  /** Sides played by other bots. Bots answer everybody, but they only ever address people. */
+  kin: Side[] = []; private ask = 0; private heard = new Set<number>();
+  /** What one piece is worth to somebody who has `have` of it. */
+  private worth(k: Goods, have: number) { return ({ food: 1, wood: 1.4, stone: 1.7, flour: 1.6, bread: 2.2 }[k]) * (have < 40 ? 1.5 : have > 400 ? 0.5 : have > 200 ? 0.75 : 1); }
+  private parley(s: Snapshot): Order[] {
+    const out: Order[] = [], st = s.stock as Record<Goods, number>, sum = (b: Bag) => (Object.keys(b) as Goods[]).reduce((n, k) => n + b[k]! * this.worth(k, st[k] ?? 0), 0);
+    for (const o of s.offers ?? []) {
+      // He takes a few seconds to think, and thinks only once.
+      if (o.to !== this.side || o.left > CFG.siege.offer - 3 || this.heard.has(o.id)) continue; this.heard.add(o.id); const liar = !!s.traitors?.includes(o.from);
+      if (o.kind === 'pact') { out.push({ t: 'answer', id: o.id, yes: !liar && this.rnd() < (s.time < 60 ? 0.35 : 0.7) }); continue; }
+      const spare = (Object.keys(o.want) as Goods[]).every((k) => (st[k] ?? 0) - o.want[k]! >= (k === 'food' ? 40 : 10)); out.push({ t: 'answer', id: o.id, yes: spare && sum(o.give) >= sum(o.want) * (this.foes.includes(o.from) ? (liar ? 1.8 : 1.25) : 0.9) });
+    }
+    if (!this.ask) this.ask = 200 + this.rnd() * 200; if (s.time < this.ask) return out; this.ask = s.time + 240 + this.rnd() * 240;
+    const folk = s.out.map((_, q) => q as Side).filter((q) => q !== this.side && !s.out[q] && !this.kin.includes(q)); if (!folk.length) return out; const to = folk[Math.floor(this.rnd() * folk.length)];
+    if (s.teams && allies(this.side, to, s.teams, s.out) && !s.traitors?.includes(to) && this.rnd() < 0.5) { out.push({ t: 'pact', to }); return out; }
+    const all = (['food', 'wood', 'stone', 'bread'] as Goods[]).sort((a, b) => (st[b] ?? 0) - (st[a] ?? 0)), much = all[0], few = all[3]; if ((st[much] ?? 0) > 160 && (st[few] ?? 0) < 60) out.push({ t: 'offer', to, give: { [much]: 60 }, want: { [few]: Math.max(10, Math.round((60 * this.worth(much, 100)) / this.worth(few, 100) / 10) * 10) } });
+    return out;
+  }
+  private rule(s: Snapshot): Order[] {
+    this.duo = s.out.length < 3; useMap(this.duo ? 'realm' : 'crown'); { const c = CASTLES[this.side], left = this.foes.filter((q) => !s.out[q]); if (!left.length) return []; if (!left.includes(this.foe)) this.war = null; if (!this.war) this.foe = left.sort((p, q) => dist(CASTLES[p], c) - dist(CASTLES[q], c) + (this.rnd() - 0.5) * 40)[0]; } const easy = this.level === 'easy', out: Order[] = []; this.next = s.time + (easy ? 3 : 1.2) + this.rnd() * 0.5;
     const king = s.units.find((u) => u.role === 'king'); if (!king) return out;
     const home = HOMES[this.side], yard = CASTLES[this.side], bows = s.units.filter((u) => u.role === 'archer'), men = [...s.units.filter((u) => FIGHT.includes(u.role)), ...bows.slice(6)], lads = s.units.filter((u) => u.role === 'ladder'), rams = s.units.filter((u) => u.role === 'ram'), foes = s.foes.filter((f) => f.role !== 'wolf' && f.role !== 'troll'), own = s.towers.filter((t) => t.side === this.side); s = { ...s, towers: s.towers.filter((t) => t.side === this.side || this.foes.includes(t.side)) };
     this.build(s, own, out); this.buy(s, men.length, rams.length, bows.length, lads.length, own, out); this.garrison(s, bows.slice(0, 6), own, foes, out);

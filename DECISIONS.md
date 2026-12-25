@@ -98,3 +98,6 @@ Even against even, 40 matches: blue 55%, red 45%, within the noise of this sampl
 - **A look is only a look.** Colours, hair, extras and the queen change no number. Under the hood everybody is alike, whatever was chosen.
 - **Rings on the ground only under the pointer and the selected.** A ring under everybody made people look like tokens.
 - **Rival buildings are seen from farther away than people** (`sightHouse`).
+- **Diplomacy only in the stronghold mode.** Allies see each other's people, and in the hoods mode that would give the king away. Goods can go to anybody, rivals included. An alliance needs one side that stands alone and somebody left to fight, so the match always has an end.
+- **Betrayal costs the whole army, and nothing says so.** The soldiers go over to the betrayed ally and turn on their old king after a few seconds. The page only asks "Na pewno?"; do not add a hint to the panel, the rules or the README. That surprise was asked for.
+- **Bots answer everybody and address only people.** They weigh goods by what they are short of, want a margin from rivals and never trust anybody who has betrayed once.
