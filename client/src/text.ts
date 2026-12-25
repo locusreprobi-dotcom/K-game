@@ -2,20 +2,20 @@ import { MAP } from '../../shared/map.ts';
 import type { GameMode, Boon, EndReason, Role } from '../../shared/types.ts';
 
 /** Every sentence the players read. */
-export const ROLE: Record<Role, string> = { king: 'Król', knight: 'Rycerz', thief: 'Szpieg', witch: 'Wiedźma', peasant: 'Chłop', tower: 'Strażnica', wall: 'Mur', trap: 'Wilczy dół', wolf: 'Dziki zwierz', troll: 'Troll', gate: 'Brama', barracks: 'Koszary', cottage: 'Chata', house: 'Dom', lair: 'Jaskinia bestii', ram: 'Taran' };
-export const ROLE_ACC: Record<Role, string> = { king: 'króla', knight: 'rycerza', thief: 'szpiega', witch: 'wiedźmę', peasant: 'chłopa', tower: 'strażnicę', wall: 'mur', trap: 'wilczy dół', wolf: 'wilka', troll: 'trolla', gate: 'bramę', barracks: 'koszary', cottage: 'chatę', house: 'dom', lair: 'jaskinię', ram: 'taran' };
-export const MANY: Record<Role, string> = { king: 'Król', knight: 'Rycerze', thief: 'Szpiedzy', witch: 'Wiedźmy', peasant: 'Chłopi', tower: 'Strażnice', wall: 'Mury', trap: 'Wilcze doły', wolf: 'Wilki', troll: 'Trolle', gate: 'Bramy', barracks: 'Koszary', cottage: 'Chaty', house: 'Domy', lair: 'Jaskinie', ram: 'Tarany' };
+export const ROLE: Record<Role, string> = { king: 'Król', knight: 'Rycerz', thief: 'Szpieg', witch: 'Wiedźma', peasant: 'Chłop', tower: 'Strażnica', wall: 'Mur', trap: 'Wilczy dół', wolf: 'Dziki zwierz', troll: 'Troll', gate: 'Brama', barracks: 'Koszary', cottage: 'Chata', house: 'Dom', lair: 'Jaskinia bestii', ram: 'Taran', hut: 'Chata drwala', farm: 'Farma', quarry: 'Kamieniołom' };
+export const ROLE_ACC: Record<Role, string> = { king: 'króla', knight: 'rycerza', thief: 'szpiega', witch: 'wiedźmę', peasant: 'chłopa', tower: 'strażnicę', wall: 'mur', trap: 'wilczy dół', wolf: 'wilka', troll: 'trolla', gate: 'bramę', barracks: 'koszary', cottage: 'chatę', house: 'dom', lair: 'jaskinię', ram: 'taran', hut: 'chatę drwala', farm: 'farmę', quarry: 'kamieniołom' };
+export const MANY: Record<Role, string> = { king: 'Król', knight: 'Rycerze', thief: 'Szpiedzy', witch: 'Wiedźmy', peasant: 'Chłopi', tower: 'Strażnice', wall: 'Mury', trap: 'Wilcze doły', wolf: 'Wilki', troll: 'Trolle', gate: 'Bramy', barracks: 'Koszary', cottage: 'Chaty', house: 'Domy', lair: 'Jaskinie', ram: 'Tarany', hut: 'Chaty drwali', farm: 'Farmy', quarry: 'Kamieniołomy' };
 export const SKY = { sun: 'Pogodnie', rain: 'Deszcz zmywa ślady', fog: 'Mgła: widać bliżej', storm: 'Burza zmywa ślady' } as const;
 /** The one thing each role is for. */
 export const SKILL: Record<Role, string> = {
-  king: 'Gdy zginie, przegrywasz.', knight: 'Zmiata wszystkich dookoła.', thief: 'Zagląda pod kaptury i dźga zajętych walką.', witch: 'Zrzuca ogień na całą grupę.', peasant: 'Zbiera i buduje.', tower: 'Strzela do wrogów w zasięgu.', wall: 'Przepuszcza tylko swoich.', trap: 'Rywal go nie widzi.', wolf: 'Pilnuje leża. ', troll: 'Bije mocno, ale strzeże skarbu. ', gate: 'Przepuszcza Twoich ludzi, zatrzymuje obcych.', barracks: 'Tu najmujesz żołnierzy.', cottage: 'Miejsce dla 8 ludzi.', house: 'Mieszka tu jeden pracownik wioski.', lair: 'Zburz ją, a bestie nie wrócą.', ram: 'Kruszy mury i domy. Ludzi nie rusza.',
+  king: 'Gdy zginie, przegrywasz.', knight: 'Zmiata wszystkich dookoła.', thief: 'Zagląda pod kaptury i dźga zajętych walką.', witch: 'Zrzuca ogień na całą grupę.', peasant: 'Zbiera i buduje.', tower: 'Strzela do wrogów w zasięgu.', wall: 'Przepuszcza tylko swoich.', trap: 'Rywal go nie widzi.', wolf: 'Pilnuje leża. ', troll: 'Bije mocno, ale strzeże skarbu. ', gate: 'Przepuszcza Twoich ludzi, zatrzymuje obcych.', barracks: 'Tu najmujesz żołnierzy.', cottage: 'Miejsce dla 8 ludzi.', house: 'Mieszka tu jeden pracownik wioski.', lair: 'Zburz ją, a bestie nie wrócą.', ram: 'Kruszy mury i domy. Ludzi nie rusza.', hut: 'Drwal ścina drzewa. Stawiaj blisko lasu.', farm: 'Dwoje ludzi uprawia zboże.', quarry: 'Tylko na jasnych skałach. Daje kamień.',
 };
 /** The same people do other things in the stronghold mode. */
-export const SIEGE_SKILL: Partial<Record<Role, string>> = { thief: 'Dźga zajętych walką i widzi wilcze doły.', tower: 'Baszta z łucznikami.', wall: 'Zatrzymuje wszystkich. Przeciągnij od rogu do rogu.' };
+export const SIEGE_SKILL: Partial<Record<Role, string>> = { thief: 'Dźga zajętych walką i widzi wilcze doły.', tower: 'Baszta z łucznikami.', peasant: 'Sam przychodzi i sam znajduje pracę.', wall: 'Zatrzymuje wszystkich. Przeciągnij od rogu do rogu.' };
 const REALM = ['Wrzosowa Wioska', 'Jesienna Wioska', 'Śnieżna Wioska', 'Lodowa Wioska', 'Gliniana Wioska', 'Palmowa Wioska', 'Bagienna Wioska', 'Olchowa Wioska'];
 export const hamlet = (i: number) => (MAP === 'realm' ? REALM : HAMLET)[i];
 const HAMLET = ['Lipowa Wioska', 'Wyspa', 'Gliniana Wioska', 'Śnieżna Wioska', 'Bagienna Wioska', 'Lodowy Przysiółek', 'Olchowy Przysiółek'];
-export const DENIED = { food: 'Za mało zboża', wood: 'Za mało drewna', limit: 'Brak miejsca dla ludzi', barracks: 'Najpierw postaw koszary', place: 'Tu nie można budować', many: 'Więcej już nie można' };
+export const DENIED = { food: 'Za mało zboża', wood: 'Za mało drewna', limit: 'Brak miejsca dla ludzi', barracks: 'Najpierw postaw koszary', stone: 'Za mało kamienia', hands: 'Brak wolnych ludzi. Postaw chatę', place: 'Tu nie można budować', many: 'Więcej już nie można' };
 export const BOON: Record<Boon, [string, string]> = { might: ['Dar siły', 'Twoi ludzie biją mocniej'], swift: ['Dar szybkości', 'Twoi ludzie biegną szybciej'], sight: ['Dar wzroku', 'Widzisz wszystkich w dolinie'] };
 export const BOON_COLOR: Record<Boon, string> = { might: '#ff8a5c', swift: '#7fe0ff', sight: '#ffe27a' };
 export const REASON: Record<EndReason, [string, string]> = {
@@ -48,6 +48,7 @@ export const LEVEL_INFO = { light: 'szybciej zbierasz, mocniej bijesz, więcej w
 
 export const MODE: Record<GameMode, [string, string]> = { siege: ['Twierdza', 'Budujesz zamek od zera, wioski pracują dla Ciebie, a mury kruszy taran.'], hoods: ['Kaptury', 'Szukasz króla ukrytego wśród ludzi w kapturach.'] };
 export const SIEGE_RULES = [
-  'Zaczynasz z wieżą i spichlerzem. Tych dwóch budowli nie da się zburzyć.', 'Wioskę zajmuje postać, która postoi w niej 8 sekund bez wroga.', 'Zajęta wioska pracuje sama: mieszkańcy noszą zboże i drewno do Twojego spichlerza.', 'Każdy dom, taran i budynek można zniszczyć. Bez domu nie ma pracownika.',
-  'Mur zatrzymuje wszystkich, także Twoich ludzi. Zostaw bramę.', 'Żołnierzy najmujesz w koszarach, a chata daje miejsce dla 8 ludzi.', 'Taran kruszy mury. Zwykły żołnierz robi to pięć razy wolniej.', 'Jaskinię bestii można zburzyć. Dostaniesz zapasy i wolne miejsce.',
+  'Zaczynasz z wieżą i spichlerzem. Tych dwóch budowli nie da się zburzyć.', 'Budujesz na siatce, w dowolnym miejscu, które widzisz. Budynki powstają same.', 'Ludzie przychodzą do zamku, póki mają miejsce i zboże. Chata daje miejsce dla 8 osób.', 'Każdy sam znajduje pracę w chacie drwala, na farmie albo w kamieniołomie.',
+  'Wolny człowiek z ogniska może zostać żołnierzem w koszarach.', 'Wszyscy jedzą zboże. Gdy go zabraknie, ludzie odchodzą.', 'Kamień wzmacnia mury i baszty. Kamieniołom stoi tylko na jasnych skałach.', 'Zajęta wioska pracuje dla Ciebie sama.',
+  'Mur zatrzymuje wszystkich, także Twoich. Zostaw bramę.', 'Taran kruszy mury pięć razy szybciej niż żołnierz.',
 ];

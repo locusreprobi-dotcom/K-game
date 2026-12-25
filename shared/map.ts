@@ -28,6 +28,9 @@ export function fromCastle(side: Side, p: P): P {
 }
 export const inCastle = (side: Side, p: P) => { const l = toCastle(side, p); return Math.abs(l.x) < CASTLE_R && Math.abs(l.z) < CASTLE_R; };
 export const gate = (side: Side, out = 13) => fromCastle(side, { x: 0, z: out });
+/** Outcrops of stone in the realm, the only places for a quarry. */
+export let ROCKS: P[] = [];
+export const ROCK_R = 7;
 /** The green in front of each castle: matches start here, and nobody can be attacked here early on. */
 export const HOME_R = 14;
 export let HOMES: P[] = [];
@@ -182,7 +185,7 @@ function finish(half: House[], roads: P[][]) {
   LAMPS = [...L, ...L.map(mirror)];
 }
 function valley() {
-  W = 384; H = 288; bends = [9, 32]; isle = 30; ISLE = 1; GRANARIES = [];
+  W = 384; H = 288; bends = [9, 32]; isle = 30; ISLE = 1; GRANARIES = []; ROCKS = [];
   CASTLES = [{ x: -116, z: -82, rot: 0.86 }, { x: 116, z: 82, rot: 0.86 + Math.PI }]; HOMES = [gate(0, 24), gate(1, 24)];
   // Seven villages: one near each castle, the island, one farther out on each bank, and one at each far end of the river.
   HAMLETS = [{ x: -46, z: -64 }, { x: 0, z: 0 }, { x: 46, z: 64 }, { x: 34, z: -75 }, { x: -34, z: 75 }, { x: 94, z: -120 }, { x: -94, z: 120 }]; VILLAGE_R = [17, 16, 17, 15, 15, 15, 15];
@@ -229,7 +232,7 @@ function realm() {
   CASTLES = [{ x: -140, z: -96, rot: 0 }, { x: 140, z: 96, rot: Math.PI }]; HOMES = [gate(0, 7), gate(1, 7)]; GRANARIES = both([{ x: -120, z: -100 }]);
   // First the villages of the north-west bank, then their twins across the river.
   HAMLETS = both([{ x: -84, z: -28 }, { x: -206, z: -6 }, { x: -20, z: -116 }, { x: 92, z: -146 }]); VILLAGE_R = HAMLETS.map(() => 15);
-  FIELDS = both([field(-186, -94, 22, 16, 0, false), field(-54, -10, 18, 12, 0.1, false), field(124, -160, 20, 12, 0, false)]).map((f) => ({ ...f }));
+  FIELDS = both([field(-54, -10, 18, 12, 0.1, false), field(124, -160, 20, 12, 0, false)]).map((f) => ({ ...f }));
   BRIDGES = [0, -105, 105, -210, 210].map((u) => ({ ...bridge(u, bend(u)), w: 8, len: 18 }));
   LANDS = [
     { x: -140, z: -96, b: 'meadow' }, { x: -104, z: -70, b: 'meadow' }, { x: -190, z: -100, b: 'meadow' }, { x: -160, z: -150, b: 'meadow' }, { x: -90, z: -120, b: 'meadow' }, { x: -84, z: -24, b: 'heath' }, { x: -40, z: -50, b: 'heath' }, { x: -206, z: -10, b: 'autumn' }, { x: -196, z: 40, b: 'autumn' }, { x: -150, z: 0, b: 'autumn' }, { x: -130, z: 60, b: 'autumn' },
@@ -238,7 +241,8 @@ function realm() {
   ];
   const F: (P & { r: number })[] = [{ x: -132, z: -154, r: 13 }, { x: -210, z: -146, r: 14 }, { x: -214, z: 34, r: 13 }, { x: 10, z: -146, r: 13 }, { x: 46, z: -88, r: 12 }, { x: -150, z: 38, r: 12 }], G: [Grove, Grove][] = [['oak', 'palm'], ['birch', 'palm'], ['autumn', 'pine'], ['snow', 'dead'], ['snow', 'blossom'], ['autumn', 'palm']];
   FORESTS = [...F.map((f, i) => ({ ...f, grove: G[i][0] })), ...F.map((f, i) => ({ ...mirror(f), r: f.r, grove: G[i][1] }))]; NEAR_WOOD = [FIELDS.length, FIELDS.length + F.length];
-  PACKS = both([{ x: -66, z: -88 }, { x: -168, z: 84 }, { x: 24, z: -58 }]);
+  ROCKS = both([{ x: -192, z: -84 }, { x: -148, z: -8 }, { x: 60, z: -112 }]);
+  PACKS = both([{ x: -58, z: -88 }, { x: -168, z: 84 }, { x: 24, z: -58 }]);
   // Four houses around every square, open to the roads.
   const half = [0, 1, 2, 3].flatMap((i) => [40, 130, 220, 310].map((a, k) => round(HAMLETS[i], a + [8, 0, 0, 12][i], 10.6, k % 2 ? 1 : 3)));
   const roads = [
@@ -250,12 +254,12 @@ function realm() {
   finish(half, roads);
 }
 
-const grab = () => ({ W, H, CASTLES, HOMES, GRANARIES, HAMLETS, ISLE, FIELDS, RUINS, VILLAGE_R, HOUSES, bends, isle, BRIDGES, LANDS, FORESTS, NEAR_WOOD, SITES, ROADS, GATES, LAMPS, WONDERS, SHRINES, DENS, PACKS });
+const grab = () => ({ W, H, CASTLES, HOMES, GRANARIES, HAMLETS, ISLE, FIELDS, RUINS, VILLAGE_R, HOUSES, bends, isle, BRIDGES, LANDS, FORESTS, NEAR_WOOD, SITES, ROADS, GATES, LAMPS, WONDERS, SHRINES, DENS, PACKS, ROCKS });
 const known = new Map<MapId, ReturnType<typeof grab>>(), followers: (() => void)[] = [];
 /** Makes a land the current one. Costs nothing when it already is. */
 export function useMap(id: MapId): MapId {
   if (id === MAP && known.has(id)) return id; MAP = id; const m = known.get(id);
-  if (m) ({ W, H, CASTLES, HOMES, GRANARIES, HAMLETS, ISLE, FIELDS, RUINS, VILLAGE_R, HOUSES, bends, isle, BRIDGES, LANDS, FORESTS, NEAR_WOOD, SITES, ROADS, GATES, LAMPS, WONDERS, SHRINES, DENS, PACKS } = m);
+  if (m) ({ W, H, CASTLES, HOMES, GRANARIES, HAMLETS, ISLE, FIELDS, RUINS, VILLAGE_R, HOUSES, bends, isle, BRIDGES, LANDS, FORESTS, NEAR_WOOD, SITES, ROADS, GATES, LAMPS, WONDERS, SHRINES, DENS, PACKS, ROCKS } = m);
   else { if (id === 'valley') valley(); else realm(); known.set(id, grab()); }
   for (const f of followers) f(); return id;
 }

@@ -31,9 +31,9 @@ interface Trace extends P { a: number; king: boolean; born: number; side: Side; 
 /** Beasts belong to a third party that never gets a view. */
 export const WILD = 2 as unknown as Side;
 const F = CFG.fort, BEAST = new Set<Role>(['wolf', 'troll']);
-export const BUILT: ReadonlySet<Role> = new Set<Role>(['tower', 'wall', 'trap', 'gate', 'barracks', 'cottage', 'house', 'lair']);
+export const BUILT: ReadonlySet<Role> = new Set<Role>(['tower', 'wall', 'trap', 'gate', 'barracks', 'cottage', 'house', 'lair', 'hut', 'farm', 'quarry']);
 /** Nobody attacks these on their own; it takes an order. */
-const QUIET = new Set<Role>(['wall', 'trap', 'troll', 'gate', 'barracks', 'cottage', 'house', 'lair']);
+const QUIET = new Set<Role>(['wall', 'trap', 'troll', 'gate', 'barracks', 'cottage', 'house', 'lair', 'hut', 'farm', 'quarry']);
 export const isPerson = (r: Role) => !BUILT.has(r) && !BEAST.has(r);
 export type Work = TowerView['kind'];
 export const other = (s: Side): Side => (s === 0 ? 1 : 0);
@@ -176,8 +176,8 @@ export class Sim {
   /** Where walls may stand: anywhere people can walk, roads included, but not on bridges or squares. */
   static badWall(p: P): boolean { return solid(p) || blocked(p) || bank(p) < 0.4 || !!onBridge(p, 1.5) || HAMLETS.some((h) => dist(h, p) < 4) || HOMES.some((h) => dist(h, p) < 3); }
   protected pay1(side: Side, c: Partial<Stock>): boolean {
-    const s = this.stock[side]; for (const k of ['food', 'wood'] as Goods[]) if (s[k] < (c[k] ?? 0)) { this.emit(side, { e: 'denied', why: k }); return false; }
-    s.food -= c.food ?? 0; s.wood -= c.wood ?? 0; return true;
+    const s = this.stock[side]; for (const k of ['food', 'wood', 'stone'] as Goods[]) if ((s[k] ?? 0) < (c[k] ?? 0)) { this.emit(side, { e: 'denied', why: k }); return false; }
+    s.food -= c.food ?? 0; s.wood -= c.wood ?? 0; if (c.stone) s.stone = (s.stone ?? 0) - c.stone; return true;
   }
   protected begun(side: Side, role: Work, p: P): Unit { const t = this.add(side, role, p); t.x = p.x; t.z = p.z; t.built = 0; t.hp = maxHp(t) * 0.15; return t; }
   protected found(side: Side, p: P, what: 'tower' | 'trap'): Unit | null {
@@ -230,7 +230,7 @@ export class Sim {
     const cost = CFG.cost[role], s = this.stock[side];
     if (cost === undefined) return;
     if (this.alive(side).length + this.queue[side].length >= this.limit(side)) return this.emit(side, { e: 'denied', why: 'limit' });
-    for (const k of ['food', 'wood'] as Goods[]) if (s[k] < cost[k]) return this.emit(side, { e: 'denied', why: k });
+    for (const k of ['food', 'wood'] as const) if (s[k] < cost[k]) return this.emit(side, { e: 'denied', why: k });
     s.food -= cost.food; s.wood -= cost.wood;
     this.queue[side].push({ role, left: CFG.spawnTime - this.forts[side] });
   }
@@ -257,7 +257,7 @@ export class Sim {
   protected homeSight(): number { return CFG.visionHome; }
   /** How far people see in this weather. */
   sight() { return CFG.visionUnit * (this.weather === 'fog' ? CFG.fogSight : 1); }
-  protected near(side: Side, p: P, r: number) { return this.units.some((u) => u.alive && u.side === side && isPerson(u.role) && dist(u, p) < r); }
+  protected near(side: Side, p: P, r: number) { return this.units.some((u) => u.alive && u.side === side && u.folk < 0 && isPerson(u.role) && dist(u, p) < r); }
   hidden(u: Unit) { return u.still >= CFG.ambushStill && forestAt(u) >= 0 && u.masked; }
   protected visibleTo(side: Side, u: Unit) {
     if (u.role === 'trap') return this.units.some((q) => q.alive && q.side === side && q.role === 'thief' && dist(q, u) < CFG.spy);
@@ -349,7 +349,7 @@ export class Sim {
   }
   protected open(side: Side, c: P) {
     const roll = this.rnd(), at = { x: round(c.x), z: round(c.z) };
-    if (roll < 0.6) { const kind: Goods = roll < 0.3 ? 'food' : 'wood'; this.stock[side][kind] += CFG.chest.goods; this.earned[side] += CFG.chest.goods; this.emit(side, { e: 'chest', ...at, gift: kind, n: CFG.chest.goods }); }
+    if (roll < 0.6) { const kind: Goods = roll < 0.3 ? 'food' : 'wood'; this.stock[side][kind]! += CFG.chest.goods; this.earned[side] += CFG.chest.goods; this.emit(side, { e: 'chest', ...at, gift: kind, n: CFG.chest.goods }); }
     else if (roll < 0.75 && this.alive(side).length < this.limit(side)) { this.add(side, 'knight', { x: c.x + 1.8, z: c.z + 1.2 }); this.emit(side, { e: 'chest', ...at, gift: 'knight', n: 1 }); }
     else if (roll < 0.87) { this.emit(side, { e: 'chest', ...at, gift: 'boon', n: 1 }); this.bless(side); }
     else { for (const k of [-1, 1]) { const u = this.add(WILD, 'wolf', { x: c.x + k * 3.5, z: c.z + 1 }); u.post = { x: u.x, z: u.z }; } this.emit(side, { e: 'chest', ...at, gift: 'wolves', n: 2 }); }
@@ -514,7 +514,7 @@ export class Sim {
     this.pay(u.side, u.load, u.amount, u, false); u.load = null; u.amount = 0;
     if (u.site !== null && !u.target) this.go(u, spot(SITES[u.site], u.id));
   }
-  protected pay(side: Side, kind: Goods, n: number, p: P, loot: boolean) { this.stock[side][kind] += n; this.earned[side] += n; this.emit(side, { e: 'gain', x: round(p.x), z: round(p.z), n, kind, loot }); }
+  protected pay(side: Side, kind: Goods, n: number, p: P, loot: boolean) { this.stock[side][kind] = (this.stock[side][kind] ?? 0) + n; this.earned[side] += n; this.emit(side, { e: 'gain', x: round(p.x), z: round(p.z), n, kind, loot }); }
 
   // ---------- fighting ----------
   /** Archers on the castle walls shoot at rivals who come close. */
@@ -658,7 +658,7 @@ export class Sim {
     };
   }
   /** What only some modes have. */
-  protected more(_: Side): Pick<Snapshot, 'folk' | 'standing'> { return { folk: [], standing: [] }; }
+  protected more(_: Side): Pick<Snapshot, 'folk' | 'standing' | 'people' | 'free'> & { stock?: Stock } { return { folk: [], standing: [], people: 0, free: 0 }; }
 }
 
 export const share = (u: Unit) => round(Math.max(0, u.hp) / maxHp(u));

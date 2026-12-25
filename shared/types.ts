@@ -1,13 +1,14 @@
 export type Side = 0 | 1;
-export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower' | 'wall' | 'trap' | 'wolf' | 'troll' | 'gate' | 'barracks' | 'cottage' | 'house' | 'lair' | 'ram';
+export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower' | 'wall' | 'trap' | 'wolf' | 'troll' | 'gate' | 'barracks' | 'cottage' | 'house' | 'lair' | 'ram' | 'hut' | 'farm' | 'quarry';
 export type Boon = 'might' | 'swift' | 'sight';
 export type Buyable = 'peasant' | 'knight' | 'thief' | 'witch' | 'ram';
 /** What can be put up in one place. */
-export type Build = 'tower' | 'trap' | 'gate' | 'barracks' | 'cottage';
+export type Build = 'tower' | 'trap' | 'gate' | 'barracks' | 'cottage' | 'hut' | 'farm' | 'quarry';
 /** `hoods`: find the hidden king. `siege`: build a stronghold and take the other one. */
 export type GameMode = 'hoods' | 'siege';
-export type Goods = 'food' | 'wood';
-export type Stock = Record<Goods, number>;
+export type Goods = 'food' | 'wood' | 'stone';
+/** Stone exists only in the stronghold mode. */
+export type Stock = Record<'food' | 'wood', number> & { stone?: number };
 export type Mode = 'idle' | 'walk' | 'fight' | 'work';
 /** How hard a side has it: easier, even or harder. See `CFG.handicap`. */
 export type Level = 'light' | 'even' | 'heavy';
@@ -43,7 +44,7 @@ export interface MyUnit extends P {
 /** What a player may know about a rival unit. `role` and `hp` exist only while it is unmasked. */
 export interface Foe extends P { id: string; mode: Mode; masked: boolean; load: Goods | null; role?: Role; hp?: number; vet?: boolean }
 /** `key` is what an attack order names. `built` and `up` run from 0 to 1; `up` is null unless an upgrade is under way. */
-export interface TowerView extends P { kind: Build | 'wall'; rot: number; key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null }
+export interface TowerView extends P { kind: Build | 'wall'; rot: number; key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null; /** Own workplaces: how many work there, and how many could. */ crew?: [number, number] }
 /** A rival footprint. Golden ones belong to a king, or to someone who pretends. */
 export interface Print extends P { a: number; king: boolean; age: number }
 
@@ -72,7 +73,7 @@ export type GameEvent =
   | { e: 'boon'; kind: Boon; mine: boolean }
   | { e: 'vet'; x: number; z: number; role: Role }
   | { e: 'weather'; kind: Weather }
-  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' | 'barracks' };
+  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' | 'barracks' | 'hands' };
 
 /** A villager who works for the player on his own. */
 export interface Folk extends P { id: number; mode: Mode; hp: number; load: Goods | null }
@@ -97,6 +98,8 @@ export interface Snapshot {
   zone: number | null;
   /** Siege only. Villagers at work, and damaged houses and lairs in sight: [index in `STANDING`, health], 0 for a ruin. */
   folk: Folk[]; standing: [number, number][];
+  /** Everyone in the castle, soldiers included, and how many are free for work or for the army. */
+  people: number; free: number;
 }
 
 export type EndReason = 'king' | 'zone' | 'hamlets' | 'goods' | 'draw' | 'left' | 'surrender';

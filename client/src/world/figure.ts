@@ -47,6 +47,7 @@ export function hood(s: Skin) {
 }
 export const logs = () => { const g = new Geo(9); for (const [x, y] of [[-0.2, 0], [0.2, 0], [0, 0.32]]) { g.cyl(0.19, 0.19, 1.9, 7, '#7a553c', x, y, 0, [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) g.cyl(0.15, 0.15, 0.04, 7, '#dcb98a', x, y, s * 0.96, [Math.PI / 2, 0, 0]); } return g.build(); };
 const sack = () => new Geo(9).lump(0.56, '#d8b36a', 0, 0, 0, 0.1, 1, 0.95, 0.06, true).cyl(0.16, 0.24, 0.24, 6, '#b98f4c', 0, 0.55, 0).box(0.1, 0.1, 0.9, '#8a6a42', -0.18, 0.5, 0.45, [0.3, 0, 0]).build();
+const blocks = () => { const g = new Geo(9); g.box(0.85, 0.6, 0.6, '#b4b7c3', 0, 0, 0, undefined, 0.06).box(0.6, 0.5, 0.5, '#8f93a2', 0.08, 0.52, 0, [0, 0.3, 0], 0.06).box(1, 0.1, 0.1, '#8a6a42', 0, -0.36, 0.2); return g.build(); };
 type Who = 'king' | 'knight' | 'thief' | 'witch' | 'peasant';
 /** Boot and trouser leg; under a cloak only the dark boot shows. */
 function leg(role: Who | null) {
@@ -269,7 +270,7 @@ export class Figure {
     for (let i = 0; i < 2; i++) { const f = this.legs[i], k = i ? 1 : -1, a = run ? s * k * wide * stride : (this.stance * (i ? -0.2 : 0.3) + q[10] * (i ? -0.75 : 0.35)) * feet; f.userData.geo = shoe; f.rotation.x = -a; f.rotation.y = this.stance * k * 0.25; f.position.set(k * (0.2 + this.stance * 0.06), Math.max(0, HIP - low - Math.cos(a) * HIP) + (run ? Math.max(0, c * k) * 0.17 * stride : 0), Math.sin(a) * HIP + q[10] * (robe ? 1 : 0.9)); }
     if (this.hand && this.tool && this.other && face) { this.hand.rotation.set(q[0], q[1], q[2]); this.tool.rotation.x = q[3]; this.other.rotation.set(q[4], q[5], q[6]); }
 
-    if (this.load && this.load !== this.carries) { if (this.sack) this.hull.remove(this.sack); this.carries = this.load; const wood = this.load === 'wood'; this.sack = this.part(geo(wood ? 'logs' : 'sack', wood ? logs : sack), this.hull); this.sack.position.set(wood ? 0 : 0.1, wood ? 1.9 : 1.55, -0.76); if (wood) this.sack.rotation.y = Math.PI / 2; }
+    if (this.load && this.load !== this.carries) { if (this.sack) this.hull.remove(this.sack); this.carries = this.load; const wood = this.load === 'wood'; this.sack = this.part(this.load === 'stone' ? geo('blocks', blocks) : geo(wood ? 'logs' : 'sack', wood ? logs : sack), this.hull); this.sack.position.set(wood ? 0 : 0.1, wood ? 1.9 : 1.55, -0.76); if (wood) this.sack.rotation.y = Math.PI / 2; }
     if (this.sack) this.sack.visible = !!this.load;
     if (this.hurt > 0) { this.root.position.x += this.back.x * this.hurt * 0.5; this.root.position.z += this.back.y * this.hurt * 0.5; }
     // Thrown over in the direction of the blow, in a low arc, then flat on the ground.

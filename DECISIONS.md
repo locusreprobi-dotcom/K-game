@@ -58,10 +58,14 @@
 - **Houses, lairs and the wild growth give way.** Whatever stands on open land can be removed. Only the keep and the granary cannot.
 - **Rams, not swords.** People strike walls at a fifth of their strength, so a good castle needs siege engines.
 - **Battle music** starts after a few seconds of at least three against three, or when somebody strikes the own king. Beasts and passers-by never start it (`client/src/tension.ts`).
-- **Left for later:** people on top of walls, a moat, stone and other goods, production chains, rebuilding of village houses.
+- **An economy of buildings.** Nobody orders peasants around here. People arrive while there is room and wheat, take the empty places at huts, farms and quarries, and wait at the fire otherwise. A soldier is one of those who wait. Everybody eats, so a big army needs farms.
+- **Buildings go up on their own** within seconds, on any free squares in sight, but not close to rival soldiers. Workplaces matter by distance: a woodcutter walks to the forest, to his hut and to the granary.
+- **Stone** comes only from quarries on pale outcrops and pays for strong walls and better towers.
+- **Losses hurt.** New people come every nine seconds. When they came every five, most sieges between bots never ended.
+- **Left for later:** people on top of walls, a moat, mills and bakeries, gold and weapons, rebuilding of village houses.
 
 ## Balance, bot against bot
-Stronghold mode, 32 matches: blue won 14, red 13, and 5 were undecided after 40 minutes. Decided matches took between 9 and 38 minutes.
+Stronghold mode with the economy of buildings, 32 matches: blue won 19, red 13; the last 20 of them ended 10 to 10. All were decided, between 10 and 34 minutes, usually about 17.
 
 Hooded mode:
 Even against even, 40 matches: blue 55%, red 45%, within the noise of this sample. Median about 15 minutes. One step of handicap wins about 70% of matches for the favoured side (light against even 67% of 40, even against heavy 72% of 32), two steps about 88% of 16. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CFG } from '../shared/config.ts';
-import { FIELDS, GRANARIES, HAMLETS, HOMES, HOUSES, MAP, PACKS, SITES, W, biomeAt, dist, useMap, type Biome } from '../shared/map.ts';
+import { FIELDS, GRANARIES, ROCKS, HAMLETS, HOMES, HOUSES, MAP, PACKS, SITES, W, biomeAt, dist, useMap, type Biome } from '../shared/map.ts';
 import { findPath } from '../shared/path.ts';
 import { Room } from '../shared/room.ts';
 import { Siege, clash, course, fits, siteOf, snap, standing } from '../shared/siege.ts';
@@ -28,34 +28,47 @@ test('matches on different lands run side by side', () => {
   assert.equal(a.view(0).hamlets.length, 7); assert.equal(b.view(0).hamlets.length, 8); const alone = new Sim(3); run(alone, 8); assert.deepEqual(a.view(0).units, alone.view(0).units);
 });
 
-test('people build on the grid, walls stop their owner and gates let him through', () => {
-  const s = world(['king', 'peasant', 'peasant', 'peasant', 'peasant']), ids = s.view(0).units.filter((u) => u.role === 'peasant').map((u) => u.id);
-  ring(s, ids); assert.equal(s.works(0).length, 58); assert.equal(s.stock[0].wood, 2000 - 58 * S.cost.wall); run(s, 16); assert.ok(s.works(0).some((w) => w.built === 1)); finish(s);
+test('buildings go up on the grid on their own, walls stop their owner and gates let him through', () => {
+  const s = world(); ring(s, []); assert.equal(s.works(0).length, 58); assert.equal(s.stock[0].wood, 2000 - 58 * S.cost.wall.wood); run(s, 3); assert.ok(s.works(0).every((w) => w.built === 1));
   const k = s.add(0, 'knight', { x: -120, z: -80 }), out = { x: -84, z: -80 }; s.order(0, { t: 'move', ids: [k.id], ...out }); run(s, 15); assert.ok(k.x < -104, 'walked through a wall');
-  s.order(0, { t: 'build', what: 'gate', ids, x: -104, z: -82 }); finish(s); assert.equal(s.works(0).length, 58); s.order(0, { t: 'move', ids: [k.id], ...out }); run(s, 15); assert.ok(dist(k, out) < 2, `stopped at ${k.x},${k.z}`);
+  s.order(0, { t: 'build', what: 'gate', ids: [], x: -104, z: -82 }); finish(s); assert.equal(s.works(0).length, 58); s.order(0, { t: 'move', ids: [k.id], ...out }); run(s, 15); assert.ok(dist(k, out) < 2, `stopped at ${k.x},${k.z}`);
 });
 
 test('gates never move, whoever crowds around them', () => {
-  const s = world(['king', 'peasant']), id = s.view(0).units[1].id; s.order(0, { t: 'build', what: 'gate', ids: [id], x: -120, z: -68 }); finish(s); const g = s.works(0)[0], at = { x: g.x, z: g.z };
+  const s = world(); s.order(0, { t: 'build', what: 'gate', ids: [], x: -120, z: -68 }); finish(s); const g = s.works(0)[0], at = { x: g.x, z: g.z };
   for (let i = 0; i < 9; i++) s.add(0, 'knight', { x: -121 + (i % 3), z: -68 + Math.floor(i / 3) }); run(s, 5); assert.deepEqual({ x: g.x, z: g.z }, at);
 });
 
 test('buildings keep off fields, villages, water and each other', () => {
-  const s = world(['king', 'peasant']), ids = [s.view(0).units[1].id], n = () => s.works(0).length, build = (what: 'barracks' | 'cottage' | 'tower', x: number, z: number) => s.order(0, { t: 'build', what, ids, x, z });
-  build('cottage', FIELDS[0].x, FIELDS[0].z); build('cottage', GRANARIES[0].x, GRANARIES[0].z); build('tower', HOMES[1].x + 8, HOMES[1].z); assert.equal(n(), 0); build('barracks', -122, -80); assert.equal(n(), 1); build('cottage', -124, -78); assert.equal(n(), 1); build('cottage', -108, -80); assert.equal(n(), 2);
+  const s = world(), ids: number[] = [], n = () => s.works(0).length, build = (what: 'barracks' | 'cottage' | 'tower', x: number, z: number) => s.order(0, { t: 'build', what, ids, x, z });
+  build('cottage', FIELDS[0].x, FIELDS[0].z); build('cottage', ROCKS[0].x, ROCKS[0].z); build('cottage', GRANARIES[0].x, GRANARIES[0].z); build('tower', HOMES[1].x + 8, HOMES[1].z); assert.equal(n(), 0); build('barracks', -122, -80); assert.equal(n(), 1); build('cottage', -124, -78); assert.equal(n(), 1); build('cottage', -108, -80); assert.equal(n(), 2); s.order(0, { t: 'build', what: 'quarry', ids, x: -160, z: -120 }); assert.equal(n(), 2); s.order(0, { t: 'build', what: 'quarry', ids, x: ROCKS[0].x + 5, z: ROCKS[0].z }); assert.equal(n(), 3); s.add(1, 'knight', { x: -150, z: -130 }); build('tower', -156, -132); assert.equal(n(), 3);
   assert.equal(clash(snap('tower', { x: -104, z: -68 }), course({ x: -104, z: -68 }, { x: -100, z: -68 })[0]), false);
 });
 
-test('soldiers need barracks, cottages make room, taking down gives wood back', () => {
-  const s = world(['king', 'peasant', 'peasant']), ids = s.view(0).units.slice(1).map((u) => u.id); s.order(0, { t: 'buy', role: 'knight' }); assert.equal(s.queue[0].length, 0); assert.ok(s.view(0).events.some((e) => e.e === 'denied' && e.why === 'barracks')); s.order(0, { t: 'buy', role: 'peasant' }); assert.equal(s.queue[0].length, 1);
-  s.order(0, { t: 'build', what: 'barracks', ids, x: -122, z: -80 }); run(s, 25); s.order(0, { t: 'buy', role: 'ram' }); run(s, 7); assert.ok(s.units.some((u) => u.role === 'ram' && u.side === 0));
-  assert.equal(s.limit(0), S.room); s.order(0, { t: 'build', what: 'cottage', ids, x: -152, z: -76 }); run(s, 20); assert.equal(s.limit(0), S.room + S.perCottage); const c = s.works(0).find((u) => u.role === 'cottage')!, w = s.stock[0].wood; s.order(0, { t: 'raze', id: c.id }); assert.ok(s.stock[0].wood > w + 5); assert.equal(s.limit(0), S.room); s.order(1, { t: 'raze', id: s.works(0)[0].id }); assert.equal(s.works(0).length, 1);
+test('soldiers are free people from the barracks, cottages make room, taking down gives wood back', () => {
+  const s = world(['king', 'peasant', 'peasant']), buy = (role: 'knight' | 'ram') => s.order(0, { t: 'buy', role }), build = (what: 'barracks' | 'cottage', x: number, z: number) => s.order(0, { t: 'build', what, ids: [], x, z }); buy('knight'); assert.equal(s.queue[0].length, 0); assert.ok(s.view(0).events.some((e) => e.e === 'denied' && e.why === 'barracks'));
+  build('barracks', -122, -80); s.stock[0].food = 0; run(s, 10); s.stock[0].food = 200; assert.equal(s.view(0).free, 2); buy('ram'); buy('knight'); buy('knight'); assert.equal(s.queue[0].length, 2); { const v = s.view(0); assert.equal(v.free, 0); assert.ok(v.events.some((e) => e.e === 'denied' && e.why === 'hands')); } run(s, 11); assert.deepEqual(s.view(0).units.map((u) => u.role), ['king', 'ram', 'knight']);
+  assert.equal(s.limit(0), S.room); build('cottage', -152, -76); run(s, 7); assert.equal(s.limit(0), S.room + S.perCottage); const c = s.works(0).find((u) => u.role === 'cottage')!, w = s.stock[0].wood; s.order(0, { t: 'raze', id: c.id }); assert.ok(s.stock[0].wood > w + 5); assert.equal(s.limit(0), S.room); s.order(1, { t: 'raze', id: s.works(0)[0].id }); assert.equal(s.works(0).length, 1);
+});
+
+test('people come while there is room and wheat, find work alone, and leave when they starve', () => {
+  const s = world(); s.stock[0] = { food: 400, wood: 200, stone: 0 }; const go = (what: 'hut' | 'farm' | 'quarry', x: number, z: number) => s.order(0, { t: 'build', what, ids: [], x, z }); go('hut', -140, -136); go('farm', -174, -106); go('quarry', ROCKS[0].x, ROCKS[0].z); run(s, S.arrive * 7);
+  const v = s.view(0); assert.equal(v.units.length, 1); assert.ok(v.people >= 6); assert.ok(v.towers.every((t) => t.crew && t.crew[0] === t.crew[1]), JSON.stringify(v.towers.map((t) => t.crew))); assert.equal(v.free, v.people - 1 - 5); const was = { ...s.stock[0] }; s.stock[0].food = 400; run(s, 60); assert.ok(s.stock[0].wood > was.wood + 60 / CFG.castleEvery + 8); assert.ok(s.stock[0].stone! >= 5);
+  const n = s.view(0).people; s.works(0).filter((u) => u.role === 'farm').forEach((u) => s.order(0, { t: 'raze', id: u.id })); s.stock[0].food = 0; run(s, S.starve * 4); assert.ok(s.view(0).people < n); run(s, 400); s.stock[0].food = 9000; run(s, S.arrive * 30); assert.equal(s.view(0).people, S.room);
+});
+
+test('a fallen worker is replaced, and a fallen building sets its people free', () => {
+  const s = world(['king', 'peasant', 'peasant', 'peasant']); s.order(0, { t: 'build', what: 'hut', ids: [], x: -140, z: -136 }); run(s, 8); const w = s.units.find((u) => u.folk >= 0 && u.path.length && u.side === 0)!; assert.ok(w); w.alive = false; run(s, 3); const t = s.view(0).towers[0]; assert.deepEqual(t.crew, [1, 1]); s.order(0, { t: 'raze', id: t.id! }); run(s, 1); assert.equal(s.view(0).free, s.view(0).people - 1);
+});
+
+test('stone comes from the quarry and pays for strong walls; buildings mend themselves', () => {
+  const s = world(); s.order(0, { t: 'wall', ids: [], ax: -104, az: -92, bx: -104, bz: -84 }); finish(s); const w = s.works(0)[0]; s.stock[0].stone = 0; s.order(0, { t: 'upgrade', id: w.id }); assert.equal(w.up, 0); s.stock[0].stone = 20; s.order(0, { t: 'upgrade', id: w.id }); assert.equal(s.stock[0].stone, 20 - 2 * S.wallStone); run(s, 5); assert.equal(w.level, 1); w.hp = maxHp(w) * 0.5; w.hurt = s.time; run(s, S.mendAfter - 2); assert.equal(w.hp, maxHp(w) * 0.5); run(s, 30); assert.ok(w.hp > maxHp(w) * 0.7);
 });
 
 test('a taken village works on its own, changes its master, and loses a worker with every house', () => {
-  const s = world(['king']), v = HAMLETS[0], k = s.add(0, 'knight', v), folk = (side: 0 | 1) => s.units.filter((u) => u.alive && u.side === side && u.folk >= 0); assert.equal(folk(0).length, 0); run(s, 10); assert.equal(s.owners[0], 0); assert.equal(folk(0).length, 4);
-  const view = s.view(0); assert.equal(view.folk.length, 4); assert.ok(!view.units.some((u) => u.role === 'peasant')); s.order(0, { t: 'move', ids: [view.folk[0].id], x: 0, z: 0 }); assert.notEqual(s.units.find((u) => u.id === view.folk[0].id)!.site, null);
-  const food = s.stock[0].food; run(s, 75); assert.ok(s.stock[0].food > food + 75 / CFG.castleEvery + 12, `only ${s.stock[0].food - food}`);
+  const s = world(['king']), v = HAMLETS[0], k = s.add(0, 'knight', v), folk = (side: 0 | 1) => s.units.filter((u) => u.alive && u.side === side && u.folk >= 0 && u.folk < 1000); assert.equal(folk(0).length, 0); run(s, 10); assert.equal(s.owners[0], 0); assert.equal(folk(0).length, 4);
+  const view = s.view(0); assert.ok(view.folk.length >= 4); assert.ok(!view.units.some((u) => u.role === 'peasant')); { const u = folk(0)[0]; s.order(0, { t: 'move', ids: [u.id], x: 0, z: 0 }); assert.notEqual(u.site, null); }
+  const food = s.stock[0].food; run(s, 75); assert.ok(s.stock[0].food > food + 12, `only ${s.stock[0].food - food}`);
   const h = s.stands[1], foe = [0, 1, 2].map((i) => s.add(1, 'knight', { x: h.x + 7, z: h.z + i * 2 })); s.order(1, { t: 'attack', ids: foe.map((u) => u.id), target: 's1' }); run(s, 40); assert.equal(h.alive, false); assert.ok(folk(0).length <= 3); assert.ok(s.view(0).standing.some(([i, hp]) => i === 1 && hp === 0));
   k.alive = false; for (const u of foe) { u.x = v.x; u.z = v.z; u.path = []; } run(s, 12); assert.equal(s.owners[0], 1); assert.equal(folk(0).length, 0); assert.equal(folk(1).length, 3);
 });
@@ -66,7 +79,7 @@ test('a den torn down stays empty and leaves goods', () => {
 });
 
 test('a ram opens a wall many times faster than a knight, and never hurts people', () => {
-  const left = (role: Role) => { const s = world(['king', 'peasant']); s.order(0, { t: 'wall', ids: [s.view(0).units[1].id], ax: -104, az: -92, bx: -104, bz: -84 }); finish(s); const w = s.works(0)[0], u = s.add(1, role, { x: -98, z: -90 }); s.king(0).x = -160; s.king(0).z = -60; run(s, 0.3); const key = s.view(1).towers.find((t) => dist(t, w) < 0.1)!.key; s.order(1, { t: 'attack', ids: [u.id], target: key }); u.hp = 1e6; run(s, 6); return maxHp(w) - w.hp; };
+  const left = (role: Role) => { const s = world(); s.order(0, { t: 'wall', ids: [], ax: -104, az: -92, bx: -104, bz: -84 }); finish(s); const w = s.works(0)[0], u = s.add(1, role, { x: -98, z: -90 }); s.king(0).x = -160; s.king(0).z = -60; run(s, 0.3); const key = s.view(1).towers.find((t) => dist(t, w) < 0.1)!.key; s.order(1, { t: 'attack', ids: [u.id], target: key }); u.hp = 1e6; run(s, 6); return maxHp(w) - w.hp; };
   const ram = left('ram'), knight = left('knight'); assert.ok(ram > knight * 6, `${ram} against ${knight}`);
   const s = world(), r = s.add(1, 'ram', { x: 0, z: -40 }), p = s.add(0, 'knight', { x: 3, z: -40 }); run(s, 0.3); s.order(1, { t: 'attack', ids: [r.id], target: s.view(1).foes.find((f) => dist(f, p) < 0.5)!.id }); run(s, 5); assert.ok(p.hp > CFG.hp.knight * 0.99);
 });
