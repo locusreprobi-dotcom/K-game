@@ -15,7 +15,7 @@ import { Rival } from './rival.ts';
 import { Screens, loadPrefs, savePrefs, type Prefs } from './screens.ts';
 import { Sfx } from './sfx.ts';
 import { SKINS } from './skins.ts';
-import { BARON, LEVEL, STEPS } from './text.ts';
+import { LEVEL, LORDS, STEPS } from './text.ts';
 import { Figure } from './world/figure.ts';
 import { standY } from './world/terrain.ts';
 import { Stage } from './world/stage.ts';
@@ -35,7 +35,7 @@ let quality: Prefs['quality'] = 'medium';
 const play = (what: 'menu' | 'match') => { if (music === what) return; music = what; if (what === 'menu') sound.menu(); else sound.match(); };
 
 const screens = new Screens(ui, prefs, {
-  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || tr('Ty'), receive, k === 'tutorial' ? 'even' : prefs.level, k === 'tutorial' ? 'hoods' : prefs.game); const l = link; queueMicrotask(() => l.send({ m: 'skin', n: prefs.skin })); },
+  solo(k) { leave(); kind = k; link = new Local(k, prefs.name || tr('Ty'), receive, k === 'tutorial' ? 'even' : prefs.level, k === 'tutorial' ? 'hoods' : prefs.game, prefs.lord); const l = link; queueMicrotask(() => l.send({ m: 'skin', n: prefs.skin })); },
   host() { connect(null); }, join(code) { connect(code); }, quit() { home(); },
   ready(on) { link?.send({ m: 'ready', on }); }, surrender() { link?.send({ m: 'surrender' }); screens.close(); },
   skin(n) { dress(n); link?.send({ m: 'skin', n }); }, level(seat, level) { link?.send({ m: 'level', seat, level }); }, game(g) { link?.send({ m: 'game', game: g }); }, show: parade,
@@ -77,14 +77,14 @@ function receive(m: ServerMsg) {
     case 'room': if (!m.bot && !room) { link?.send({ m: 'skin', n: prefs.skin }); if (m.side === 0 && m.phase === 'lobby') link?.send({ m: 'game', game: prefs.game }); } room = m; if (!m.bot) { setUrl(m.code); if (m.phase === 'lobby') screens.room(m); if (m.phase === 'end') screens.rematch(m); } break;
     case 'start':
       screens.close(); parade(false); stage.orbit = null; game?.dispose(); paint(m.skins[0], m.skins[1], m.side); hud.show(true);
-      game = new Game(m.game, m.side, m.levels, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; if (m.game === 'siege' && room?.bot) game.rival = new Rival(m.side, sfx.voices, (n, t, s) => hud.speech(n, t, s)); hud.bind(game); music = ''; play('match');
+      game = new Game(m.game, m.side, m.levels, stage, hud, sfx, sound, (o) => link?.send({ m: 'order', o })); game.edgePan = prefs.edge; if (m.game === 'siege' && room?.bot) game.rival = new Rival(prefs.lord, m.side, sfx.voices, (n, t, s) => hud.speech(n, t, s), () => sfx.herald()); hud.bind(game); music = ''; play('match');
       if (kind === 'tutorial') lesson(0); else hud.big(m.game === 'siege' ? tr('Zbuduj twierdzę') : tr('Znajdź króla rywala'), odds(m.levels[m.side], m.levels[1 - m.side])); break;
     case 'snap': game?.receive(m.s); if (kind === 'tutorial') teach(); break;
     case 'pause': veil.textContent = m.left === null ? '' : tr('Rywal stracił połączenie. Czekamy jeszcze {n} s.', { n: m.left }); veil.classList.toggle('on', m.left !== null); break;
     case 'end': {
       const g = game, s = m.summary; screens.close(); veil.classList.remove('on'); hud.tutorial.hidden = true; g?.finish(s); music = ''; sound.hush(); sfx.end(s.winner === m.side, s.reason === 'king' || s.reason === 'zone'); setTimeout(() => sfx.voices.news(s.winner === m.side ? 'news-won' : 'news-lost'), 1500); if (s.winner !== null) g?.rival?.end(s.winner === m.side);
       hud.big(s.winner === null ? tr('Remis') : s.winner === m.side ? tr('Król rywala pokonany') : tr('Twój król poległ'), ''); if (s.reason !== 'king' && s.winner !== null) hud.big(s.winner === m.side ? tr('Zwycięstwo') : tr('Koniec partii'), '');
-      setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? tr('Ty'), g?.rival ? BARON.name : room?.names[1 - i] ?? tr('Rywal')], !!room?.bot); if (room) screens.rematch(room); } play('menu'); }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
+      setTimeout(() => { if (game !== g) return; hud.show(false); if (kind === 'tutorial' && s.winner === m.side) screens.lessonDone(); else { const i = room?.side ?? 0; screens.end(s, m.side, [room?.names[i] ?? tr('Ty'), g?.rival ? LORDS[g.rival.lord].name : room?.names[1 - i] ?? tr('Rywal')], !!room?.bot); if (room) screens.rematch(room); } play('menu'); }, s.reason === 'king' || s.reason === 'zone' ? 3400 : 900);
       break;
     }
     case 'error': if (m.code === 'bad') break; home(m.code === 'noroom' ? tr('Ten pokój już nie istnieje. Poproś o nowy link albo utwórz własny.') : tr('W tym pokoju grają już dwie osoby.')); break;

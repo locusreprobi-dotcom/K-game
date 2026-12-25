@@ -1,4 +1,4 @@
-import type { GameMode, Level, ServerMsg, Side, Summary } from '../../shared/types.ts';
+import type { GameMode, Level, Lord, ServerMsg, Side, Summary } from '../../shared/types.ts';
 import { HAMLETS } from '../../shared/map.ts';
 import { btn, el } from './dom.ts';
 import { ICON } from './icons.ts';
@@ -11,8 +11,8 @@ import { uiOf } from './world/geo.ts';
 /** The preview without a server offers solo play only. */
 const SOLO = import.meta.env.VITE_SOLO === '1';
 
-export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high' | 'ultra'; edge: boolean; voices: boolean; skin: number; level: Level; game: GameMode; lang: Lang }
-export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true, voices: true, skin: 0, level: 'even', game: 'siege', lang: 'pl' }; try { return { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; } catch { return d; } };
+export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high' | 'ultra'; edge: boolean; voices: boolean; skin: number; level: Level; game: GameMode; lord: Lord; lang: Lang }
+export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true, voices: true, skin: 0, level: 'even', game: 'siege', lord: 'baron', lang: 'pl' }; try { return { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; } catch { return d; } };
 export const savePrefs = (p: Prefs) => { try { localStorage.setItem('kaptury', JSON.stringify(p)); } catch { /* private mode */ } };
 
 export interface Actions { solo(k: 'easy' | 'normal' | 'tutorial'): void; host(): void; join(code: string): void; quit(): void; ready(on: boolean): void; surrender(): void; resume(): void; prefs(p: Prefs): void; skin(n: number): void; level(seat: Side, l: Level): void; game(g: GameMode): void; show(on: boolean): void }
@@ -47,6 +47,11 @@ export class Screens {
     const row = el('div', { class: 'modes', role: 'radiogroup', 'aria-label': tr('Tryb gry') }); let at = now;
     const draw = () => row.replaceChildren(...(['siege', 'hoods'] as const).map((g) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(g === at), class: g === at ? 'on' : '', ...(pick ? { onclick: () => { if (g !== at) { at = g; draw(); pick(g); } } } : { disabled: '' }) }, el('i', { html: ICON[g === 'siege' ? 'gate' : 'unknown'] }), el('b', {}, T.MODE[g][0]), el('span', {}, T.MODE[g][1])))); draw(); return row;
   }
+  /** Whom the bot of the stronghold mode plays. */
+  private lords() {
+    const row = el('div', { class: 'modes', role: 'radiogroup', 'aria-label': tr('Przeciwnik') });
+    const draw = () => row.replaceChildren(...(['baron', 'gromislaw'] as const).map((l) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(l === this.p.lord), class: l === this.p.lord ? 'on' : '', onclick: () => { this.p.lord = l; this.a.prefs(this.p); draw(); } }, el('b', {}, T.LORDS[l].name), el('span', {}, T.LORDS[l].about)))); draw(); return row;
+  }
   /** Dressing room: the whole team stands in front of the castle. */
   skins(back: () => void) {
     const name = el('p', { class: 'lead' }, SKINS[this.p.skin].name); this.a.show(true);
@@ -56,7 +61,7 @@ export class Screens {
     this.show('menu', 'left', el('div', { class: 'hero' }, el('h1', {}, 'Kaptury'), el('p', { class: 'lead' }, tr('Dwie gry w jednej: oblężenie zamku albo polowanie na ukrytego króla.')), this.nameField(), note ? el('p', { class: 'warnline', role: 'alert' }, note) : null,
       el('nav', {}, SOLO ? null : invite ? btn(tr('Dołącz do pojedynku'), () => this.a.join(invite), 'main') : btn(tr('Zagraj z kimś'), () => this.a.host(), 'main'), btn(tr('Samouczek Kapturów'), () => this.a.solo('tutorial')), btn(tr('Trening z botem'), () => this.bot(invite), SOLO ? 'main' : ''), btn(tr('Strój: {name}', { name: SKINS[this.p.skin].name }), () => this.skins(() => this.menu(invite))), btn(tr('Jak grać'), () => this.rules(() => this.menu(invite))), btn(tr('Ustawienia'), () => this.settings(() => this.menu(invite)))), this.tongue()));
   }
-  private bot(invite: string | null) { const say = (l: Level) => T.LEVEL_INFO[l][0].toUpperCase() + T.LEVEL_INFO[l].slice(1), info = el('p', { class: 'fine' }, say(this.p.level)); this.show('bot', 'left', el('div', { class: 'hero' }, el('h2', {}, tr('Trening z botem')), this.modes(this.p.game, (g) => { this.p.game = g; this.a.prefs(this.p); this.bot(invite); }), el('div', { class: 'field' }, el('span', {}, tr('Tobie ma być')), this.levels(this.p.level, tr('ty'), (l) => { this.p.level = l; this.a.prefs(this.p); info.textContent = say(l); })), info, el('nav', {}, btn(tr('Łatwy bot'), () => this.a.solo('easy'), 'main'), btn(tr('Normalny bot'), () => this.a.solo('normal'), 'main'), btn(tr('Wróć'), () => this.menu(invite)))), this.brief(this.p.game)); }
+  private bot(invite: string | null) { const say = (l: Level) => T.LEVEL_INFO[l][0].toUpperCase() + T.LEVEL_INFO[l].slice(1), info = el('p', { class: 'fine' }, say(this.p.level)); this.show('bot', 'left', el('div', { class: 'hero' }, el('h2', {}, tr('Trening z botem')), this.modes(this.p.game, (g) => { this.p.game = g; this.a.prefs(this.p); this.bot(invite); }), this.p.game === 'siege' ? el('div', { class: 'field' }, el('span', {}, tr('Przeciwnik')), this.lords()) : '', el('div', { class: 'field' }, el('span', {}, tr('Tobie ma być')), this.levels(this.p.level, tr('ty'), (l) => { this.p.level = l; this.a.prefs(this.p); info.textContent = say(l); })), info, el('nav', {}, btn(tr('Łatwy bot'), () => this.a.solo('easy'), 'main'), btn(tr('Normalny bot'), () => this.a.solo('normal'), 'main'), btn(tr('Wróć'), () => this.menu(invite)))), this.brief(this.p.game)); }
   /** The whole game in three pictures. */
   private brief(game: GameMode) {
     const card = (icon: keyof typeof ICON, text: string) => el('div', { class: 'bcard' }, el('i', { html: ICON[icon] }), el('b', {}, text));

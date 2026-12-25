@@ -123,6 +123,14 @@ export const CFG = {
     lairGift: 25,
     /** The keep: so many archers, their damage and range. The king of a stronghold is this many times tougher. */
     archers: 4, arrow: 13, range: 34, sight: 72, kingTough: 3.2,
+    /**
+     * How the lords wage war on normal: seconds before the first march, soldiers for it (`base`, one more every `per` seconds, `top` at most),
+     * the time before which they march without a ram, the share of losses that sends them home, the rest after that, and the part that stays to guard.
+     */
+    lords: {
+      baron: { first: 500, base: 8, per: 52, top: 30, bare: 0, quit: 0.3, rest: 60, guard: 0.25 },
+      gromislaw: { first: 300, base: 5, per: 75, top: 20, bare: 600, quit: 0.5, rest: 25, guard: 0.12 },
+    },
   },
 
   captureTime: 8,

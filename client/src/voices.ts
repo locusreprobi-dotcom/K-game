@@ -8,7 +8,8 @@ const LINES = [
   'peasant-pick', 'peasant-go', 'peasant-food', 'peasant-wood', 'peasant-build', 'peasant-annoyed', 'news-timber', 'life-village',
   'knight-pick', 'knight-go', 'knight-attack', 'knight-guard', 'knight-annoyed', 'witch-pick', 'witch-go', 'witch-attack',
   'thief-pick', 'thief-go', 'thief-attack', 'archer-pick', 'archer-go', 'archer-attack', 'archer-annoyed', 'king-pick', 'king-go', 'baron-start', 'baron-took', 'baron-lost',
-  'baron-hurt', 'baron-bleed', 'baron-bored', 'baron-win', 'baron-lose', 'troll-spot', 'troll-roar', 'troll-die',
+  'baron-hurt', 'baron-bleed', 'baron-bored', 'baron-win', 'baron-lose',
+  'gromislaw-start', 'gromislaw-took', 'gromislaw-lost', 'gromislaw-hurt', 'gromislaw-bleed', 'gromislaw-bored', 'gromislaw-win', 'gromislaw-lose', 'troll-spot', 'troll-roar', 'troll-die',
   'cry-hurt', 'cry-die', 'beast-dog', 'beast-wolf', 'beast-sheep', 'beast-deer', 'beast-boar', 'beast-camel',
   'beast-rabbit',
 ] as const;
@@ -21,8 +22,8 @@ const takes = (l: Line) => { let n = 0; while (recorded(file(l, n + 1))) n++; re
 
 /**
  * People talk one at a time. An answer to the player is dropped when somebody is still talking or has just answered,
- * so that quick clicking never turns into a babble. Only own people speak, so a rival never gives a role away; the baron
- * of the stronghold mode remarks on what the player sees anyway.
+ * so that quick clicking never turns into a babble. Only own people speak, so a rival never gives a role away; the lords
+ * of the stronghold mode remark on what the player sees anyway.
  */
 export class Voices {
   on = true;

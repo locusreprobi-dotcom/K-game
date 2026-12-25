@@ -45,7 +45,8 @@
 - **A crowd sounds like a few people.** Each kind of sound has a shortest gap (`GAP` in `client/src/sfx.ts`), steps and work stay far below fights, and what is out of earshot is silent. Someone who comes into view has not just dropped a hood, so nothing is heard.
 - **Two languages, one source.** The Polish sentence is the key of its English version. Changing the language reloads the page, so it is offered only in the menu.
 - **Voices keep the secret.** Only own people speak words. Cries of pain are the same for everybody, so a hood hides the voice too. One person talks at a time, and answers have a pause between them.
-- **The bot of the stronghold mode is Baron Lichwa.** He lives in the page only (`client/src/rival.ts`) and remarks on what the player's own snapshot shows: villages changing hands, blood on either king, a long calm. He waits for the advisor and speaks at most once in 75 seconds.
+- **Two lords, two ways to wage war.** Gromisław marches early, often and without a ram, builds little and gives up sooner (`CFG.siege.lords`). He is the easier one: he won 12 of 48 matches against the baron, but he leaves no peace at the start. His herald is a trumpet bent out of tune in post-processing, since the generator only plays clean notes.
+- **The lords of the stronghold mode speak.** Baron Lichwa and Gromisław live in the page only (`client/src/rival.ts`) and remark on what the player's own snapshot shows: villages changing hands, blood on either king, a long calm. They wait for the advisor and speak at most once in 75 seconds.
 
 - **A calm picture while the view moves.** Shadows snap to whole texels along the light, grass takes the light of the ground, and `post.ts` blends each frame with the ones before. People and beasts mark themselves in alpha and are left out, or they would smear.
 

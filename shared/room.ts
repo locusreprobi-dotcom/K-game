@@ -4,7 +4,7 @@ import { HOMES } from './map.ts';
 import { Sim } from './sim.ts';
 import { Siege } from './siege.ts';
 import { Warlord } from './warlord.ts';
-import type { ClientMsg, GameMode, Level, ServerMsg, Side } from './types.ts';
+import type { ClientMsg, GameMode, Level, Lord, ServerMsg, Side } from './types.ts';
 
 export type RoomKind = 'duel' | 'easy' | 'normal' | 'tutorial';
 interface Seat { name: string; skin: number; token: string; ready: boolean; send: ((m: ServerMsg) => void) | null; goneAt: number }
@@ -19,6 +19,8 @@ export class Room {
   private bot: Bot | Warlord | null = null;
   /** Which game is played here. The host may change it between matches. */
   game: GameMode = 'hoods';
+  /** Who commands the bot of the stronghold mode. */
+  lord: Lord = 'baron';
   private pausedLeft: number | null = null;
   /** How hard each seat has it. Stays with the seat when sides swap. */
   levels: [Level, Level] = ['even', 'even'];
@@ -117,7 +119,7 @@ export class Room {
       // The rival king passed the first village on his way to the island.
       for (let k = 0; k < 16; k++) { const t = k / 15; this.sim.traces.push({ x: -41.5 + 13 * t, z: -56 + 18.5 * t, a: 0.6, king: true, born: 260, side: 1, known: false }); }
     } else this.sim = this.game === 'siege' ? new Siege(seed, CFG.siege.start, this.bySide()) : new Sim(seed, CFG.start, this.bySide());
-    this.bot = this.kind === 'easy' || this.kind === 'normal' ? new (this.game === 'siege' ? Warlord : Bot)(this.sideOf[1], this.kind) : null;
+    this.bot = this.kind === 'easy' || this.kind === 'normal' ? this.game === 'siege' ? new Warlord(this.sideOf[1], this.kind, Math.random, this.lord) : new Bot(this.sideOf[1], this.kind) : null;
     this.phase = 'play'; this.pausedLeft = null;
     this.seats.forEach((s) => { if (s?.token) s.ready = this.kind !== 'duel'; });
     this.tellRoom();

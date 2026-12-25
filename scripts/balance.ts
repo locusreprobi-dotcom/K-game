@@ -5,20 +5,20 @@ import { CFG } from '../shared/config.ts';
 import { Sim } from '../shared/sim.ts';
 import { Siege } from '../shared/siege.ts';
 import { Warlord } from '../shared/warlord.ts';
-import type { Level, Summary } from '../shared/types.ts';
+import type { Level, Lord, Summary } from '../shared/types.ts';
 
 /**
  * Bot against bot, many times, on all processors.
- * Usage: npm run balance -- 200 [first seed] [blue level] [red level] [siege], where a level is light, even or heavy.
+ * Usage: npm run balance -- 200 [first seed] [blue level] [red level] [siege] [blue lord] [red lord], where a level is light, even or heavy.
  * With `siege` at the end the bots play the stronghold mode; a match longer than forty minutes counts as a draw.
  */
-const N = Number(process.argv[2] ?? 200), FROM = Number(process.argv[3] ?? 0), LEVELS = [process.argv[4] ?? 'even', process.argv[5] ?? 'even'] as [Level, Level], SIEGE = process.argv[6] === 'siege';
+const N = Number(process.argv[2] ?? 200), FROM = Number(process.argv[3] ?? 0), LEVELS = [process.argv[4] ?? 'even', process.argv[5] ?? 'even'] as [Level, Level], SIEGE = process.argv[6] === 'siege', LORDS = [process.argv[7] ?? 'baron', process.argv[8] ?? 'baron'] as [Lord, Lord];
 
 type Short = Pick<Summary, 'winner' | 'reason' | 'time' | 'kills'> & { crowns: number; captures: number };
 function play(g: number, levels: [Level, Level]): Short {
   let a = g * 7919 + 13;
   const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
-  const sim = SIEGE ? new Siege(g + 1, CFG.siege.start, levels) : new Sim(g + 1, CFG.start, levels), bots = SIEGE ? [new Warlord(0, 'normal', rnd), new Warlord(1, 'normal', rnd)] : [new Bot(0, 'normal', rnd), new Bot(1, 'normal', rnd)];
+  const sim = SIEGE ? new Siege(g + 1, CFG.siege.start, levels) : new Sim(g + 1, CFG.start, levels), bots = SIEGE ? [new Warlord(0, 'normal', rnd, LORDS[0]), new Warlord(1, 'normal', rnd, LORDS[1])] : [new Bot(0, 'normal', rnd), new Bot(1, 'normal', rnd)];
   while (!sim.over) {
     sim.step(); if (sim.time > 2400) sim.finish(null, 'draw'); if (sim.over) break;
     const order = sim.n % 4 < 2 ? [0, 1] : [1, 0];

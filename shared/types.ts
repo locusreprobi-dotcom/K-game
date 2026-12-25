@@ -6,6 +6,8 @@ export type Buyable = 'peasant' | 'knight' | 'thief' | 'witch' | 'ram' | 'archer
 export type Build = 'tower' | 'trap' | 'gate' | 'barracks' | 'cottage' | 'hut' | 'farm' | 'quarry';
 /** `hoods`: find the hidden king. `siege`: build a stronghold and take the other one. */
 export type GameMode = 'hoods' | 'siege';
+/** Who commands the bot of the stronghold mode. */
+export type Lord = 'baron' | 'gromislaw';
 export type Goods = 'food' | 'wood' | 'stone';
 /** Stone exists only in the stronghold mode. */
 export type Stock = Record<'food' | 'wood', number> & { stone?: number };

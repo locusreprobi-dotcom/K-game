@@ -53,17 +53,34 @@ export const SIEGE_RULES = table([
   'Mur zatrzymuje wszystkich, także Twoich. Zostaw bramę.', 'Prawy na swój mur, a zaznaczeni wskakują na górę. Schodów nie trzeba.', 'Na murze strzela się dalej, a strzały z dołu ranią słabiej.', 'Taran kruszy mury pięć razy szybciej niż żołnierz, a drabina pozwala wejść górą.',
 ]);
 
-/** The lord behind the bot in the stronghold mode. The order of the lines is the order of the files `baron-<cue>-<n>.ogg`. */
-export const BARON = table({
-  name: 'Baron Lichwa',
-  lines: {
-    start: ['Nie przeszkadzaj sobie. Ja tylko wyceniam zamek.', 'Ładna ziemia. Szkoda, że chwilowo twoja.'],
-    took: ['Biorę wioskę. Potraktuj to jako odsetki.', 'Ludzie nie stawiali oporu. Znali twoje podatki.'],
-    lost: ['Zatrzymaj ją. Dopiszę do rachunku.', 'Wioska twoja. Teraz zobaczysz, ile kosztuje.'],
-    hurt: ['Nie umieraj za szybko. Wycena jeszcze trwa.', 'Krwawisz na mój przyszły dywan.'],
-    bleed: ['Zapamiętam to. Z datą i kwotą.', 'Drogo mnie to kosztuje. Ciebie będzie drożej.'],
-    bored: ['Cicho u ciebie. Oszczędzasz czy już po wszystkim?', 'Buduj, buduj. Podnosisz mi wartość.'],
-    win: ['Rachunek zamknięty. Zamek też.'],
-    lose: ['Wygrana jest twoja. Moje długi też.'],
+/** The lords behind the bot in the stronghold mode. The order of the lines is the order of the files `<lord>-<cue>-<n>.ogg`. */
+export const LORDS = table({
+  baron: {
+    name: 'Baron Lichwa',
+    about: 'Cierpliwy. Najpierw mury, potem rachunek.',
+    lines: {
+      start: ['Nie przeszkadzaj sobie. Ja tylko wyceniam zamek.', 'Ładna ziemia. Szkoda, że chwilowo twoja.'],
+      took: ['Biorę wioskę. Potraktuj to jako odsetki.', 'Ludzie nie stawiali oporu. Znali twoje podatki.'],
+      lost: ['Zatrzymaj ją. Dopiszę do rachunku.', 'Wioska twoja. Teraz zobaczysz, ile kosztuje.'],
+      hurt: ['Nie umieraj za szybko. Wycena jeszcze trwa.', 'Krwawisz na mój przyszły dywan.'],
+      bleed: ['Zapamiętam to. Z datą i kwotą.', 'Drogo mnie to kosztuje. Ciebie będzie drożej.'],
+      bored: ['Cicho u ciebie. Oszczędzasz czy już po wszystkim?', 'Buduj, buduj. Podnosisz mi wartość.'],
+      win: ['Rachunek zamknięty. Zamek też.'],
+      lose: ['Wygrana jest twoja. Moje długi też.'],
+    },
+  },
+  gromislaw: {
+    name: 'Gromisław Niezwyciężony',
+    about: 'Atakuje za wcześnie i za często.',
+    lines: {
+      start: ['Jestem Gromisław Niezwyciężony! Dziewięć bitew, zero przyznanych porażek!', 'Poddaj się od razu! Mam zamówioną ucztę na szóstą!'],
+      took: ['Wioska zdobyta! Broniła jej koza. Zawzięta!', 'Moja! Pomnik postawić tam, gdzie była studnia!'],
+      lost: ['Oddałem ją celowo! Miała brzydki widok!', 'To nie odwrót! To natarcie w stronę domu!'],
+      hurt: ['Trafiony! Celowałem w konia, ale zaliczam!', 'Krwawisz! Stój prosto, malarz nie nadąża!'],
+      bleed: ['To nie krew! To nadmiar odwagi!', 'Draśnięcie! Medyka! Dwóch medyków!'],
+      bored: ['Czemu nikt nie walczy?! Już się przebrałem!', 'Cisza przed burzą! Burza to ja! Zaraz wracam!'],
+      win: ['Zwycięstwo! Nareszcie prawdziwe!'],
+      lose: ['Remis! Zapisać: remis!'],
+    },
   },
 });

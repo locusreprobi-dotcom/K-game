@@ -171,7 +171,7 @@ Niski, tępy, głodny; gotowy głos „Dante”. Głos `wXvR48IpOq9HACltTmt7`.
 
 ## Baron Lichwa
 
-Władca bota w Twierdzy. Lichwiarz, dla którego wojna to windykacja: spokojny, zimny, lekko znudzony; gotowy głos „Silas”. Głos `WzVKtqQpTUUQ2JNx8YxI`. Te same słowa pokazuje ekran (`BARON` w `client/src/text.ts`).
+Władca bota w Twierdzy. Lichwiarz, dla którego wojna to windykacja: spokojny, zimny, lekko znudzony; gotowy głos „Silas”. Głos `WzVKtqQpTUUQ2JNx8YxI`. Te same słowa pokazuje ekran (`LORDS` w `client/src/text.ts`).
 
 | Plik | Kwestia |
 | --- | --- |
@@ -189,3 +189,24 @@ Władca bota w Twierdzy. Lichwiarz, dla którego wojna to windykacja: spokojny, 
 | `baron-bored-2` | Buduj, buduj. Podnosisz mi wartość. |
 | `baron-win-1` | Rachunek zamknięty. Zamek też. |
 | `baron-lose-1` | Wygrana jest twoja. Moje długi też. |
+
+## Gromisław Niezwyciężony
+
+Drugi władca bota w Twierdzy. Huczy, sapie i nigdy nie przyznał się do porażki; śmieszny, bo mówi to całkiem poważnie. Głos `JwRLuHdInkTb3YWJzixt`. Przed kwestią trąbi fałszujący herold (`sfx/herald`). Te same słowa pokazuje ekran (`LORDS` w `client/src/text.ts`). Po angielsku są tylko napisy.
+
+| Plik | Kwestia |
+| --- | --- |
+| `gromislaw-start-1` | [booming] Jestem Gromisław Niezwyciężony! [proudly] Dziewięć bitew, zero przyznanych porażek! |
+| `gromislaw-start-2` | [shouting] Poddaj się od razu! [matter-of-fact] Mam zamówioną ucztę na szóstą! |
+| `gromislaw-took-1` | [triumphantly] Wioska zdobyta! [gravely] Broniła jej koza. Zawzięta! |
+| `gromislaw-took-2` | [shouting] Moja! Pomnik postawić tam, gdzie była studnia! |
+| `gromislaw-lost-1` | [indignantly] Oddałem ją celowo! Miała brzydki widok! |
+| `gromislaw-lost-2` | [shouting] To nie odwrót! [out of breath] To natarcie w stronę domu! |
+| `gromislaw-hurt-1` | [triumphantly] Trafiony! [slightly quieter] Celowałem w konia, ale zaliczam! |
+| `gromislaw-hurt-2` | [shouting] Krwawisz! Stój prosto, malarz nie nadąża! |
+| `gromislaw-bleed-1` | [through pain, defiantly] To nie krew! To nadmiar odwagi! |
+| `gromislaw-bleed-2` | [dismissively] Draśnięcie! [alarmed] Medyka! [more alarmed] Dwóch medyków! |
+| `gromislaw-bored-1` | [outraged] Czemu nikt nie walczy?! Już się przebrałem! |
+| `gromislaw-bored-2` | [booming] Cisza przed burzą! Burza to ja! [hurriedly] Zaraz wracam! |
+| `gromislaw-win-1` | [roaring] Zwycięstwo! [relieved, quieter] Nareszcie prawdziwe! |
+| `gromislaw-lose-1` | [flustered] Remis! [insistently] Zapisać: remis! |

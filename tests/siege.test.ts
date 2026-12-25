@@ -8,7 +8,7 @@ import { Siege, clash, course, fits, siteOf, snap, standing } from '../shared/si
 import { Sim, maxHp, type Unit } from '../shared/sim.ts';
 import { Warlord } from '../shared/warlord.ts';
 import { Tension } from '../client/src/tension.ts';
-import type { Role, ServerMsg, Snapshot } from '../shared/types.ts';
+import type { Lord, Role, ServerMsg, Snapshot } from '../shared/types.ts';
 
 const S = CFG.siege, world = (who: Role[] = ['king']) => { const s = new Siege(5, who); s.stock[0] = { food: 500, wood: 2000 }; return s; };
 const run = (s: Sim, sec: number) => { for (let i = 0; i < sec * CFG.tick && !s.over; i++) s.step(); };
@@ -126,4 +126,9 @@ test('the host picks the mode, and both players start in the same land', () => {
 test('battle music needs a battle, not wolves or somebody passing by', () => {
   const home = { x: 0, z: 0 }, play = (ours: number, foes: { role: Role; mode?: string }[], sec: number, king = -99) => { const t = new Tension(); let out = 0; for (let i = 0; i < sec * 10; i++) out = t.read({ time: i / 10, units: [{ role: 'king', x: 100, z: 0, mode: 'idle' }, ...Array.from({ length: ours }, (_, k) => ({ role: 'knight', x: 100 + k, z: 5, mode: 'fight' }))], foes: foes.map((f, k) => ({ x: 100 + k, z: 7, mode: 'fight', ...f })) } as unknown as Snapshot, home, king); return out; };
   const w = (role: Role, n: number, mode = 'fight') => Array.from({ length: n }, () => ({ role, mode })); assert.equal(play(4, w('wolf', 3), 20), 0); assert.equal(play(0, w('knight', 1, 'walk'), 20), 0); assert.equal(play(1, w('knight', 1), 20), 0); assert.equal(play(3, w('knight', 3), 1), 0); assert.equal(play(4, w('knight', 4), 6), 2); assert.equal(play(0, w('knight', 1), 4, 1), 2);
+});
+
+test('Gromisław marches long before the baron does', () => {
+  const first = (lord: Lord) => { let a = 5; const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; }, s = new Siege(4), bot = new Warlord(1, 'normal', rnd, lord), keep = HOMES[0]; while (!s.over && s.time < 900) { s.step(); if (s.n % 2 === 0) for (const o of bot.think(s.view(1))) s.order(1, o); if (s.n % 20 === 0 && s.units.filter((u) => u.side === 1 && u.role === 'knight' && dist(u, keep) < 75).length > 1) return s.time; } return 900; };
+  const bold = first('gromislaw'), calm = first('baron'); assert.ok(bold < 600, `he set out at ${bold}`); assert.ok(bold < calm - 60, `${bold} against ${calm}`);
 });
