@@ -98,9 +98,9 @@ export const CFG = {
     /** Stone for one piece of wall, and the price of a better tower. */
     wallStone: 4, towerUp: [{ wood: 10, stone: 15 }, { wood: 15, stone: 30 }, { wood: 30, stone: 55 }],
     /** Workplaces: how many work there, seconds of work for a load, and the size of the load. The hut also saws for a while. */
-    jobs: { hut: { crew: 1, sec: 5, load: 9 }, farm: { crew: 2, sec: 8, load: 6 }, quarry: { crew: 2, sec: 9, load: 5 } }, saw: 2,
+    jobs: { hut: { crew: 1, sec: 4.6, load: 9 }, farm: { crew: 2, sec: 8, load: 6 }, quarry: { crew: 2, sec: 9, load: 5 } }, saw: 3.4,
     /** Somebody new comes to the castle this often while there is room and food. Everybody eats one measure in `eat` seconds; when there is nothing left, people leave. */
-    arrive: 9, eat: 60, starve: 12,
+    arrive: 9, /** Nobody new comes while this many already wait for something to do. */ waiting: 10, /** People without a place help to build: so many at once, and so much faster with each. */ hands: 2, hand: 0.25, eat: 60, starve: 12,
     /** A felled tree comes back this fast. There are many huts here, so faster than in the valley. */
     regrow: 14,
     /** Buildings mend themselves some time after the last blow: share of full strength a second. Nothing is built this close to rival soldiers. */
@@ -114,7 +114,7 @@ export const CFG = {
     /** Arrows bounce off the roof of a ram. It is slow, and it strikes buildings only. */
     arrowOnRam: 0.2,
     /** Up on a wall one shoots farther, and arrows from below do half the harm. Climbing takes a moment; a falling wall hurts. */
-    highReach: 6, highShield: 0.65, climb: 1.1, drop: 35, stand: 2,
+    highReach: 6, highShield: 0.65, climb: 0.55, drop: 35, stand: 2,
     /** A ladder is set up in this many seconds, and defenders right above it push it away in as many. */
     ladder: { up: 2.5, push: 4, speed: 0.4 }, ramSpeed: 0.62,
     room: 16, perCottage: 8, roomMax: 80, keepOut: 52,
@@ -122,7 +122,7 @@ export const CFG = {
     haul: 6, folkBack: 25,
     lairGift: 25,
     /** The keep: so many archers, their damage and range. The king of a stronghold is this many times tougher. */
-    archers: 4, arrow: 13, range: 34, sight: 72, kingTough: 2.5,
+    archers: 4, arrow: 13, range: 34, sight: 72, kingTough: 3.2,
   },
 
   captureTime: 8,

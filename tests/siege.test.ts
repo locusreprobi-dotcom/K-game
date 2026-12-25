@@ -54,7 +54,11 @@ test('soldiers are free people from the barracks, cottages make room, taking dow
 test('people come while there is room and wheat, find work alone, and leave when they starve', () => {
   const s = world(); s.stock[0] = { food: 400, wood: 200, stone: 0 }; const go = (what: 'hut' | 'farm' | 'quarry', x: number, z: number) => s.order(0, { t: 'build', what, ids: [], x, z }); go('hut', -140, -136); go('farm', -174, -106); go('quarry', ROCKS[0].x, ROCKS[0].z); run(s, S.arrive * 7);
   const v = s.view(0); assert.equal(v.units.length, 1); assert.ok(v.people >= 6); assert.ok(v.towers.every((t) => t.crew && t.crew[0] === t.crew[1]), JSON.stringify(v.towers.map((t) => t.crew))); assert.equal(v.free, v.people - 1 - 5); const was = { ...s.stock[0] }; s.stock[0].food = 400; run(s, 60); assert.ok(s.stock[0].wood > was.wood + 60 / CFG.castleEvery + 8); assert.ok(s.stock[0].stone! >= 5);
-  const n = s.view(0).people; s.works(0).filter((u) => u.role === 'farm').forEach((u) => s.order(0, { t: 'raze', id: u.id })); s.stock[0].food = 0; run(s, S.starve * 4); assert.ok(s.view(0).people < n); run(s, 400); s.stock[0].food = 9000; run(s, S.arrive * 30); assert.equal(s.view(0).people, S.room);
+  const n = s.view(0).people; s.works(0).filter((u) => u.role === 'farm').forEach((u) => s.order(0, { t: 'raze', id: u.id })); s.stock[0].food = 0; run(s, S.starve * 4); assert.ok(s.view(0).people < n); run(s, 400); s.stock[0].food = 9000; run(s, S.arrive * 30); assert.equal(s.view(0).people, 1 + 3 + S.waiting);
+});
+
+test('no more than ten people wait for work at once', () => {
+  const s = world(); for (let i = 0; i < 4; i++) s.order(0, { t: 'build', what: 'cottage', ids: [], x: -176 + i * 12, z: -60 }); run(s, 240); const v = s.view(0); assert.ok(v.limit > 30); assert.equal(v.free, 10);
 });
 
 test('a fallen worker is replaced, and a fallen building sets its people free', () => {
@@ -84,7 +88,7 @@ test('a ram opens a wall many times faster than a knight, and never hurts people
   const s = world(), r = s.add(1, 'ram', { x: 0, z: -40 }), p = s.add(0, 'knight', { x: 3, z: -40 }); run(s, 0.3); s.order(1, { t: 'attack', ids: [r.id], target: s.view(1).foes.find((f) => dist(f, p) < 0.5)!.id }); run(s, 5); assert.ok(p.hp > CFG.hp.knight * 0.99);
 });
 
-test('archers climb a wall through a tower, shoot from there out of reach, and come down again', () => {
+test('archers leap onto a wall, shoot from there out of reach, and come down again', () => {
   const s = world(); s.order(0, { t: 'wall', ids: [], ax: -164, az: -60, bx: -104, bz: -60 }); s.order(0, { t: 'build', what: 'tower', ids: [], x: -140, z: -60 }); run(s, 12); finish(s);
   const a = [0, 1, 2].map((i) => s.add(0, 'archer', { x: -150 + i * 3, z: -70 })), w = s.works(0).find((u) => u.role === 'wall' && u.x === -122)!; s.order(0, { t: 'man', ids: a.map((u) => u.id), id: w.id }); run(s, 18);
   const up = () => s.view(0).units.filter((u) => u.role === 'archer' && u.high).length; assert.equal(up(), 3);
@@ -92,9 +96,9 @@ test('archers climb a wall through a tower, shoot from there out of reach, and c
   foe.alive = false; s.order(0, { t: 'move', ids: a.map((u) => u.id), x: -140, z: -80 }); run(s, 20); assert.equal(up(), 0); assert.ok(a.every((u) => u.alive && dist(u, { x: -140, z: -80 }) < 6));
 });
 
-test('nobody climbs a wall without a gate or a tower', () => {
+test('a wall needs no stairs: people leap onto it and off again', () => {
   const s = world(); s.order(0, { t: 'wall', ids: [], ax: -164, az: -60, bx: -104, bz: -60 }); run(s, 2); finish(s); const u = s.add(0, 'archer', { x: -140, z: -70 }), w = s.works(0).find((q) => q.role === 'wall')!;
-  s.order(0, { t: 'man', ids: [u.id], id: w.id }); s.step(); assert.ok(s.view(0).events.some((e) => e.e === 'denied' && e.why === 'stairs') || !s.view(0).units.some((q) => q.high)); run(s, 8); assert.ok(!s.view(0).units.some((q) => q.high));
+  s.order(0, { t: 'man', ids: [u.id], id: w.id }); run(s, 8); assert.ok(s.view(0).units.some((q) => q.high)); s.order(0, { t: 'move', ids: [u.id], x: -140, z: -50 }); run(s, 6); assert.ok(!s.view(0).units.some((q) => q.high)); assert.ok(u.z > -58, `landed at ${u.z}`);
 });
 
 test('a ladder lets the rival over a wall until it is pushed away', () => {

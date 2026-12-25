@@ -367,15 +367,19 @@ export class Sim {
     if (!u.target && dist(u, post) < 6) { u.hp = Math.min(maxHp(u), u.hp + 12 * dt); let bd: number = CFG.wild.aggro; for (const q of this.units) if (q.alive && q.side !== WILD && isPerson(q.role) && !this.hidden(q) && dist(q, u) < bd) { bd = dist(q, u); u.target = q; u.repath = 0; } }
     this.walk(u, (u.role === 'troll' ? 0.7 : 1.05) * CFG.speed * dt); if (!u.path.length && u.mode === 'walk' && !u.target) u.mode = 'idle';
   }
+  private turned = new WeakMap<Unit, number>();
   /** Moves along the path and returns the distance covered. */
   protected walk(u: Unit, left: number) {
     let moved = 0;
     while (left > 0 && u.path.length) {
       const p = u.path[0], d = dist(u, p);
-      const ahead = (this.fence[cell(p)] | (d > 0.01 ? this.fence[cell({ x: u.x + ((p.x - u.x) / d) * Math.min(d, 1.1), z: u.z + ((p.z - u.z) / d) * Math.min(d, 1.1) })] : 0)) & this.bit(u);
-      // Something new stands in the way for good: look for another path.
-      if (ahead & HARD) { u.path = []; if (u.goal && !u.target) this.go(u, u.goal); return moved; }
-      if (ahead) {
+      const look = (r: number) => (d > 0.01 ? this.fence[cell({ x: u.x + ((p.x - u.x) / d) * Math.min(d, r), z: u.z + ((p.z - u.z) / d) * Math.min(d, r) })] : 0), ahead = (this.fence[cell(p)] | look(1.1)) & this.bit(u);
+      // Something new stands in the way for good: look for another path. A corner that is merely close by does not count, or people would walk on the spot beside it.
+      if ((this.fence[cell(p)] | look(0.4)) & this.bit(u) & HARD && this.time - (this.turned.get(u) ?? -9) > 1.5) {
+        // Once is enough: a route that has just been found may still brush a corner, and that is fine.
+        this.turned.set(u, this.time); const end = u.goal ?? u.path[u.path.length - 1]; u.path = []; if (u.target) return moved; const goal = u.goal; this.go(u, end); u.goal = goal; if (!u.path.length) return moved; continue;
+      }
+      if (ahead & ~HARD) {
         // A wall in the way: break it, then carry on.
         const w = this.units.filter((q) => q.alive && (q.role === 'wall' || q.role === 'gate') && q.side !== u.side && dist(q, u) < 5).sort((a, b) => dist(a, u) - dist(b, u))[0];
         if (w && u.target !== w) { u.after = u.target; u.target = w; u.auto = false; u.path = []; u.repath = 0; return moved; }

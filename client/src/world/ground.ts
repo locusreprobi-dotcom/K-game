@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MAP, GRANARIES, ROCKS, ISLE, CASTLES, CASTLE_SCALE, FORESTS, HAMLETS, HOMES, HOME_R, HOUSES, ROADS, RUINS, FIELDS, VILLAGE_R, bank, biomeAt } from '../../../shared/map.ts';
 import { GROUND, rng } from './geo.ts';
+import { SAND, shore } from './coast.ts';
 import { GROVE, LAND } from './theme.ts';
 
 /** The painted ground: soft grass, winding paths and shade under everything that stands on it. */
@@ -14,19 +15,19 @@ export function paintGround(trees: { x: number; z: number; s: number }[]) {
   const blob = (px: number, pz: number, rad: number, col: string, a: number, sq = 1) => { x.save(); x.translate(px, pz); x.scale(1, sq); const g = x.createRadialGradient(0, 0, 0, 0, 0, rad); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(0.55, `rgba(${col},${a * 0.6})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(-rad, -rad, rad * 2, rad * 2); x.restore(); };
   // Regions first, on a small canvas: scaling it up softens the borders.
   const lc = document.createElement('canvas'), st = 2.5; lc.width = Math.ceil((2 * GROUND.x) / st); lc.height = Math.ceil((GROUND.n + GROUND.s) / st); const lx = lc.getContext('2d')!;
-  for (let j = 0; j < lc.height; j++) for (let i = 0; i < lc.width; i++) { lx.fillStyle = LAND[biomeAt({ x: (i + 0.5) * st - GROUND.x, z: (j + 0.5) * st - GROUND.n })].ground; lx.fillRect(i, j, 1, 1); }
+  for (let j = 0; j < lc.height; j++) for (let i = 0; i < lc.width; i++) { const gx = (i + 0.5) * st - GROUND.x, gz = (j + 0.5) * st - GROUND.n, b = biomeAt({ x: gx, z: gz }), sh = shore(gx, gz); lx.fillStyle = sh < 1 ? '#b59f74' : sh < 8 ? SAND[b] : LAND[b].ground; lx.fillRect(i, j, 1, 1); }
   x.imageSmoothingQuality = 'high'; x.drawImage(lc, -GROUND.x, -GROUND.n, 2 * GROUND.x, GROUND.n + GROUND.s);
-  for (let i = 0; i < AREA * 5600; i++) { const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, l = LAND[biomeAt({ x: px, z: pz })]; blob(px, pz, 2 + r() * 8, l.spots[r() < 0.5 ? 0 : 1], 0.16 + r() * 0.26, 0.5 + r() * 0.45); }
+  for (let i = 0; i < AREA * 5600; i++) { const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, l = LAND[biomeAt({ x: px, z: pz })]; if (shore(px, pz) < 11) continue; blob(px, pz, 2 + r() * 8, l.spots[r() < 0.5 ? 0 : 1], 0.16 + r() * 0.26, 0.5 + r() * 0.45); }
   // Wind ripples on sand, cracks and puddles in the swamp, blue hollows in the snow.
   for (let i = 0; i < AREA * 8000; i++) {
-    const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, b = biomeAt({ x: px, z: pz });
+    const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, b = biomeAt({ x: px, z: pz }); if (shore(px, pz) < 10) continue;
     if (b === 'desert') { x.strokeStyle = r() > 0.5 ? 'rgba(255,232,180,.4)' : 'rgba(160,112,66,.28)'; x.lineWidth = 0.22; x.beginPath(); x.moveTo(px, pz); x.bezierCurveTo(px + 1.6, pz - 0.7, px + 3, pz + 0.7, px + 4.6, pz); x.stroke(); }
     else if (b === 'swamp' && i % 5 === 0 && bank({ x: px, z: pz }) > 2) { const a = 0.7 + r() * 1.9; x.fillStyle = 'rgba(38,58,60,.75)'; x.beginPath(); x.ellipse(px, pz, a, a * 0.6, r(), 0, 7); x.fill(); x.fillStyle = 'rgba(122,170,160,.35)'; x.beginPath(); x.ellipse(px - a * 0.15, pz - a * 0.12, a * 0.6, a * 0.25, 0, 0, 7); x.fill(); }
     else if (b === 'snow' && i % 2) { x.strokeStyle = r() > 0.5 ? 'rgba(255,255,255,.6)' : 'rgba(150,178,212,.3)'; x.lineWidth = 0.3; x.beginPath(); x.moveTo(px, pz); x.quadraticCurveTo(px + 1.5, pz - 0.5, px + 3, pz + 0.1); x.stroke(); }
   }
   for (const f of FORESTS) { blob(f.x, f.z, f.r * 1.45, GROVE[f.grove].ground, 0.95); blob(f.x, f.z, f.r * 1.1, '40,60,48', f.grove === 'dead' ? 0.4 : 0.2); }
   // Short dabs in every direction. Long flat strokes looked like scratches.
-  for (let i = 0; i < AREA * 16000; i++) { const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, l = LAND[biomeAt({ x: px, z: pz })]; x.fillStyle = `rgba(${l.spots[i % 2]},${0.1 + r() * 0.14})`; x.beginPath(); x.ellipse(px, pz, 0.25 + r() * 0.9, 0.18 + r() * 0.45, r() * 3.14, 0, 7); x.fill(); }
+  for (let i = 0; i < AREA * 16000; i++) { const px = (r() - 0.5) * 2 * GROUND.x, pz = r() * (GROUND.n + GROUND.s) - GROUND.n, l = LAND[biomeAt({ x: px, z: pz })]; if (shore(px, pz) < 9) continue; x.fillStyle = `rgba(${l.spots[i % 2]},${0.1 + r() * 0.14})`; x.beginPath(); x.ellipse(px, pz, 0.25 + r() * 0.9, 0.18 + r() * 0.45, r() * 3.14, 0, 7); x.fill(); }
 
   const trace = (p: { x: number; z: number }[], off = 0, wob = 0) => { x.beginPath(); p.forEach((q, i) => { const n = p[Math.min(p.length - 1, i + 1)], b = p[Math.max(0, i - 1)], L = Math.hypot(n.x - b.x, n.z - b.z) || 1, o = off + (wob ? (r() - 0.5) * wob : 0), px = q.x - ((n.z - b.z) / L) * o, pz = q.z + ((n.x - b.x) / L) * o; if (i) x.lineTo(px, pz); else x.moveTo(px, pz); }); x.stroke(); };
   const roads = (col: string, w: number, off = 0, wob = 0) => { x.strokeStyle = col; x.lineWidth = w; for (const p of ROADS) trace(p, off, wob); };

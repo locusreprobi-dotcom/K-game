@@ -77,7 +77,7 @@ export type GameEvent =
   | { e: 'boon'; kind: Boon; mine: boolean }
   | { e: 'vet'; x: number; z: number; role: Role }
   | { e: 'weather'; kind: Weather }
-  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' | 'barracks' | 'hands' | 'stairs' };
+  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' | 'barracks' | 'hands' };
 
 /** A villager who works for the player on his own. */
 export interface Folk extends P { id: number; mode: Mode; hp: number; load: Goods | null }

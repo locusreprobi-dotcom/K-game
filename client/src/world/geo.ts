@@ -112,7 +112,7 @@ export const U = {
   /** Size of the land, and of its painted ground: width, depth, and the metres west and north of the middle. */
   uLand: { value: new THREE.Vector2() }, uPaint: { value: new THREE.Vector4() },
 };
-onMap(() => { GROUND.x = W / 2 + 40; GROUND.n = H / 2 + 50; GROUND.s = H / 2 + 28; U.uLand.value.set(W, H); U.uPaint.value.set(2 * GROUND.x, GROUND.n + GROUND.s, GROUND.x, GROUND.n); });
+onMap(() => { GROUND.x = W / 2 + 66; GROUND.n = H / 2 + 66; GROUND.s = H / 2 + 62; U.uLand.value.set(W, H); U.uPaint.value.set(2 * GROUND.x, GROUND.n + GROUND.s, GROUND.x, GROUND.n); });
 export const VIS_GLSL = /* glsl */ `
 uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull; uniform float uDusk; uniform float uGloom; uniform float uPlain; uniform float uCloud; uniform vec2 uLand;
 vec3 dusk(vec3 c, vec3 w) {
@@ -120,10 +120,12 @@ vec3 dusk(vec3 c, vec3 w) {
   float cl = sin(w.x * 0.031 + uTime * 0.035 + sin(w.z * 0.043) * 1.7) + sin(w.z * 0.037 - uTime * 0.022 + sin(w.x * 0.027 + 2.0) * 1.9) + 0.5 * sin((w.x + w.z) * 0.071 + uTime * 0.05);
   float sunny = smoothstep(-0.9, 0.7, cl) * (1.0 - uGloom * 0.8); c *= mix(vec3(1.0), mix(vec3(0.84, 0.88, 0.96), vec3(1.07, 1.04, 0.98), sunny), uCloud);
   vec2 uv = w.xz / uLand + 0.5;
-  float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
-  float vis = max(uFull, mix(0.35, texture2D(uVis, clamp(uv, 0.0, 1.0)).r, inside));
+  // Coast and sea are always in plain sight; the fog of war fades out towards them.
+  vec2 rim = (0.5 - abs(uv - 0.5)) * uLand; float inside = smoothstep(-4.0, 16.0, min(rim.x, rim.y));
+  float vis = max(uFull, mix(1.0, texture2D(uVis, clamp(uv, 0.0, 1.0)).r, inside));
   float l = dot(c, vec3(0.3, 0.55, 0.15));
-  vec3 far = mix(c * 0.86, mix(vec3(0.74, 0.84, 0.98), vec3(0.70, 0.62, 0.94), uDusk) * (0.05 + l * 0.82), 0.42);
+  // Out of sight: darker and a little cooler, but never pale.
+  vec3 far = mix(c * 0.8, mix(vec3(0.70, 0.82, 0.98), vec3(0.70, 0.62, 0.94), uDusk) * (0.02 + l * 0.74), 0.24);
   c = mix(far, c, vis);
   float d = length(w.xz) + sin(w.x * 0.35 + uTime * 0.7) * 1.2 + cos(w.z * 0.31 - uTime * 0.5) * 1.2;
   float z = smoothstep(uZone - 0.5, uZone + 7.0, d);

@@ -113,6 +113,15 @@ export class Effects {
   /** What is left of someone rises in their colour. */
   soul(x: number, z: number, color: string) { const m = this.take('soul', () => new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }))); (m.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(0.8); m.position.set(x, standY(x, z) + 1, z); m.renderOrder = 8; this.souls.push({ m, t: 0 }); }
   /** A bolt of magic or an arrow on its way. */
+  /** Turns flat puffs towards the camera. */
+  readonly face = new THREE.Quaternion();
+  private dust: THREE.InstancedMesh | null = null; private clouds: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s: number }[] = [];
+  /** Soft puffs of dust that swell and settle, `n` of them over an area. */
+  puff(x: number, z: number, w: number, d: number, n: number, out = 1, size = 1) { for (let i = 0; i < n && this.clouds.length < 110; i++) { const a = Math.random() * 6.283, px = x + Math.cos(a) * w * (0.5 + Math.random() * 0.6), pz = z + Math.sin(a) * d * (0.5 + Math.random() * 0.6); this.clouds.push({ x: px, y: standY(px, pz) + 0.3, z: pz, vx: Math.cos(a) * out * (0.6 + Math.random()), vy: 0.5 + Math.random() * 0.9, vz: Math.sin(a) * out * (0.6 + Math.random()), t: 0, life: 0.9 + Math.random() * 0.8, s: (0.6 + Math.random() * 0.7) * size }); } }
+  private settle(dt: number) {
+    if (!this.dust) { if (!this.clouds.length) return; this.dust = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: radialTexture(), color: '#d6bd92', transparent: true, opacity: 0.85, depthWrite: false }), 110); this.dust.frustumCulled = false; this.dust.renderOrder = 6; this.group.add(this.dust); }
+    this.clouds = this.clouds.filter((c) => (c.t += dt) < c.life); this.clouds.forEach((c, i) => { const k = c.t / c.life, slow = 1 - k; c.x += c.vx * dt * slow; c.y += c.vy * dt * slow; c.z += c.vz * dt * slow; this.d.position.set(c.x, c.y, c.z); this.d.quaternion.copy(this.face); this.d.scale.setScalar(Math.max(0.001, c.s * 1.35 * Math.sin(Math.min(1, k * 1.05) * Math.PI) ** 0.6)); this.d.updateMatrix(); this.dust!.setMatrixAt(i, this.d.matrix); }); this.dust.count = this.clouds.length; this.dust.visible = this.clouds.length > 0; this.dust.instanceMatrix.needsUpdate = true;
+  }
   /** How high somebody stands above the ground here; the match knows. */
   lift: (x: number, z: number) => number = () => 0;
   shot(fx: number, fz: number, x: number, z: number, magic: boolean, high: boolean, sec = 0) {
@@ -139,6 +148,7 @@ export class Effects {
   }
 
   update(dt: number, zoom: number) {
+    this.settle(dt);
     const t = U.uTime.value, d = this.d, cols = ['#ff6a2a', '#ffab3d', '#ffe9a0'];
     this.flameAt.forEach((p, i) => { for (let k = 0; k < 3; k++) { const s = [1, 0.7, 0.4][k], f = 0.85 + Math.sin(t * (9 + k * 3) + i * 2.1 + k) * 0.16; d.position.set(p.x + Math.sin(t * 7 + i) * 0.04, p.y, p.z + (k ? 0.05 * k : 0)); d.scale.set(s, s * f * 1.15, s); d.rotation.set(Math.sin(t * 5 + i + k) * 0.1, t * 0.7 + k, Math.cos(t * 6 + i) * 0.1); d.updateMatrix(); this.flames.setMatrixAt(i * 3 + k, d.matrix); if (this.dye > 0) this.flames.setColorAt(i * 3 + k, this.c.set(cols[k])); } });
     this.dye--; this.flames.instanceMatrix.needsUpdate = true; if (this.flames.instanceColor) this.flames.instanceColor.needsUpdate = true;

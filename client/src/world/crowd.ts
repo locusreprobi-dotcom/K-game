@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Side } from '../../../shared/types.ts';
 
-const CAP = 180;
+const CAP = 360;
 /**
  * Draws everybody at once. A figure is a skeleton of plain objects; each frame the visible parts are sorted into
  * instanced meshes by shape, so forty people cost about as many draw calls as three did before.

@@ -15,7 +15,7 @@ export const SIEGE_SKILL: Partial<Record<Role, string>> = { thief: 'Dźga zajęt
 const REALM = ['Wrzosowa Wioska', 'Jesienna Wioska', 'Śnieżna Wioska', 'Lodowa Wioska', 'Gliniana Wioska', 'Palmowa Wioska', 'Bagienna Wioska', 'Olchowa Wioska'];
 export const hamlet = (i: number) => (MAP === 'realm' ? REALM : HAMLET)[i];
 const HAMLET = ['Lipowa Wioska', 'Wyspa', 'Gliniana Wioska', 'Śnieżna Wioska', 'Bagienna Wioska', 'Lodowy Przysiółek', 'Olchowy Przysiółek'];
-export const DENIED = { food: 'Za mało zboża', wood: 'Za mało drewna', limit: 'Brak miejsca dla ludzi', barracks: 'Najpierw postaw koszary', stone: 'Za mało kamienia', stairs: 'Schody na mur są w bramie i baszcie', hands: 'Brak wolnych ludzi. Postaw chatę', place: 'Tu nie można budować', many: 'Więcej już nie można' };
+export const DENIED = { food: 'Za mało zboża', wood: 'Za mało drewna', limit: 'Brak miejsca dla ludzi', barracks: 'Najpierw postaw koszary', stone: 'Za mało kamienia', hands: 'Brak wolnych ludzi. Postaw chatę', place: 'Tu nie można budować', many: 'Więcej już nie można' };
 export const BOON: Record<Boon, [string, string]> = { might: ['Dar siły', 'Twoi ludzie biją mocniej'], swift: ['Dar szybkości', 'Twoi ludzie biegną szybciej'], sight: ['Dar wzroku', 'Widzisz wszystkich w dolinie'] };
 export const BOON_COLOR: Record<Boon, string> = { might: '#ff8a5c', swift: '#7fe0ff', sight: '#ffe27a' };
 export const REASON: Record<EndReason, [string, string]> = {
@@ -48,7 +48,7 @@ export const LEVEL_INFO = { light: 'szybciej zbierasz, mocniej bijesz, więcej w
 
 export const MODE: Record<GameMode, [string, string]> = { siege: ['Twierdza', 'Budujesz zamek od zera, wioski pracują dla Ciebie, a mury kruszy taran.'], hoods: ['Kaptury', 'Szukasz króla ukrytego wśród ludzi w kapturach.'] };
 export const SIEGE_RULES = [
-  'Zaczynasz z wieżą i spichlerzem. Tych dwóch budowli nie da się zburzyć.', 'Budujesz na siatce, w dowolnym miejscu, które widzisz. Budynki powstają same.', 'Ludzie przychodzą do zamku, póki mają miejsce i zboże. Chata daje miejsce dla 8 osób.', 'Każdy sam znajduje pracę w chacie drwala, na farmie albo w kamieniołomie.',
+  'Zaczynasz z wieżą i spichlerzem. Tych dwóch budowli nie da się zburzyć.', 'Budujesz na siatce, w dowolnym miejscu, które widzisz. Budynki powstają same.', 'Ludzie przychodzą do zamku, póki mają miejsce i zboże. Chata daje miejsce dla 8 osób, a na pracę czeka najwyżej 10.', 'Każdy sam znajduje pracę w chacie drwala, na farmie albo w kamieniołomie.',
   'Wolny człowiek z ogniska może zostać żołnierzem w koszarach.', 'Wszyscy jedzą zboże. Gdy go zabraknie, ludzie odchodzą.', 'Kamień wzmacnia mury i baszty. Kamieniołom stoi tylko na jasnych skałach.', 'Zajęta wioska pracuje dla Ciebie sama.',
-  'Mur zatrzymuje wszystkich, także Twoich. Zostaw bramę.', 'Prawy na swój mur wysyła ludzi na górę. Wchodzą przez bramę albo basztę.', 'Na murze strzela się dalej, a strzały z dołu ranią słabiej.', 'Taran kruszy mury pięć razy szybciej niż żołnierz, a drabina pozwala wejść górą.',
+  'Mur zatrzymuje wszystkich, także Twoich. Zostaw bramę.', 'Prawy na swój mur, a zaznaczeni wskakują na górę. Schodów nie trzeba.', 'Na murze strzela się dalej, a strzały z dołu ranią słabiej.', 'Taran kruszy mury pięć razy szybciej niż żołnierz, a drabina pozwala wejść górą.',
 ];

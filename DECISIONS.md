@@ -63,7 +63,6 @@
 - **Stone** comes only from quarries on pale outcrops and pays for strong walls and better towers.
 - **Losses hurt.** New people come every nine seconds. When they came every five, most sieges between bots never ended.
 - **Faint tracks, no roads.** Players build where they like, so the realm shows only trodden grass between villages, and no lamps.
-- **Country beyond the cliffs** (`world/beyond.ts`): hills, simple woods, the river going on and mountains. It is scenery only, one mesh and two instanced trees.
 - **Left for later:** people on top of walls, a moat, mills and bakeries, gold and weapons, rebuilding of village houses.
 
 ## Balance, bot against bot
@@ -76,4 +75,11 @@ Even against even, 40 matches: blue 55%, red 45%, within the noise of this sampl
 - **Distances of a stronghold are measured from the keep**, not from the courtyard: both keeps face the camera, so the courtyards are not mirror images.
 - **Looks are chosen by position** (`look` in `world/fort.ts`), so both players see the same cottage and the server knows nothing about it.
 - **Small things are drawn only from nearby.** Patches of grass and flowers know how far away they are worth drawing (`Woods.thin`), and from high up people leave their weapons out and shadows refresh less often.
+- **People leap onto walls.** Stairs meant that a right click did nothing until a gate or a tower was in the right place. Any wall can be manned now, and own walls come first when somebody right-clicks near one.
+- **Building has two stages**: scaffolding that rises storey by storey, then the finished house in a cloud of dust. Stretching the finished model upwards looked wrong.
+- **Work is drawn where it happens** (`world/trades.ts`): the rules only know that somebody works in a forest or a quarry, and the page finds him a tree, a rock or a row. Limbs have joints, feet follow the ground covered, and tools report the moment they hit, so sounds and chips keep time.
+- **Nobody stands about without a reason.** People without a place help to build and mend, sit by the fire or stroll; at most ten wait at once.
+- **The land is an island** (`world/coast.ts`, `world/beyond.ts`). The country that used to go on behind the cliffs was drawn more simply than the map, and it showed.
+- **Out of sight means darker, not paler.** A pale fog of war washed out the whole picture.
+- **Music rests.** A piece plays for a minute or two, fades, and leaves the wind and the birds alone for a while.
 - **Dachshunds take no part in the rules.** They follow the king only in the stronghold mode; in the hooded one they stay at the castle, or they would give him away.

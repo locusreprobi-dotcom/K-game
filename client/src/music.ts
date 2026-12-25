@@ -40,7 +40,7 @@ class Loop {
 export class Music {
   private ctx = new AudioContext(); private master = this.ctx.createGain(); private nature = this.ctx.createGain();
   private loops = {} as Record<Id, Loop>;
-  private scene: Scene = 'none'; private level: Level = 0; private closing = false; private calm = 0;
+  private scene: Scene = 'none'; /** Music comes and goes: a piece, then a while of birds and wind only. */ private resting = false; private turn = 0; private level: Level = 0; private closing = false; private calm = 0;
 
   constructor(base = '/audio/') {
     this.master.connect(this.ctx.destination); this.nature.connect(this.ctx.destination);
@@ -50,18 +50,23 @@ export class Music {
   setVolume(music: number, effects: number) { this.master.gain.setTargetAtTime(music, this.ctx.currentTime, 0.1); this.nature.gain.setTargetAtTime(effects * 0.8, this.ctx.currentTime, 0.1); }
 
   menu() { this.scene = 'menu'; this.mix(2.5); }
-  match() { this.scene = 'match'; this.level = 0; this.closing = false; this.calm = Math.floor(Math.random() * CALM.length); this.loops[CALM[this.calm]].rewind(); this.mix(3); }
+  match() { this.scene = 'match'; this.level = 0; this.closing = false; this.resting = false; this.turn = this.ctx.currentTime + 80 + Math.random() * 50; this.calm = Math.floor(Math.random() * CALM.length); this.loops[CALM[this.calm]].rewind(); this.mix(3); }
   /** Silence under the final moment. */
   hush() { this.scene = 'none'; this.mix(1.2); }
   /** Call only with what this player can perceive: music must never betray a hidden rival. */
-  setTension(level: Level, closing: boolean) { if (this.scene !== 'match' || (level === this.level && closing === this.closing)) return; this.level = level; this.closing = closing; this.mix(level === 2 ? 0.9 : 3.5); }
-  private nextCalm() { this.loops[CALM[this.calm]].rewind(); this.calm = (this.calm + 1) % CALM.length; if (this.scene === 'match') this.mix(1.5); }
+  setTension(level: Level, closing: boolean) { this.breathe(); if (this.scene !== 'match' || (level === this.level && closing === this.closing)) return; this.level = level; this.closing = closing; this.mix(level === 2 ? 0.9 : 3.5); }
+  private nextCalm() { this.loops[CALM[this.calm]].rewind(); this.calm = (this.calm + 1) % CALM.length; if (this.scene === 'match') { this.resting = true; this.turn = this.ctx.currentTime + 40 + Math.random() * 45; this.mix(1.5); } }
+  /** Fades the piece out after a while, and brings the next one in after a silence. */
+  private breathe() {
+    const t = this.ctx.currentTime; if (this.scene !== 'match' || this.closing || this.level === 2 || t < this.turn) return; this.resting = !this.resting;
+    if (!this.resting) { this.calm = (this.calm + 1) % CALM.length; this.loops[CALM[this.calm]].rewind(); } this.turn = t + (this.resting ? 45 + Math.random() * 50 : 85 + Math.random() * 60); this.mix(this.resting ? 11 : 8);
+  }
   private mix(sec: number) {
     const on: Partial<Record<Id, number>> = {};
     if (this.scene === 'menu') on.menu = 1;
     if (this.scene === 'match') {
       const base: Id = this.closing ? 'dread' : CALM[this.calm];
-      if (this.level === 2) { on.combat = 1; } else { on[base] = this.level === 1 ? 0.8 : 1; if (this.level === 1) on.drums = 0.4; }
+      if (this.level === 2) { on.combat = 1; } else { if (!this.resting || this.closing) on[base] = this.level === 1 ? 0.7 : 0.85; if (this.level === 1) on.drums = 0.4; }
     }
     for (const id of Object.keys(TRACKS) as Id[]) if (!AMBIENT.includes(id)) this.loops[id].set(on[id] ?? 0, sec);
   }

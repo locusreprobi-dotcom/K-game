@@ -50,19 +50,21 @@ export function buildDetails(): THREE.Group {
 }
 export let WATER = -1.05;
 
-/** A few butterflies around the place one looks at, while one is close enough to see them. */
+/** A few butterflies around the place one looks at, while one is close enough to see them. Two wings each, folding upwards. */
 export class Butterflies {
-  mesh: THREE.InstancedMesh; private o = new THREE.Object3D(); private at = Array.from({ length: 10 }, () => ({ x: 1e5, z: 1e5, a: Math.random() * 6.28, k: Math.random() * 9 }));
+  mesh: THREE.InstancedMesh; private o = new THREE.Object3D(); private wing = new THREE.Object3D(); private at = Array.from({ length: 9 }, () => ({ x: 1e5, z: 1e5, a: Math.random() * 6.28, k: Math.random() * 9 }));
   constructor() {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.2, 0, 0, 0.2, 0.34, 0, 0.26, 0, 0, -0.2, 0.34, 0, 0.26, 0.36, 0, -0.24, 0, 0, 0.2, 0, 0, -0.2, -0.34, 0, 0.26, -0.34, 0, 0.26, 0, 0, -0.2, -0.36, 0, -0.24], 3)); this.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), this.at.length); this.mesh.frustumCulled = false;
-    ['#f2d45c', '#ffffff', '#e89a5a', '#a9c8f0'].forEach((c, k) => { for (let i = k; i < this.at.length; i += 4) this.mesh.setColorAt(i, new THREE.Color(c)); });
+    const g = new THREE.BufferGeometry(), v: number[] = [], c: number[] = [], fan = (pts: [number, number][], tone: number) => { for (let i = 1; i < pts.length - 1; i++) for (const q of [pts[0], pts[i], pts[i + 1]]) { v.push(q[0], 0, q[1]); const e = q === pts[0] ? 1 : tone; c.push(e, e, e); } };
+    fan([[0, 0.02], [0.05, 0.16], [0.2, 0.22], [0.25, 0.12], [0.16, 0]], 0.72); fan([[0, 0], [0.15, -0.01], [0.18, -0.1], [0.1, -0.17], [0.02, -0.1]], 0.8); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true }), this.at.length * 2); this.mesh.frustumCulled = false; this.wing.rotation.order = 'YXZ'; this.at.forEach((_, i) => { for (const k of [0, 1]) this.mesh.setColorAt(i * 2 + k, new THREE.Color(['#e8c04a', '#efe9dc', '#d98a4a', '#8fb0dc'][i % 4])); });
   }
   update(dt: number, t: number, c: { x: number; z: number; d: number }) {
-    this.mesh.visible = c.d < 64; if (!this.mesh.visible) return; const R = 12 + c.d * 0.45;
+    this.mesh.visible = c.d < 60; if (!this.mesh.visible) return; const R = 10 + c.d * 0.45;
     this.at.forEach((b, i) => {
       if (Math.hypot(b.x - c.x, b.z - c.z) > R * 1.3) { const a = Math.random() * 6.28, q = R * (0.3 + Math.random() * 0.8); b.x = c.x + Math.cos(a) * q; b.z = c.z + Math.sin(a) * q; }
-      b.a += Math.sin(t * 1.3 + b.k * 7) * dt * 2.4; b.x += Math.sin(b.a) * dt * 1.7; b.z += Math.cos(b.a) * dt * 1.7; const cold = ['snow', 'desert'].includes(biomeAt(b));
-      this.o.position.set(b.x, Math.max(WATER, height(b.x, b.z)) + 1.3 + Math.sin(t * 2.2 + b.k) * 0.5, b.z); this.o.rotation.set(0.25, b.a, 0); this.o.scale.set(cold ? 0.001 : 0.15 + Math.abs(Math.sin(t * 11 + b.k)) * 0.45, 1, cold ? 0.001 : 0.6); this.o.updateMatrix(); this.mesh.setMatrixAt(i, this.o.matrix);
+      b.a += Math.sin(t * 1.3 + b.k * 7) * dt * 2.4; b.x += Math.sin(b.a) * dt * 1.5; b.z += Math.cos(b.a) * dt * 1.5; const cold = ['snow', 'desert'].includes(biomeAt(b)), flap = 0.25 + Math.abs(Math.sin(t * 10 + b.k)) * 1.1;
+      this.o.position.set(b.x, Math.max(WATER, height(b.x, b.z)) + 1.1 + Math.sin(t * 2.2 + b.k) * 0.4 + flap * 0.06, b.z); this.o.rotation.set(-0.35, b.a, 0, 'YXZ'); this.o.scale.setScalar(cold ? 0.001 : 0.85); this.o.updateMatrix();
+      for (const k of [0, 1]) { this.wing.rotation.set(0, 0, k ? Math.PI - flap : flap); this.wing.updateMatrix(); this.mesh.setMatrixAt(i * 2 + k, this.wing.matrix.premultiply(this.o.matrix)); }
     }); this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

@@ -44,10 +44,11 @@ export class Tower {
   constructor(side: Side, x: number, y: number, z: number) { this.side = side; this.root.position.set(x, y - 0.1, z); this.root.rotation.y = side ? Math.PI : 0; this.poles.castShadow = true; this.root.add(this.walls, this.poles); }
   set(level: number, built: number, busy: boolean) {
     if (level !== this.level) { this.level = level; for (const c of this.walls.children) (c as THREE.Mesh).geometry.dispose(); this.walls.clear(); const q = shape(this.side, level), m = new THREE.Mesh(q.body, mat); m.castShadow = m.receiveShadow = true; this.walls.add(m, new THREE.Mesh(q.light, glow)); this.top = q.top; }
-    this.walls.scale.y = 0.06 + 0.94 * built; this.poles.visible = built < 1 || busy;
+    if (this.done < 1 && built >= 1) { this.pop = 1; this.onDone?.(); } this.done = built; this.walls.visible = built >= 1; this.poles.visible = built < 1 || busy; this.poles.scale.set(1, built < 1 ? 0.45 + Math.min(1, Math.floor(built * 3 + 1) / 3) * 0.75 : 1.2, 1);
   }
   collapse() { this.fall = 0; }
   /** False once the ruin has sunk out of sight. */
-  update(dt: number) { if (this.fall < 0) return true; this.fall += dt; this.walls.rotation.z = this.fall * this.fall * 0.5; this.root.position.y -= dt * 4.5; return this.fall < 1.8; }
+  private done = 1; private pop = 0; onDone: (() => void) | null = null;
+  update(dt: number) { if (this.pop > 0) { this.pop = Math.max(0, this.pop - dt * 2.2); const b = Math.sin(this.pop * Math.PI * 2) * this.pop * 0.07; this.walls.scale.set(1 - b * 0.6, 1 + b, 1 - b * 0.6); } if (this.fall < 0) return true; this.fall += dt; this.walls.rotation.z = this.fall * this.fall * 0.5; this.root.position.y -= dt * 4.5; return this.fall < 1.8; }
   dispose() { for (const c of this.walls.children) (c as THREE.Mesh).geometry.dispose(); }
 }
