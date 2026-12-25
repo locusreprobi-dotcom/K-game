@@ -100,10 +100,10 @@ export class Post {
         #endif
         c *= mix(vec3(0.30, 0.28, 0.40), vec3(1.0), s.r);
         float low = exp(-max(0.0, q.y + 1.0) * 0.22), away = smoothstep(uFar * 0.95, uFar * 2.8, z);
-        float haze = clamp(away * (0.2 + low * 0.22) + uThick * (0.12 + 0.4 * low) * smoothstep(uFar * 0.7, uFar * 1.5, z) + uThick * low * 0.1, 0.0, 0.9); if (z > 590.0) haze = uThick * 0.6;
+        float haze = clamp(away * (0.2 + low * 0.22) + uThick * (0.12 + 0.4 * low) * smoothstep(uFar * 0.7, uFar * 1.5, z) + uThick * low * 0.1, 0.0, 0.9); if (z > uClip.y * 0.97) haze = uThick * 0.6;
         c = mix(c, uHaze, haze);
         #ifdef ULTRA
-          vec3 warm = mix(vec3(1.0, 0.82, 0.58), vec3(0.98, 0.60, 0.50), uDusk); if (z < 590.0) c = c * (1.0 - s.b * 0.1) + warm * s.b * (0.12 + uThick * 0.25) * (1.0 - uGloom * 0.45);
+          vec3 warm = mix(vec3(1.0, 0.82, 0.58), vec3(0.98, 0.60, 0.50), uDusk); if (z < uClip.y * 0.97) c = c * (1.0 - s.b * 0.1) + warm * s.b * (0.12 + uThick * 0.25) * (1.0 - uGloom * 0.45);
         #endif
         gl_FragColor = vec4(c, clamp(raw.a - 1.0, 0.0, 1.0));
       }`, { ...depth, ...light, tColor: { value: this.scene.texture }, tShade: { value: this.shade.texture }, uHalf: this.half, uHaze: { value: new THREE.Color() }, uThick: this.thick, uGloom: this.gloom, uFar: { value: 100 } });

@@ -251,7 +251,7 @@ function realm() {
     [{ x: -84, z: -108 }, { x: -52, z: -112 }, HAMLETS[2], { x: 24, z: -118 }, { x: 60, z: -134 }, HAMLETS[3], { x: 124, z: -138 }, end(BRIDGES[4], -12), end(BRIDGES[4], 10)],
     [HAMLETS[0], { x: -96, z: 6 }, end(BRIDGES[1], -12), end(BRIDGES[1], 10)],
   ].map(curve);
-  finish(half, roads);
+  finish(half, roads); LAMPS = [];
 }
 
 const grab = () => ({ W, H, CASTLES, HOMES, GRANARIES, HAMLETS, ISLE, FIELDS, RUINS, VILLAGE_R, HOUSES, bends, isle, BRIDGES, LANDS, FORESTS, NEAR_WOOD, SITES, ROADS, GATES, LAMPS, WONDERS, SHRINES, DENS, PACKS, ROCKS });

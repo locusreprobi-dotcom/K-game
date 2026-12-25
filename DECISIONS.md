@@ -62,6 +62,8 @@
 - **Buildings go up on their own** within seconds, on any free squares in sight, but not close to rival soldiers. Workplaces matter by distance: a woodcutter walks to the forest, to his hut and to the granary.
 - **Stone** comes only from quarries on pale outcrops and pays for strong walls and better towers.
 - **Losses hurt.** New people come every nine seconds. When they came every five, most sieges between bots never ended.
+- **Faint tracks, no roads.** Players build where they like, so the realm shows only trodden grass between villages, and no lamps.
+- **Country beyond the cliffs** (`world/beyond.ts`): hills, simple woods, the river going on and mountains. It is scenery only, one mesh and two instanced trees.
 - **Left for later:** people on top of walls, a moat, mills and bakeries, gold and weapons, rebuilding of village houses.
 
 ## Balance, bot against bot

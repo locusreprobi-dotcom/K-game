@@ -15,6 +15,7 @@ import { crowd } from './crowd.ts';
 import { drawIcons } from './portraits.ts';
 import { Post } from './post.ts';
 import { Sky } from './weather.ts';
+import { buildBeyond } from './beyond.ts';
 import { buildTerrain, height, standY } from './terrain.ts';
 
 const HAZE = ['#dbe6ea', '#a892b8', '#aab4c0'].map((c) => new THREE.Color(c));
@@ -22,7 +23,7 @@ const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 const VW = 128, VH = 96;
 /** Zoom where the view starts to settle on the whole valley, and the widest zoom. */
-const WIDE = 260, MAX = 440;
+const WIDE = 260; let MAX = 440;
 
 const wide = (d: number) => Math.max(0, (d - WIDE) / (MAX - WIDE));
 
@@ -33,7 +34,7 @@ export const DEFAULTS: Readonly<Tune> = { day: null, weather: null, sun: 1, sky:
 const SUN = new THREE.Vector3(-165, 160, 93), UP = new THREE.Vector3(0, 1, 0);
 /** Renderer, light, camera and everything in the valley that is not a player. */
 export class Stage {
-  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(30, 1, 3, 1000);
+  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(30, 1, 3, 1500);
   fx!: Effects;
   /** Camera goal and smoothed state. */
   goal = { x: 0, z: 0, d: 120 }; cam = { x: 0, z: 0, d: 120 };
@@ -67,7 +68,7 @@ export class Stage {
     unpaint(this.paint[0], this.paint[1]); this.flags = []; this.scenery = new THREE.Group(); this.vis.fill(0); this.visGoal.fill(0); this.build(); this.setQuality(q); this.fx.warm();
   }
   private build() {
-    const s = this.scenery, from = painted(); this.scene.add(s); s.add(buildTerrain()); const b = buildBuildings(); this.stands = null; if (MAP === 'realm') { this.stands = new Stands(b); s.add(this.stands.group); this.forts = [[], []]; } else { const forts = buildForts(); this.forts = forts.tiers; s.add(forts.group); }
+    const s = this.scenery, from = painted(); this.scene.add(s); s.add(buildTerrain(), buildBeyond()); MAX = MAP === 'realm' ? 680 : 440; const b = buildBuildings(); this.stands = null; if (MAP === 'realm') { this.stands = new Stands(b); s.add(this.stands.group); this.forts = [[], []]; } else { const forts = buildForts(); this.forts = forts.tiers; s.add(forts.group); }
     this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); s.add(this.wonders.group); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.lush = n.lush; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
     this.fx = new Effects(b, b.glows, this.gameTime); s.add(this.fx.group); this.buildFlags(); this.paint = [from, painted()];
   }
@@ -76,7 +77,7 @@ export class Stage {
   setFort(side: Side, level: number) { this.forts[side].forEach((t, i) => { t.visible = i < level; }); }
   private sky() {
     this.skyMat = new THREE.ShaderMaterial({ uniforms: { uDusk: U.uDusk }, side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying float h; void main() { h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float h; uniform float uDusk; void main() { vec3 a = mix(vec3(0.98, 0.80, 0.56), vec3(0.62, 0.38, 0.46), uDusk), b = mix(vec3(0.62, 0.74, 0.86), vec3(0.45, 0.30, 0.56), uDusk), c = mix(vec3(0.26, 0.46, 0.74), vec3(0.13, 0.09, 0.27), uDusk); gl_FragColor = vec4(h < 0.12 ? mix(a, b, smoothstep(-0.05, 0.12, h)) : mix(b, c, smoothstep(0.12, 0.6, h)), 1.0); }' });
-    const m = new THREE.Mesh(new THREE.SphereGeometry(720, 24, 12), this.skyMat);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1350, 24, 12), this.skyMat); m.renderOrder = -20; m.onBeforeRender = (_r, _s, cam) => { m.position.set(cam.position.x, 0, cam.position.z); };
     m.frustumCulled = false; return m;
   }
   private buildFlags() {
@@ -177,7 +178,7 @@ export class Stage {
     let pitch = 0.6 + 0.3 * far, yaw = 0, x = c.x, z = c.z;
     if (this.orbit !== null) { yaw = Math.sin(this.orbit) * 0.45; pitch = 0.42; }
     // Seen from far away the whole map should fit.
-    x *= 1 - wide(c.d) * 0.92; z = z * (1 - wide(c.d) * 0.92) + wide(c.d) * 12;
+    x *= 1 - wide(c.d) * 0.92; z = z * (1 - wide(c.d) * 0.92) + wide(c.d) * (MAP === 'realm' ? 4 : 12);
     this.camera.position.set(x + Math.sin(yaw) * Math.cos(pitch) * c.d, 1 + Math.sin(pitch) * c.d, z + Math.cos(yaw) * Math.cos(pitch) * c.d); this.camera.lookAt(x, 1, z); this.camera.updateMatrixWorld();
     return { x, z };
   }
