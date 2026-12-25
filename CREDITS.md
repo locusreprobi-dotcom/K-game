@@ -2,7 +2,7 @@
 
 - Music, ambience and most sound effects: from [Warbell](https://github.com/miskibin/warbell), used by its author in his own game. They are not covered by a free licence; ask before reusing them.
 - Voices (`client/public/audio/voice`): English lines generated with ElevenLabs for Warbell, together with its cries and animal calls. Same terms as above.
-- Polish voices of the troll (`troll-spot`), the king, the spy (`thief`) and the witch: written for this game and generated with ElevenLabs on its free plan. Check its licence before any commercial use. The script is in `reference/dubbing.md`.
+- Polish voices of the troll (`troll-spot`), the king, the spy (`thief`), the witch and the knight: written for this game and generated with ElevenLabs on its free plan. Check its licence before any commercial use. The script is in `reference/dubbing.md`.
 - Footsteps on grass, wood and stone: Fission9 (Freesound 521587, 521589, 521590), CC0 1.0. Footsteps on dirt: Phil25 (Freesound 208102), CC0 1.0. Both prepared for Warbell.
 - Body thuds: Kenney, Impact Sounds, CC0 1.0.
 - 3D models: generated in code (`client/src/world`).
