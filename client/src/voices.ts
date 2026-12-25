@@ -1,40 +1,49 @@
 import { level } from './levels.ts';
 
-/** Takes per line: `public/audio/voice/<who>-<cue>-<n>.ogg`. To re-record a line, replace its file and run scripts/levels.py. */
+/** Takes per line: `public/audio/voice/<who>-<cue>-<n>.ogg`. The words are in reference/dubbing.md. To re-record a line, replace its file and run scripts/levels.py. */
 const LINES = {
-  'knight-pick': 2,
-  'knight-go': 2,
-  'knight-attack': 2,
-  'knight-guard': 1,
-  'peasant-pick': 3,
-  'peasant-go': 2,
-  'peasant-food': 2,
-  'peasant-wood': 2,
-  'peasant-build': 2,
-  'witch-pick': 2,
-  'witch-go': 2,
-  'witch-attack': 2,
+  'news-chest': 2,
+  'news-boon': 1,
+  'news-vet': 1,
+  'news-tower': 2,
+  'news-village': 3,
+  'news-lostvillage': 2,
+  'news-raid': 1,
+  'news-danger': 2,
+  'news-fog': 1,
+  'news-hungry': 3,
+  'news-nowood': 2,
+  'news-nofood': 1,
+  'news-nostone': 1,
+  'news-full': 1,
+  'news-won': 2,
+  'news-lost': 2,
+  'peasant-pick': 5,
+  'peasant-go': 4,
+  'peasant-food': 3,
+  'peasant-wood': 3,
+  'peasant-build': 3,
+  'peasant-annoyed': 3,
+  'news-timber': 1,
+  'life-village': 6,
+  'knight-pick': 4,
+  'knight-go': 4,
+  'knight-attack': 4,
+  'knight-guard': 2,
+  'knight-annoyed': 2,
+  'witch-pick': 3,
+  'witch-go': 3,
+  'witch-attack': 3,
   'thief-pick': 3,
-  'thief-go': 2,
-  'thief-attack': 1,
-  'king-pick': 3,
-  'king-go': 2,
+  'thief-go': 3,
+  'thief-attack': 2,
+  'king-pick': 4,
+  'king-go': 3,
   'troll-spot': 4,
   'troll-roar': 5,
   'troll-die': 3,
   'cry-hurt': 4,
   'cry-die': 3,
-  'news-timber': 1,
-  'news-chest': 1,
-  'news-boon': 1,
-  'news-vet': 1,
-  'news-tower': 1,
-  'news-village': 2,
-  'news-danger': 1,
-  'news-fog': 1,
-  'news-won': 1,
-  'news-lost': 1,
-  'life-village': 12,
   'beast-wolf': 2,
   'beast-sheep': 2,
   'beast-deer': 2,
@@ -57,9 +66,10 @@ export class Voices {
     const all = Object.entries(LINES).flatMap(([l, n]) => Array.from({ length: n }, (_, i) => `${l}-${i + 1}`));
     await Promise.all(all.map(async (f) => { try { const r = await fetch(`${this.base}voice/${f}.ogg`); if (r.ok) this.bank.set(f, await this.ctx.decodeAudioData(await r.arrayBuffer())); } catch { /* silence is fine */ } }));
   }
-  private take(l: Line) { const n = LINES[l], prev = this.last.get(l) ?? -1; let i = Math.floor(Math.random() * n); if (i === prev && n > 1) i = (i + 1) % n; this.last.set(l, i); return `${l}-${i + 1}`; }
+  /** Any loaded take but the last one. Takes without a file are passed over. */
+  private take(l: Line) { const all = Array.from({ length: LINES[l] }, (_, i) => i).filter((i) => this.bank.has(`${l}-${i + 1}`)), prev = this.last.get(l), pool = all.length > 1 ? all.filter((i) => i !== prev) : all; if (!pool.length) return null; const i = pool[Math.floor(Math.random() * pool.length)]; this.last.set(l, i); return `${l}-${i + 1}`; }
   private start(l: Line, vol: number, rate = 1) {
-    const f = this.take(l), b = this.bank.get(f); if (!b || vol < 0.02) return null;
+    const f = this.take(l), b = f && this.bank.get(f); if (!b || vol < 0.02) return null;
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol * level(`voice/${f}`); s.connect(g).connect(this.out); s.start(); return { s, g, time: b.duration / rate };
   }
   /** One of the player's own people answers. */

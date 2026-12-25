@@ -1,3 +1,4 @@
+import type { Line } from './voices.ts';
 import * as THREE from 'three';
 import { CFG } from '../../shared/config.ts';
 import { ISLE, ROCKS, GRANARIES, HOUSES, CASTLES, SHRINES, FORESTS, HAMLETS, HOMES, FIELDS, NEAR_WOOD, SITES, VILLAGE_R, inSite, bank, dist, inCastle, onBridge, roadDist } from '../../shared/map.ts';
@@ -72,7 +73,7 @@ export class Game {
   receive(s: Snapshot) {
     if (s.time - this.dayAt > 1) { this.dayAt = s.time; this.stage.setTime(this.siege ? 0 : dayAt(s.time)); }
     if (!this.snap) { this.clock = s.time - DELAY; }
-    this.snap = s;
+    this.snap = s; if (this.siege && s.time > 30 && s.stock.food < 1) this.advise('news-hungry', 50);
     const seen = new Set<string>();
     const put = (key: string, side: Side, u: { x: number; z: number; mode: MyUnit['mode']; masked: boolean }, role: Role | null) => {
       seen.add(key);
@@ -150,12 +151,12 @@ export class Game {
       case 'alarm': if (e.king) { this.kingHurt = this.snap!.time; this.sfx.found(); this.sfx.voices.news('news-danger'); h.big('Ratuj króla!', ''); } h.ping(e, '#ff6a70'); break;
       case 'gain': this.pops.push({ x: e.x, z: e.z, t: performance.now(), el: `+${e.n}`, kind: e.kind }); if (e.loot) { this.sfx.coin(); } break;
       case 'tree': fx.flock(e.x, e.z, 4); this.sfx.tree(this.near(e)); if (Math.random() < 0.3 && this.actorNear(e.x, e.z)?.mine) this.sfx.voices.world('news-timber', 0.5 * this.near(e), 12); break;
-      case 'raid': h.toast(`${T.hamlet(e.hamlet)}: atak!`, 'bad'); h.ping(HAMLETS[e.hamlet], '#ff6a70'); this.lastEvent = HAMLETS[e.hamlet]; break;
-      case 'captured': this.sfx.flag(e.side === this.side); if (e.side === this.side) this.sfx.voices.reply('news-village'); this.lastEvent = HAMLETS[e.hamlet]; fx.pulse(HAMLETS[e.hamlet].x, HAMLETS[e.hamlet].z, 2, 12, 1.4, uiOf(e.side)); h.ping(HAMLETS[e.hamlet], '#ffd15c'); h.toast(e.side === this.side ? `${T.hamlet(e.hamlet)}: Twoja` : `${T.hamlet(e.hamlet)}: stracona`, e.side === this.side ? 'good' : 'bad'); break;
+      case 'raid': this.advise('news-raid', 45); h.toast(`${T.hamlet(e.hamlet)}: atak!`, 'bad'); h.ping(HAMLETS[e.hamlet], '#ff6a70'); this.lastEvent = HAMLETS[e.hamlet]; break;
+      case 'captured': this.sfx.flag(e.side === this.side); if (e.side === this.side) this.sfx.voices.reply('news-village'); else this.advise('news-lostvillage', 8); this.lastEvent = HAMLETS[e.hamlet]; fx.pulse(HAMLETS[e.hamlet].x, HAMLETS[e.hamlet].z, 2, 12, 1.4, uiOf(e.side)); h.ping(HAMLETS[e.hamlet], '#ffd15c'); h.toast(e.side === this.side ? `${T.hamlet(e.hamlet)}: Twoja` : `${T.hamlet(e.hamlet)}: stracona`, e.side === this.side ? 'good' : 'bad'); break;
       case 'spawn': this.sfx.spawn(); break;
       case 'zone': if (e.stage === 'unmask') this.sfx.unhood(); else this.sfx.horn(); if (e.stage === 'warn') this.sfx.voices.news('news-fog'); if (e.stage === 'warn') h.big('Nadciąga mgła', 'Za pół minuty dolina zacznie się zamykać'); if (e.stage === 'start') h.big('Dolina się zamyka', 'Kieruj wszystkich ku wyspie'); if (e.stage === 'unmask') h.big('Kaptury opadają', 'Od teraz nikt się nie ukryje'); break;
       case 'zoneLoss': h.toast(`${T.ROLE[e.role]} ginie we mgle.`, 'bad'); break;
-      case 'denied': this.sfx.no(); h.toast(T.DENIED[e.why]); break;
+      case 'denied': this.sfx.no(); h.toast(T.DENIED[e.why]); this.lacking(e.why); break;
     }
   }
 
@@ -314,9 +315,9 @@ export class Game {
       const keep = a ? null : this.towerAt(e.clientX, e.clientY); this.tower = keep?.side === this.side ? keep.id : null; if (!a && !keep) { const p = this.stage.pick(e.clientX, e.clientY); if (p && dist(p, CASTLES[this.side]) < 13) this.tower = CASTLE; }
       if (this.tower !== null) { this.selected.clear(); this.sfx.click(); this.refresh(); return; }
       // A double click, or a click with Ctrl, takes everyone of that kind in view.
-      const now = performance.now(); if (a?.mine && (e.ctrlKey || (this.lastPick.id === a.mine.id && now - this.lastPick.t < 380))) { const role = a.mine.role; if (!e.shiftKey) this.selected.clear(); for (const q of this.actors.values()) if (q.mine?.role === role) { const v = this.stage.project(q.x, 1.4, q.z); if (v.ok && v.x > 0 && v.x < innerWidth && v.y > 0 && v.y < innerHeight) this.selected.add(q.mine.id); } this.sfx.order(); this.refresh(); return; }
+      const now = performance.now(); if (a?.mine && (e.ctrlKey || (this.lastPick.id === a.mine.id && now - this.lastPick.t < 380))) { const role = a.mine.role; this.poke(role); if (!e.shiftKey) this.selected.clear(); for (const q of this.actors.values()) if (q.mine?.role === role) { const v = this.stage.project(q.x, 1.4, q.z); if (v.ok && v.x > 0 && v.x < innerWidth && v.y > 0 && v.y < innerHeight) this.selected.add(q.mine.id); } this.sfx.order(); this.refresh(); return; }
       if (a?.mine) this.lastPick = { id: a.mine.id, t: now };
-      if (a?.mine) { if (!e.shiftKey) this.selected.clear(); if (e.shiftKey && this.selected.has(a.mine.id)) this.selected.delete(a.mine.id); else this.selected.add(a.mine.id); this.sfx.click(); }
+      if (a?.mine) { this.poke(a.mine.role); if (!e.shiftKey) this.selected.clear(); if (e.shiftKey && this.selected.has(a.mine.id)) this.selected.delete(a.mine.id); else this.selected.add(a.mine.id); this.sfx.click(); }
       else if (!e.shiftKey) this.selected.clear();
       this.refresh();
     }, o);
@@ -426,6 +427,13 @@ export class Game {
     // Only peasants have words for work, so the others answer as if they were sent somewhere.
     this.sfx.voices.reply(`${who}-${(cue === 'food' || cue === 'wood' || cue === 'build') && who !== 'peasant' ? 'go' : cue === 'guard' && who !== 'knight' ? 'go' : cue === 'attack' && (who === 'king' || who === 'peasant') ? 'go' : cue}`, 0.65);
   }
+  /** The advisor comments on trouble at home, and each kind of trouble only once in a while. */
+  private advised = new Map<Line, number>();
+  private advise(line: Line, gap: number) { const t = performance.now() / 1000; if (t < (this.advised.get(line) ?? 0)) return; this.advised.set(line, t + gap); this.sfx.voices.news(line); }
+  private lacking(why: string) { const l = ({ food: 'news-nofood', wood: 'news-nowood', stone: 'news-nostone', limit: 'news-full' } as Record<string, Line>)[why]; if (l) this.advise(l, 25); }
+  /** Whoever is clicked over and over loses patience. */
+  private pokes = { role: '' as string, n: 0, t: 0 };
+  private poke(role: Role) { const t = performance.now(), k = this.pokes; if (k.role !== role || t - k.t > 1500) k.n = 0; k.role = role; k.t = t; if (++k.n < 5) return; k.n = 0; if (role === 'knight' || role === 'peasant') this.sfx.voices.news(`${role}-annoyed`); }
   private greeted = new Set<number>();
   private greet() { const fresh = [...this.selected].filter((i) => !this.greeted.has(i)); this.greeted = new Set(this.selected); if (fresh.length) { const who = this.speaker(fresh); if (who) this.sfx.voices.reply(`${who}-pick`, 0.75); } }
   /** Now and then the world makes itself heard: village talk and animals close to the middle of the picture. */
@@ -475,10 +483,10 @@ export class Game {
   private homeOf(i: number) { const n = HOUSES.length / 2, m = HAMLETS.length / 2; return Math.floor((i % n) / (n / m)) + (i >= n ? m : 0); }
   /** One-click orders for everyone selected. */
   quick(what: 'food' | 'wood' | 'guard' | 'crown' | Place) {
-    if (this.siege && what in S.cost) { const k = what as Place; if (this.snap!.stock.wood < S.cost[k].wood) { this.hud.toast(T.DENIED.wood); this.sfx.no(); return; } this.setPlacing(this.placing === k ? null : k); return; } if (this.siege && (what === 'crown' || what === 'food' || what === 'wood')) return;
+    if (this.siege && what in S.cost) { const k = what as Place; if (this.snap!.stock.wood < S.cost[k].wood) { this.hud.toast(T.DENIED.wood); this.sfx.no(); this.lacking('wood'); return; } this.setPlacing(this.placing === k ? null : k); return; } if (this.siege && (what === 'crown' || what === 'food' || what === 'wood')) return;
     const us = this.snap?.units.filter((u) => this.selected.has(u.id)) ?? []; if (!us.length) { this.hud.toast('Najpierw zaznacz postać.'); this.sfx.no(); return; }
-    if (what === 'tower' || what === 'wall' || what === 'trap') { if (this.snap!.stock.wood < { tower: CFG.tower.cost[0].wood, wall: CFG.wall.cost, trap: CFG.trap.cost }[what as 'tower']) { this.hud.toast(T.DENIED.wood); this.sfx.no(); return; } this.setPlacing(this.placing === what ? null : what); return; }
-    if (what === 'crown') { const u = us.find((q) => q.role !== 'king' && !q.crown); if (!u) return; if (this.snap!.stock.wood < CFG.crownCost) { this.hud.toast(T.DENIED.wood); this.sfx.no(); return; } this.send({ t: 'crown', id: u.id }); this.sfx.trick(); return; }
+    if (what === 'tower' || what === 'wall' || what === 'trap') { if (this.snap!.stock.wood < { tower: CFG.tower.cost[0].wood, wall: CFG.wall.cost, trap: CFG.trap.cost }[what as 'tower']) { this.hud.toast(T.DENIED.wood); this.sfx.no(); this.lacking('wood'); return; } this.setPlacing(this.placing === what ? null : what); return; }
+    if (what === 'crown') { const u = us.find((q) => q.role !== 'king' && !q.crown); if (!u) return; if (this.snap!.stock.wood < CFG.crownCost) { this.hud.toast(T.DENIED.wood); this.sfx.no(); this.lacking('wood'); return; } this.send({ t: 'crown', id: u.id }); this.sfx.trick(); return; }
     if (what === 'guard') { const ids = us.filter((u) => u.role !== 'king').map((u) => u.id); if (ids.length) { this.send({ t: 'guard', ids }); this.sfx.order(); } return; }
     const i = SITES.map((q, k) => ({ q, k })).filter(({ q, k }) => (what === 'food') === (k < FIELDS.length) && !q.rich).sort((a, b) => dist(a.q, us[0]) - dist(b.q, us[0]))[0].k;
     this.send({ t: 'gather', ids: us.map((u) => u.id), site: i }); this.stage.fx.pulse(SITES[i].x, SITES[i].z, 2, SITES[i].r + 1, 0.6, '#ffd35c'); this.sfx.order();
