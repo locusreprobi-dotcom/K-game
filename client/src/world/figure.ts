@@ -169,7 +169,7 @@ export function off(role: Who, s: Skin) {
 
 const cache = new Map<string, THREE.BufferGeometry>(), rims = [0, 1].map((s) => new THREE.Color(TEAM[s]));
 const geo = (k: string, f: () => THREE.BufferGeometry) => { let g = cache.get(k); if (!g) cache.set(k, (g = f())); return g; };
-const mats: THREE.Material[] = [0, 1].map((s) => duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { rim: rims[s] })); mats.push(duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+const mats: THREE.Material[] = [0, 1].map((s) => duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { rim: rims[s], alive: true })); mats.push(duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { alive: true }));
 /** Drawn only where scenery is in the way, so that nobody is lost behind a tree. */
 const ghosts = [0, 1, 2].map((s) => new THREE.MeshBasicMaterial({ color: TEAM[s] ?? '#e8c890', blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0.32, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false }));
 crowd.setup(mats, ghosts);

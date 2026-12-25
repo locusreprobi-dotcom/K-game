@@ -128,7 +128,7 @@ vec3 dusk(vec3 c, vec3 w) {
 }`;
 
 /** Adds dusk fog of war (and optional sway or rim light) to a built-in material. */
-export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; rim?: THREE.Color; ground?: { value: THREE.Texture | null } } = {}): T {
+export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; grass?: boolean; alive?: boolean; rim?: THREE.Color; ground?: { value: THREE.Texture | null } } = {}): T {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     if (opt.rim) s.uniforms.uRim = { value: opt.rim };
@@ -141,12 +141,15 @@ export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; 
           vec3 root = vec3(0.0);
         #endif
         ${opt.ground ? 'vRock = aRock;' : ''}
+        ${opt.grass ? 'float away = distance(cameraPosition, root); transformed.y *= 1.0 - smoothstep(95.0, 170.0, away);' : ''}
         ${opt.sway ? `float sw = max(0.0, position.y - 0.6) * ${opt.sway.toFixed(3)}; transformed.x += sin(uTime * 1.1 + root.x * 0.35 + root.z * 0.21) * sw; transformed.z += cos(uTime * 0.9 + root.z * 0.3) * sw * 0.6;` : ''}
         #ifdef USE_INSTANCING
           vW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
         #else
           vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #endif`);
+    // Blades take the light of the ground they grow from. Lit one by one they are thin dark lines that flicker when the view moves.
+    if (opt.grass) { s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);'); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); }
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${VIS_GLSL}\n${opt.rim ? 'uniform vec3 uRim;' : ''}${opt.ground ? 'uniform sampler2D uGround; varying float vRock; uniform float uWet; const vec3 LUM = vec3(0.3, 0.6, 0.1); float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }' : ''}`)
       .replace('#include <color_fragment>', opt.ground ? `vec2 gs = vec2(${2 * GROUND.x}.0, ${GROUND.n + GROUND.s}.0), gu = (vW.xz + vec2(${GROUND.x}.0, ${GROUND.n}.0)) / gs; vec3 paint = texture2D(uGround, gu).rgb;
         // Painted light and dark become real bumps, with a finer grain of soil on top.
@@ -155,9 +158,10 @@ export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; 
       .replace('#include <normal_fragment_maps>', opt.ground ? '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix * vec4(g0 - gx, 0.0, g0 - gz, 0.0)).xyz * 3.2 * (1.0 - vRock));' : '#include <normal_fragment_maps>')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         ${opt.rim ? 'float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2); gl_FragColor.rgb += uRim * rim * 0.55;' : ''}
+        ${opt.alive ? '// Tells the last pass that this moves on its own.\n gl_FragColor.a = 2.0;' : ''}
         gl_FragColor.rgb = dusk(gl_FragColor.rgb, vW);`);
   };
-  mat.customProgramCacheKey = () => `dusk${opt.sway ?? 0}${opt.rim ? 'r' : ''}${opt.ground ? 'g' : ''}`;
+  mat.customProgramCacheKey = () => `dusk${opt.sway ?? 0}${opt.grass ? 'b' : ''}${opt.alive ? 'a' : ''}${opt.rim ? 'r' : ''}${opt.ground ? 'g' : ''}`;
   return mat;
 }
 export const solidMat = () => duskify(new THREE.MeshLambertMaterial({ vertexColors: true }));

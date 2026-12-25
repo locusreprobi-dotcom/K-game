@@ -30,6 +30,7 @@ export interface Air { dusk: number; focus: number; haze: THREE.Color; thick: nu
  */
 export class Post {
   private scene: THREE.WebGLRenderTarget; private shade: THREE.WebGLRenderTarget; private mixed: THREE.WebGLRenderTarget; private soft = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false })); private bloom: UnrealBloomPass;
+  private past = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false })); private steady: FullScreenQuad; private copy: FullScreenQuad; private before = { value: new THREE.Matrix4() }; private fresh = { value: 1 };
   private clip = { value: new THREE.Vector2(2, 700) }; private tan = { value: new THREE.Vector2(1, 1) }; private px = { value: new THREE.Vector2(1, 1) }; private half = { value: new THREE.Vector2(1, 1) };
   private focus = { value: 80 }; private blur = { value: 1 }; private dusk = { value: 0 }; private time = { value: 0 }; private gloom = { value: 0 }; private thick = { value: 0 }; private cam: { value: THREE.Matrix4 }; private sunDir = { value: new THREE.Vector3(0, 1, 0) }; private sunBox = { value: new THREE.Matrix4() }; private sunMap = { value: null as THREE.Texture | null };
   private ao: FullScreenQuad; private mix: FullScreenQuad; private near: FullScreenQuad; private bokeh: FullScreenQuad; private grade: FullScreenQuad; private tier: Tier = 'basic';
@@ -101,8 +102,23 @@ export class Post {
         #ifdef ULTRA
           vec3 warm = mix(vec3(1.0, 0.82, 0.58), vec3(0.98, 0.60, 0.50), uDusk); if (z < 590.0) c = c * (1.0 - s.b * 0.1) + warm * s.b * (0.12 + uThick * 0.25) * (1.0 - uGloom * 0.45);
         #endif
-        gl_FragColor = vec4(c, 1.0);
+        gl_FragColor = vec4(c, clamp(raw.a - 1.0, 0.0, 1.0));
       }`, { ...depth, ...light, tColor: { value: this.scene.texture }, tShade: { value: this.shade.texture }, uHalf: this.half, uHaze: { value: new THREE.Color() }, uThick: this.thick, uGloom: this.gloom, uFar: { value: 100 } });
+    // Blends every frame with the ones before, moved to where the camera sees them now. Thin edges stop flickering while the view moves.
+    // What does not fit its surroundings any more (somebody walked away) is pulled back to the colours around it, so nobody leaves a trail.
+    this.steady = quad(/* glsl */ `varying vec2 vUv; uniform sampler2D tColor, tPast; uniform vec2 uPx; uniform mat4 uCam, uBefore; uniform float uFresh; ${DEPTH}
+      vec3 tame(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); } vec3 wild(vec3 c) { return c / max(0.001, 1.0 - max(c.r, max(c.g, c.b))); }
+      vec3 old(vec2 uv) { // Catmull-Rom in five taps: the picture stays sharp although it is resampled every frame.
+        vec2 q = uv / uPx, m = floor(q - 0.5) + 0.5, f = q - m, a = f * (-0.5 + f * (1.0 - 0.5 * f)), b = 1.0 + f * f * (-2.5 + 1.5 * f), c = f * (0.5 + f * (2.0 - 1.5 * f)), d = f * f * (-0.5 + 0.5 * f), g = b + c; vec2 p0 = (m - 1.0) * uPx, p1 = (m + c / g) * uPx, p2 = (m + 2.0) * uPx;
+        vec4 s = vec4(tame(texture2D(tPast, vec2(p1.x, p0.y)).rgb), 1.0) * g.x * a.y + vec4(tame(texture2D(tPast, vec2(p0.x, p1.y)).rgb), 1.0) * a.x * g.y + vec4(tame(texture2D(tPast, p1).rgb), 1.0) * g.x * g.y + vec4(tame(texture2D(tPast, vec2(p2.x, p1.y)).rgb), 1.0) * d.x * g.y + vec4(tame(texture2D(tPast, vec2(p1.x, p2.y)).rgb), 1.0) * g.x * d.y; return max(s.rgb / s.a, vec3(0.0)); }
+      void main() {
+        // The nearest surface around decides about the movement, so that outlines move with their owner.
+        vec2 at = vUv; float z = eye(vUv); vec3 m1 = vec3(0.0), m2 = vec3(0.0), now = vec3(0.0); float alive = 0.0;
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 uv = vUv + vec2(x, y) * uPx; vec4 raw = texture2D(tColor, uv); alive = max(alive, raw.a); vec3 c = tame(raw.rgb); m1 += c; m2 += c * c; if (x == 0 && y == 0) now = c; float d = eye(uv); if (d < z) { z = d; at = uv; } }
+        vec4 was = uBefore * (uCam * vec4(place(at), 1.0)); vec2 uv = vUv + (was.xy / was.w * 0.5 + 0.5 - at); m1 /= 9.0; vec3 dev = sqrt(max(vec3(0.0), m2 / 9.0 - m1 * m1)) * 1.25 + 0.003;
+        float k = max(uFresh, alive * 0.8); if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) k = 1.0; vec3 past = clamp(old(uv), m1 - dev, m1 + dev); gl_FragColor = vec4(wild(min(mix(past, now, k), vec3(0.995))), 1.0);
+      }`, { ...depth, tColor: { value: this.mixed.texture }, tPast: { value: this.past[0].texture }, uPx: this.px, uCam: this.cam, uBefore: this.before, uFresh: this.fresh });
+    this.copy = quad('varying vec2 vUv; uniform sampler2D tColor; void main() { gl_FragColor = texture2D(tColor, vUv); }', { tColor: { value: null } });
     // Ultra: colour and blur at half size, then a disc of taps. What is sharp never bleeds into what is soft.
     this.near = quad(/* glsl */ `varying vec2 vUv; uniform sampler2D tColor; uniform vec2 uPx; ${DEPTH} ${FOCUS}
       void main() { vec3 c = vec3(0.0); float b = 0.0; for (int i = 0; i < 4; i++) { vec2 uv = vUv + (vec2(i % 2, i / 2) - 0.5) * uPx; c += min(texture2D(tColor, uv).rgb, vec3(6.0)); float q = blurOf(eye(uv)); if (abs(q) > abs(b) || i == 0) b = q; } gl_FragColor = vec4(c * 0.25, b); }`, { ...depth, tColor: { value: this.mixed.texture }, uPx: this.px, uFocus: this.focus, uBlur: this.blur });
@@ -144,7 +160,7 @@ export class Post {
       }`, { ...depth, tColor: { value: this.mixed.texture }, tSoft: { value: this.soft[1].texture }, uPx: this.px, uDusk: this.dusk, uFocus: this.focus, uBlur: this.blur, uGloom: this.gloom, uTime: this.time });
   }
   size(w: number, h: number, ratio: number, tier: Tier) {
-    const W = Math.max(2, Math.floor(w * ratio)), H = Math.max(2, Math.floor(h * ratio)), top = tier === 'ultra'; this.scene.setSize(W, H); this.mixed.setSize(W, H); this.shade.setSize(W >> 1, H >> 1); for (const t of this.soft) t.setSize(top ? W >> 1 : 4, top ? H >> 1 : 4); this.bloom.setSize(W / 2, H / 2); this.px.value.set(1 / W, 1 / H); this.half.value.set(2 / W, 2 / H); this.tier = tier;
+    const W = Math.max(2, Math.floor(w * ratio)), H = Math.max(2, Math.floor(h * ratio)), top = tier === 'ultra'; this.scene.setSize(W, H); this.mixed.setSize(W, H); for (const t of this.past) t.setSize(W, H); this.fresh.value = 1; this.shade.setSize(W >> 1, H >> 1); for (const t of this.soft) t.setSize(top ? W >> 1 : 4, top ? H >> 1 : 4); this.bloom.setSize(W / 2, H / 2); this.px.value.set(1 / W, 1 / H); this.half.value.set(2 / W, 2 / H); this.tier = tier;
     const defs = { ...(top ? { ULTRA: 1 } : tier === 'fine' ? { FINE: 1 } : tier === 'plain' ? { PLAIN: 1 } : {}) }; for (const q of [this.ao, this.mix, this.grade]) { const m = q.material as THREE.ShaderMaterial; m.defines = defs; m.needsUpdate = true; }
   }
   render(o: Air) {
@@ -153,6 +169,8 @@ export class Post {
     r.setRenderTarget(this.scene); r.render(this.s, c);
     if (top) { this.sunDir.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); this.sunBox.value.copy(this.sun.shadow.matrix); this.sunMap.value = this.sun.shadow.map?.depthTexture ?? null; }
     if (this.tier !== 'plain') { r.setRenderTarget(this.shade); this.ao.render(r); } r.setRenderTarget(this.mixed); this.mix.render(r);
+    const [from, to] = this.past; (this.steady.material as THREE.ShaderMaterial).uniforms.tPast.value = from.texture; r.setRenderTarget(to); this.steady.render(r); (this.copy.material as THREE.ShaderMaterial).uniforms.tColor.value = to.texture; r.setRenderTarget(this.mixed); this.copy.render(r); this.past = [to, from];
+    this.before.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.fresh.value = 0.1;
     this.bloom.strength = 0.22 + o.dusk * 0.18 + (top ? 0.08 : 0); this.bloom.radius = top ? 0.75 : 0.5; this.bloom.render(r, this.shade, this.mixed, 0, false);
     if (top && this.blur.value > 0.01) { r.setRenderTarget(this.soft[0]); this.near.render(r); r.setRenderTarget(this.soft[1]); this.bokeh.render(r); } else if (top) { r.setRenderTarget(this.soft[1]); r.setClearColor(0, 0); r.clear(); }
     r.setRenderTarget(null); this.grade.render(r);
