@@ -125,6 +125,25 @@ Szept, cwaniak; gotowy głos „Callum”. Głos `N2lVS1w4EtoT3dr4eOWO`.
 | `thief-attack-1` | [whispers] Puk, puk. Od tyłu. |
 | `thief-attack-2` | Nic osobistego. No, może sakiewka. |
 
+## Łucznik
+
+Znudzony strzelec wyborowy: celny, wygodny i zawsze daleko od kłopotów. Głos `jkxMQHLKLm4RNNsCiAnv`. Po angielsku mówi za niego szpieg.
+
+| Plik | Kwestia |
+| --- | --- |
+| `archer-pick-1` | Słucham. Z bezpiecznej odległości. |
+| `archer-pick-2` | Kogo mam nie lubić? |
+| `archer-pick-3` | Widzę go stąd. Szkoda, że bez wzajemności. |
+| `archer-pick-4` | Strzały są drogie. Wskaż kogoś ważnego. |
+| `archer-go-1` | Idę. Byle nie za blisko. |
+| `archer-go-2` | Znajdę miejsce z widokiem. |
+| `archer-go-3` | Rycerze przodem. Ja popatrzę. |
+| `archer-attack-1` | Stój spokojnie. Zaraz po wszystkim. |
+| `archer-attack-2` | Nie biegnij. Umrzesz zmęczony. |
+| `archer-attack-3` | To nie był strzał ostrzegawczy. |
+| `archer-annoyed-1` | [annoyed] Mam jeszcze jedną strzałę. I ciebie na oku. |
+| `archer-annoyed-2` | [annoyed] Cięciwa i moje nerwy. Jedno zaraz pęknie. |
+
 ## Król
 
 Wyniosły i podejrzliwy; gotowy głos „George”. Głos `JBFqnCBsd6RMkjVDRZzb`.

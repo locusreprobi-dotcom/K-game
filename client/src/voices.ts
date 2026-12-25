@@ -7,7 +7,7 @@ const LINES = [
   'news-fog', 'news-hungry', 'news-nowood', 'news-nofood', 'news-nostone', 'news-full', 'news-won', 'news-lost',
   'peasant-pick', 'peasant-go', 'peasant-food', 'peasant-wood', 'peasant-build', 'peasant-annoyed', 'news-timber', 'life-village',
   'knight-pick', 'knight-go', 'knight-attack', 'knight-guard', 'knight-annoyed', 'witch-pick', 'witch-go', 'witch-attack',
-  'thief-pick', 'thief-go', 'thief-attack', 'king-pick', 'king-go', 'baron-start', 'baron-took', 'baron-lost',
+  'thief-pick', 'thief-go', 'thief-attack', 'archer-pick', 'archer-go', 'archer-attack', 'archer-annoyed', 'king-pick', 'king-go', 'baron-start', 'baron-took', 'baron-lost',
   'baron-hurt', 'baron-bleed', 'baron-bored', 'baron-win', 'baron-lose', 'troll-spot', 'troll-roar', 'troll-die',
   'cry-hurt', 'cry-die', 'beast-dog', 'beast-wolf', 'beast-sheep', 'beast-deer', 'beast-boar', 'beast-camel',
   'beast-rabbit',
@@ -32,6 +32,8 @@ export class Voices {
     const all = LINES.flatMap((l) => Array.from({ length: takes(l) }, (_, i) => file(l, i + 1)));
     await Promise.all(all.map(async (f) => { try { const r = await fetch(`${this.base}${f}.ogg`); if (r.ok) this.bank.set(f, await this.ctx.decodeAudioData(await r.arrayBuffer())); } catch { /* silence is fine */ } }));
   }
+  /** False where a language has no recording of a line. */
+  has(l: Line) { return takes(l) > 0; }
   /** Any loaded take but the last one. Takes without a file are passed over. */
   private take(l: Line) { const all = Array.from({ length: takes(l) }, (_, i) => i).filter((i) => this.bank.has(file(l, i + 1))), prev = this.last.get(l), pool = all.length > 1 ? all.filter((i) => i !== prev) : all; if (!pool.length) return null; const i = pool[Math.floor(Math.random() * pool.length)]; this.last.set(l, i); return file(l, i + 1); }
   private start(l: Line, vol: number, rate = 1, f = this.take(l)) {
