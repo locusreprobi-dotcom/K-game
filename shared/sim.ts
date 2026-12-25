@@ -266,8 +266,8 @@ export class Sim {
   /** Weather is the same for everyone and depends on nothing but chance. */
   private sky() {
     if (this.time < this.skyAt) return; const [a, b] = CFG.weatherEvery, was = this.weather;
-    this.weather = was === 'sun' ? (['rain', 'fog', 'storm', 'rain'] as const)[Math.floor(this.rnd() * 4)] : 'sun';
-    this.skyAt = this.time + (a + this.rnd() * (b - a)) * (this.weather === 'sun' ? 1 : 0.6); this.emit('both', { e: 'weather', kind: this.weather });
+    this.weather = was === 'sun' ? (['fog', 'rain', 'fog', 'storm'] as const)[Math.floor(this.rnd() * 4)] : 'sun';
+    this.skyAt = this.time + (a + this.rnd() * (b - a)) * (this.weather === 'sun' ? 1 : CFG.weatherShare); this.emit('both', { e: 'weather', kind: this.weather });
   }
   /** A tower grows, and shoots at the nearest rival once it stands. */
   private stand(t: Unit, dt: number) {

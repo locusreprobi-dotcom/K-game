@@ -1,3 +1,4 @@
+import { Debug } from './debug.ts';
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/latin-ext-600.css';
 import '@fontsource-variable/plus-jakarta-sans';
@@ -107,6 +108,7 @@ paint(prefs.skin, (prefs.skin + 1) % SKINS.length); apply(prefs); stage.setQuali
 stage.look(0, 2, 215, true); stage.setTime(0.3); stage.orbit = 0; stage.setVision(null); play('menu'); screens.menu(invite());
 // A refresh during a match goes straight back to the same seat.
 { const c = invite(); let seat: string | null = null; try { seat = c && sessionStorage.getItem(`seat:${c}`); } catch { /* private mode */ } if (c && seat) connect(c); }
+const debug = new Debug(ui, stage, () => link);
 let last = performance.now(), heard = 0;
-stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; game?.update(dt); for (const f of line) f.update(dt); stage.update(dt); if (game) { hud.labels(game); hud.places(game); } stage.render(); if (now - heard > 400) { heard = now; sound.ambience(soundscape(stage.cam, stage.cam.d)); } });
+stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); debug.frame(now - last); last = now; game?.update(dt); for (const f of line) f.update(dt); stage.update(dt); if (game) { hud.labels(game); hud.places(game); } stage.render(); if (now - heard > 400) { heard = now; sound.ambience(soundscape(stage.cam, stage.cam.d)); } });
 if (import.meta.env.DEV) Object.assign(window, { dbg: { stage, hud, screens, sound, sfx, get game() { return game; }, get link() { return link; } } });

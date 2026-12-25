@@ -1,0 +1,40 @@
+import type { Sim } from '../../shared/sim.ts';
+import type { Weather } from '../../shared/types.ts';
+import { DEFAULTS, type Stage, type Tune } from './world/stage.ts';
+import type { Local } from './net.ts';
+
+const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const SLIDERS: [keyof Tune, string, number, number, number][] = [
+  ['sun', 'Moc słońca', 0, 2, 0.05], ['sky', 'Światło nieba', 0, 2, 0.05], ['turn', 'Kierunek słońca', 0, 360, 5], ['height', 'Wysokość słońca', 15, 80, 1], ['shadow', 'Siła cieni', 0, 1, 0.05], ['clouds', 'Cienie chmur', 0, 2, 0.05],
+  ['haze', 'Zamglenie', 0, 3, 0.05], ['blur', 'Rozmycie tła', 0, 3, 0.05], ['light', 'Jasność', 0.5, 1.6, 0.02], ['colour', 'Nasycenie', 0, 1.8, 0.02],
+];
+const SKIES: [Weather | '', string][] = [['', 'jak w meczu'], ['sun', 'słońce'], ['fog', 'mgła'], ['rain', 'deszcz'], ['storm', 'burza']];
+
+/** F3: light, weather and speed under one's fingers. What changes the match itself works only in training. */
+export class Debug {
+  private box = el('div', 'debug'); private stat = el('pre'); private cheats = el('div', 'row'); private n = 0; private sum = 0; private worst = 0; private stage: Stage; private link: () => unknown; private fill: (() => void)[] = [];
+  constructor(root: HTMLElement, stage: Stage, link: () => unknown) {
+    this.stage = stage; this.link = link; this.box.hidden = true; root.append(this.box); const head = el('div', 'row'), close = el('button', '', '×') as HTMLButtonElement; close.ariaLabel = 'Zamknij'; close.onclick = () => this.toggle(); head.append(el('b', '', 'Debug'), close); this.box.append(head, this.stat);
+    const t = stage.tune, day = this.slider('Pora dnia', 0, 1, 0.01, () => t.day ?? stage.time, (v) => { t.day = v; stage.setTime(v); }); this.box.append(day);
+    const sky = el('select') as HTMLSelectElement; for (const [v, n] of SKIES) sky.add(new Option(n, v)); sky.onchange = () => { t.weather = (sky.value || null) as Weather | null; sky.blur(); }; this.fill.push(() => { sky.value = t.weather ?? ''; }); const l = el('label'); l.append(el('span', '', 'Pogoda'), sky); this.box.append(l);
+    for (const [k, n, a, b, s] of SLIDERS) this.box.append(this.slider(n, a, b, s, () => t[k] as number, (v) => { (t[k] as number) = v; stage.applyTune(); }));
+    const say = el('input') as HTMLInputElement; say.readOnly = true; say.hidden = true;
+    this.box.append(this.row([['Domyślne', () => { Object.assign(t, DEFAULTS); stage.applyTune(); this.refresh(); }], ['Kopiuj ustawienia', () => { const s = JSON.stringify(t); say.value = s; say.hidden = false; say.select(); navigator.clipboard?.writeText(s).catch(() => undefined); }], ['Ukryj interfejs', () => root.classList.toggle('bare')]]), say);
+    const sim = (f: (s: Sim) => void) => () => (this.link() as Local | null)?.tweak?.(f), speed = (v: number) => () => { const q = this.link() as Local | null; if (q?.solo) q.speed = v; };
+    this.cheats.append(el('span', '', 'Trening:'), ...this.row([['Pauza', speed(0)], ['1×', speed(1)], ['3×', speed(3)], ['+200 zapasów', sim((s) => { s.stock[0].food += 200; s.stock[0].wood += 200; })], ['Zmień pogodę', sim((s) => { s.skyAt = s.time; })], ['Odsłoń krajobraz', () => { stage.bare = !stage.bare; }]]).children); this.box.append(this.cheats);
+    addEventListener('keydown', (e) => { if (e.code === 'F3' || (e.code === 'Backquote' && !(e.target instanceof HTMLInputElement && e.target.type === 'text'))) { e.preventDefault(); this.toggle(); } });
+  }
+  toggle() { this.box.hidden = !this.box.hidden; this.refresh(); }
+  private refresh() { for (const f of this.fill) f(); }
+  private row(list: [string, () => void][]) { const r = el('div', 'row'); for (const [n, f] of list) { const b = el('button', '', n) as HTMLButtonElement; b.type = 'button'; b.onclick = () => { f(); b.blur(); }; r.append(b); } return r; }
+  private slider(name: string, a: number, b: number, step: number, get: () => number, set: (v: number) => void) {
+    const l = el('label'), i = el('input') as HTMLInputElement, v = el('em'); i.type = 'range'; i.min = String(a); i.max = String(b); i.step = String(step); const show = () => { i.value = String(get()); v.textContent = String(+get().toFixed(2)); };
+    i.oninput = () => { set(Number(i.value)); v.textContent = i.value; }; i.onchange = () => i.blur(); this.fill.push(show); l.append(el('span', '', name), i, v); return l;
+  }
+  /** Called once a frame with the time since the last one. */
+  frame(ms: number) {
+    this.n++; this.sum += ms; this.worst = Math.max(this.worst, ms); if (this.sum < 500) return;
+    if (!this.box.hidden) { const r = this.stage.renderer, s = r.getDrawingBufferSize(this.stage.size2); this.cheats.hidden = !(this.link() as Local | null)?.solo; this.stat.textContent = `${Math.round((1000 * this.n) / this.sum)} kl./s   najdłuższa ${Math.round(this.worst)} ms\nobraz ${s.x}×${s.y}   pora ${this.stage.time.toFixed(2)}`; }
+    this.n = this.sum = this.worst = 0;
+  }
+}

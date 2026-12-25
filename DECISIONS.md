@@ -46,5 +46,8 @@
 
 - **A calm picture while the view moves.** Shadows snap to whole texels along the light, grass takes the light of the ground, and `post.ts` blends each frame with the ones before. People and beasts mark themselves in alpha and are left out, or they would smear.
 
+- **Mostly sunshine.** Evening starts at nine minutes and comes together with the closing fog. Bad weather, fog most often, lasts about a minute at a time.
+- **Debug window (F3).** Light, weather and speed for tuning by eye. Resources, speed and weather of the match change only in training; in a duel it touches only the own picture.
+
 ## Balance, bot against bot
 Even against even, 40 matches: blue 55%, red 45%, within the noise of this sample. Median about 15 minutes. One step of handicap wins about 70% of matches for the favoured side (light against even 67% of 40, even against heavy 72% of 32), two steps about 88% of 16. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.

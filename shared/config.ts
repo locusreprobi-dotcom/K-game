@@ -78,7 +78,9 @@ export const CFG = {
   regrow: 40,
   spawnTime: 5,
   /** Weather changes every so often. Fog shortens sight, rain washes footprints away. */
-  weatherEvery: [70, 120],
+  weatherEvery: [170, 260],
+  /** Bad weather is a short change of scene: this part of the time above. */
+  weatherShare: 0.27,
   fogSight: 0.7,
   cost: {
     peasant: { food: 10, wood: 0 }, thief: { food: 15, wood: 5 }, witch: { food: 15, wood: 15 }, knight: { food: 20, wood: 15 },

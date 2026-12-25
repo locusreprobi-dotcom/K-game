@@ -25,6 +25,9 @@ const WIDE = 260, MAX = 440;
 
 const wide = (d: number) => Math.max(0, (d - WIDE) / (MAX - WIDE));
 
+/** What the debug window can change. `null` leaves it to the match. */
+export interface Tune { day: number | null; weather: Weather | null; sun: number; sky: number; turn: number; height: number; shadow: number; clouds: number; haze: number; blur: number; light: number; colour: number }
+export const DEFAULTS: Readonly<Tune> = { day: null, weather: null, sun: 1, sky: 1, turn: 299, height: 40, shadow: 0.8, clouds: 1, haze: 1, blur: 1, light: 1, colour: 1 };
 /** Where the light comes from. */
 const SUN = new THREE.Vector3(-165, 160, 93), UP = new THREE.Vector3(0, 1, 0);
 /** Renderer, light, camera and everything in the valley that is not a player. */
@@ -89,10 +92,14 @@ export class Stage {
     this.lx.crossVectors(UP, SUN).normalize(); this.ly.crossVectors(SUN, this.lx).normalize(); this.spot.set(x, 0, z); const texel = (r * 2) / this.sun.shadow.mapSize.x, a = this.spot.dot(this.lx), b = this.spot.dot(this.ly);
     this.spot.addScaledVector(this.lx, Math.round(a / texel) * texel - a).addScaledVector(this.ly, Math.round(b / texel) * texel - b); this.sun.target.position.copy(this.spot); this.sun.position.copy(this.spot).add(SUN);
   }
+  tune: Tune = { ...DEFAULTS }; get time() { return this.day; } readonly size2 = new THREE.Vector2();
+  applyTune() { const t = this.tune, a = (t.turn * Math.PI) / 180, h = (t.height * Math.PI) / 180; SUN.set(Math.sin(a) * Math.cos(h), Math.sin(h), Math.cos(a) * Math.cos(h)).multiplyScalar(248); this.sun.shadow.intensity = t.shadow; U.uCloud.value = t.clouds; this.post.light.value = t.light; this.post.colour.value = t.colour; this.post.soften = t.blur; this.setTime(this.day); }
+  /** Shows the whole land in full colour. */
+  bare = false;
   /** Moves the sun: 0 is a golden afternoon, 1 is dusk. */
   setTime(k: number) {
-    this.day = k; const mix = (a: string, b: string) => new THREE.Color(a).lerp(new THREE.Color(b), k);
-    U.uDusk.value = k; this.sun.color.copy(mix('#ffd9a6', '#ff9f78')); this.hemi.color.copy(mix('#c3d4f2', '#a7a6ee')); this.hemi.groundColor.copy(mix('#a39a72', '#6b6488')); this.hemi.intensity = 1.62 - k * 0.32;
+    k = this.tune.day ?? k; this.day = k; const mix = (a: string, b: string) => new THREE.Color(a).lerp(new THREE.Color(b), k);
+    U.uDusk.value = k; this.sun.color.copy(mix('#ffe0b2', '#ff9f78')); this.hemi.color.copy(mix('#c3d4f2', '#a7a6ee')); this.hemi.groundColor.copy(mix('#a39a72', '#6b6488')); this.hemi.intensity = (1.62 - k * 0.32) * this.tune.sky;
     const f = this.scene.fog as THREE.Fog; f.color.copy(mix('#d9cfbb', '#7a6a9c'));
   }
   setHamlets(hs: HamletView[] | null) {
@@ -180,10 +187,10 @@ export class Stage {
       const y = fl.cloth.userData.y ?? fl.y; fl.cloth.position.y += (y - fl.cloth.position.y) * Math.min(1, dt * 7);
       const p = fl.cloth.geometry.attributes.position; for (let n = 0; n < p.count; n++) { const px = p.getX(n); p.setZ(n, Math.sin(px * 1.9 - U.uTime.value * 4 + i) * 0.13 * px); } p.needsUpdate = true;
     });
-    this.sky2.update(dt, this.weather); const gl = U.uGloom.value; this.sun.intensity = (3.0 - this.day * 0.95) * (1 - gl * 0.3);
-    this.thick += ((this.weather === 'fog' ? 1 : this.weather === 'sun' ? 0 : 0.3) - this.thick) * Math.min(1, dt * 0.7); this.haze.copy(HAZE[0]).lerp(HAZE[1], this.day).lerp(HAZE[2], gl * 0.75);
+    const sky = this.tune.weather ?? this.weather; this.sky2.update(dt, sky); if (this.bare) U.uFull.value = 1; const gl = U.uGloom.value; this.sun.intensity = (3.5 - this.day * 1.45) * (1 - gl * 0.3) * this.tune.sun;
+    this.thick += ((sky === 'fog' ? 1 : sky === 'sun' ? 0 : 0.3) - this.thick) * Math.min(1, dt * 0.7); this.haze.copy(HAZE[0]).lerp(HAZE[1], this.day).lerp(HAZE[2], gl * 0.75);
     this.fx.update(dt, c.d); this.woods.update(dt); this.wonders.update(dt); this.fauna.update(dt, this.folk, c, U.uTime.value);
   }
   private odd = false;
-  render() { this.camera.updateMatrixWorld(); crowd.draw(this.camera); this.odd = !this.odd; this.renderer.shadowMap.needsUpdate = this.odd; if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render({ dusk: this.day, focus: this.cam.d, haze: this.haze, thick: this.thick, gloom: U.uGloom.value, time: U.uTime.value }); }
+  render() { this.camera.updateMatrixWorld(); crowd.draw(this.camera); this.odd = !this.odd; this.renderer.shadowMap.needsUpdate = this.odd; if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render({ dusk: this.day, focus: this.cam.d, haze: this.haze, thick: this.thick * this.tune.haze, gloom: U.uGloom.value, time: U.uTime.value }); }
 }

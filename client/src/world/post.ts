@@ -15,7 +15,7 @@ const FOCUS = /* glsl */ `uniform float uFocus, uBlur; float blurOf(float z) { f
   #ifdef FINE
     return sign(d) * clamp(abs(d) * 2.7 - 0.6, 0.0, 1.0) * uBlur;
   #else
-    return sign(d) * clamp(abs(d) * 1.9 - 0.7, 0.0, 1.0) * uBlur;
+    return sign(d) * clamp(abs(d) * 1.6 - 0.8, 0.0, 1.0) * uBlur;
   #endif
   }`;
 const quad = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false }));
@@ -32,6 +32,7 @@ export class Post {
   private scene: THREE.WebGLRenderTarget; private shade: THREE.WebGLRenderTarget; private mixed: THREE.WebGLRenderTarget; private soft = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false })); private bloom: UnrealBloomPass;
   private past = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false })); private steady: FullScreenQuad; private copy: FullScreenQuad; private before = { value: new THREE.Matrix4() }; private fresh = { value: 1 };
   private clip = { value: new THREE.Vector2(2, 700) }; private tan = { value: new THREE.Vector2(1, 1) }; private px = { value: new THREE.Vector2(1, 1) }; private half = { value: new THREE.Vector2(1, 1) };
+  readonly light = { value: 1 }; readonly colour = { value: 1 }; soften = 1;
   private focus = { value: 80 }; private blur = { value: 1 }; private dusk = { value: 0 }; private time = { value: 0 }; private gloom = { value: 0 }; private thick = { value: 0 }; private cam: { value: THREE.Matrix4 }; private sunDir = { value: new THREE.Vector3(0, 1, 0) }; private sunBox = { value: new THREE.Matrix4() }; private sunMap = { value: null as THREE.Texture | null };
   private ao: FullScreenQuad; private mix: FullScreenQuad; private near: FullScreenQuad; private bokeh: FullScreenQuad; private grade: FullScreenQuad; private tier: Tier = 'basic';
   private r: THREE.WebGLRenderer; private s: THREE.Scene; private c: THREE.PerspectiveCamera; private sun: THREE.DirectionalLight;
@@ -42,7 +43,7 @@ export class Post {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.5, 1.0);
     const depth = { tDepth: { value: this.scene.depthTexture }, uClip: this.clip, uTan: this.tan }, light = { uCam: this.cam, uSunDir: this.sunDir, uTime: this.time, uDusk: this.dusk };
     // Half size: red keeps contact shade, green short shadows, blue the light that hangs in the air.
-    this.ao = quad(/* glsl */ `varying vec2 vUv; uniform vec2 uHalf; uniform mat4 uCam, uSunBox; uniform vec3 uSunDir; uniform float uTime; ${DEPTH} ${NOISE}
+    this.ao = quad(/* glsl */ `varying vec2 vUv; uniform vec2 uHalf, uPx; uniform mat4 uCam, uSunBox; uniform vec3 uSunDir; uniform float uTime; ${DEPTH} ${NOISE}
       #ifdef ULTRA
         uniform sampler2DShadow tSun;
         float lit(vec3 w) { vec3 q = (uSunBox * vec4(w, 1.0)).xyz; if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 || q.z > 1.0) return 1.0; return texture(tSun, vec3(q.xy, q.z - 0.002)); }
@@ -50,14 +51,16 @@ export class Post {
       #else
         #define TAPS 12
       #endif
+      // This picture is half as large, so its pixels lie on the border between two of the depth buffer. Always reading the middle of one keeps rows alike; otherwise they show as stripes.
+      vec3 spot(vec2 uv) { return place((floor(uv / uPx + 0.01) + 0.5) * uPx); }
       void main() {
-        vec3 p = place(vUv), a = place(vUv + vec2(uHalf.x, 0.0)) - p, a2 = p - place(vUv - vec2(uHalf.x, 0.0)), b = place(vUv + vec2(0.0, uHalf.y)) - p, b2 = p - place(vUv - vec2(0.0, uHalf.y));
+        vec3 p = spot(vUv), a = spot(vUv + vec2(uHalf.x, 0.0)) - p, a2 = p - spot(vUv - vec2(uHalf.x, 0.0)), b = spot(vUv + vec2(0.0, uHalf.y)) - p, b2 = p - spot(vUv - vec2(0.0, uHalf.y));
         vec3 n = normalize(cross(abs(a.z) < abs(a2.z) ? a : a2, abs(b.z) < abs(b2.z) ? b : b2));
         float spin = dither() * 6.283, hide = 0.0, contact = 1.0, air = 0.0;
         for (int i = 0; i < TAPS; i++) {
           // Every other tap looks close by, for corners and feet; the rest look farther, for walls and trees.
           float t = (float(i) + 0.5) / float(TAPS), ang = spin + float(i) * 2.399963, R = i % 2 == 0 ? 2.6 : 0.95; vec2 uv = vUv + vec2(cos(ang), sin(ang)) * t * R / (uTan * 2.0 * -p.z);
-          vec3 v = place(uv) - p; float d = length(v); hide += max(0.0, dot(n, v / max(d, 0.001)) - 0.12) * smoothstep(R * 1.6, 0.0, d);
+          vec3 v = spot(uv) - p; float d = length(v); hide += max(0.0, dot(n, v / max(d, 0.001)) - 0.12) * smoothstep(R * 1.6, 0.0, d);
         }
         float o = clamp(1.0 - hide / float(TAPS) * 2.3, 0.0, 1.0);
         #ifdef ULTRA
@@ -70,7 +73,7 @@ export class Post {
           air = 1.0 - exp(-air / 14.0 * len * 0.03);
         #endif
         gl_FragColor = vec4(o, contact, air, 1.0);
-      }`, { ...depth, ...light, uHalf: this.half, uSunBox: this.sunBox, tSun: this.sunMap });
+      }`, { ...depth, ...light, uHalf: this.half, uPx: this.px, uSunBox: this.sunBox, tSun: this.sunMap });
     this.mix = quad(/* glsl */ `varying vec2 vUv; uniform sampler2D tColor, tShade; uniform vec2 uHalf; uniform vec3 uHaze, uSunDir; uniform float uThick, uFar, uTime, uDusk, uGloom; uniform mat4 uCam; ${DEPTH} ${NOISE}
       vec3 skyAt(float h) { vec3 a = mix(vec3(0.92, 0.78, 0.60), vec3(0.60, 0.38, 0.44), uDusk), b = mix(vec3(0.40, 0.55, 0.74), vec3(0.24, 0.18, 0.38), uDusk); return mix(mix(a, b, smoothstep(0.1, 0.8, h)), vec3(0.42, 0.45, 0.52), uGloom * 0.6); }
       void main() {
@@ -124,14 +127,14 @@ export class Post {
       void main() { vec3 c = vec3(0.0); float b = 0.0; for (int i = 0; i < 4; i++) { vec2 uv = vUv + (vec2(i % 2, i / 2) - 0.5) * uPx; c += min(texture2D(tColor, uv).rgb, vec3(6.0)); float q = blurOf(eye(uv)); if (abs(q) > abs(b) || i == 0) b = q; } gl_FragColor = vec4(c * 0.25, b); }`, { ...depth, tColor: { value: this.mixed.texture }, uPx: this.px, uFocus: this.focus, uBlur: this.blur });
     this.bokeh = quad(/* glsl */ `varying vec2 vUv; uniform sampler2D tSoft; uniform vec2 uHalf;
       void main() {
-        vec4 me = texture2D(tSoft, vUv); float size = 0.005 / uHalf.y, own = abs(me.a) * size; vec3 sum = me.rgb; float w = 1.0, cover = 0.0;
+        vec4 me = texture2D(tSoft, vUv); float size = 0.0032 / uHalf.y, own = abs(me.a) * size; vec3 sum = me.rgb; float w = 1.0, cover = 0.0;
         for (int i = 0; i < 44; i++) {
           float r = sqrt((float(i) + 0.5) / 44.0) * size, a = float(i) * 2.399963; vec4 s = texture2D(tSoft, vUv + vec2(cos(a), sin(a)) * r * uHalf); float his = abs(s.a) * size; if (s.a > me.a) his = min(his, own + 0.5);
           float k = smoothstep(r - 1.2, r + 0.6, his) / (1.0 + his * 0.12), glint = 1.0 + 1.6 * smoothstep(0.9, 2.2, max(s.r, max(s.g, s.b))); sum += s.rgb * k * glint; w += k * glint; if (s.a < 0.0) cover += k;
         }
         gl_FragColor = vec4(sum / w, max(smoothstep(0.03, 0.3, abs(me.a)), clamp(cover / 12.0, 0.0, 1.0)));
       }`, { tSoft: { value: this.soft[0].texture }, uHalf: this.half });
-    this.grade = quad(/* glsl */ `varying vec2 vUv; uniform sampler2D tColor, tSoft; uniform vec2 uPx; uniform float uDusk, uGloom, uTime; ${DEPTH} ${FOCUS}
+    this.grade = quad(/* glsl */ `varying vec2 vUv; uniform sampler2D tColor, tSoft; uniform vec2 uPx; uniform float uDusk, uGloom, uTime, uLight, uColour; ${DEPTH} ${FOCUS}
       void main() {
         vec3 c = texture2D(tColor, vUv).rgb; vec2 mid = vUv - 0.5;
         #ifdef FINE
@@ -148,16 +151,16 @@ export class Post {
           vec2 fringe = mid * dot(mid, mid) * 0.0045; c.r = mix(c.r, texture2D(tColor, vUv + fringe).r, 0.9); c.b = mix(c.b, texture2D(tColor, vUv - fringe).b, 0.9); vec4 soft = texture2D(tSoft, vUv); c = mix(c, soft.rgb, soft.a);
         #endif
         // Filmic curve with a firm toe.
-        c *= 0.98 - uGloom * 0.05; c = pow(c, vec3(1.14)); c = (c * (2.36 * c + 0.05)) / (c * (2.28 * c + 0.54) + 0.13); c = clamp(c, 0.0, 1.0);
+        c *= (0.98 - uGloom * 0.05) * uLight; c = pow(c, vec3(1.14)); c = (c * (2.36 * c + 0.05)) / (c * (2.28 * c + 0.54) + 0.13); c = clamp(c, 0.0, 1.0);
         // Muted greens and blues, while firelight, gold and skin keep their warmth.
-        float l = dot(c, vec3(0.3, 0.59, 0.11)), green = clamp((c.g - max(c.r, c.b)) * 5.0, 0.0, 1.0), warm = smoothstep(0.02, 0.3, c.r - c.b); c = mix(vec3(l), c, (0.8 - uGloom * 0.1) - green * 0.2 + warm * 0.1); c.r += green * l * 0.05; c.b -= green * l * 0.02;
+        float l = dot(c, vec3(0.3, 0.59, 0.11)), green = clamp((c.g - max(c.r, c.b)) * 5.0, 0.0, 1.0), warm = smoothstep(0.02, 0.3, c.r - c.b); c = mix(vec3(l), c, ((0.8 - uGloom * 0.1) - green * 0.2 + warm * 0.1) * uColour); c.r += green * l * 0.05; c.b -= green * l * 0.02;
         // Cold shade against warm light.
         vec3 shade = mix(vec3(0.86, 0.97, 1.16), vec3(0.92, 0.90, 1.18), uDusk), light = mix(vec3(1.09, 1.01, 0.87), vec3(1.10, 0.97, 0.90), uDusk); c *= mix(mix(shade, vec3(0.97, 1.0, 1.05), uGloom * 0.5), light, smoothstep(0.04, 0.55, l));
         c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.2);
-        c *= 1.0 - smoothstep(0.12, 0.85, dot(mid, mid) * 1.7) * 0.4;
+        c *= 1.0 - smoothstep(0.12, 0.85, dot(mid, mid) * 1.7) * 0.28;
         // A still dither hides banding. Moving grain made the picture tingle.
         float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += grain / 255.0; gl_FragColor = vec4(c, 1.0);
-      }`, { ...depth, tColor: { value: this.mixed.texture }, tSoft: { value: this.soft[1].texture }, uPx: this.px, uDusk: this.dusk, uFocus: this.focus, uBlur: this.blur, uGloom: this.gloom, uTime: this.time });
+      }`, { ...depth, tColor: { value: this.mixed.texture }, tSoft: { value: this.soft[1].texture }, uPx: this.px, uDusk: this.dusk, uFocus: this.focus, uBlur: this.blur, uGloom: this.gloom, uTime: this.time, uLight: this.light, uColour: this.colour });
   }
   size(w: number, h: number, ratio: number, tier: Tier) {
     const W = Math.max(2, Math.floor(w * ratio)), H = Math.max(2, Math.floor(h * ratio)), top = tier === 'ultra'; this.scene.setSize(W, H); this.mixed.setSize(W, H); for (const t of this.past) t.setSize(W, H); this.fresh.value = 1; this.shade.setSize(W >> 1, H >> 1); for (const t of this.soft) t.setSize(top ? W >> 1 : 4, top ? H >> 1 : 4); this.bloom.setSize(W / 2, H / 2); this.px.value.set(1 / W, 1 / H); this.half.value.set(2 / W, 2 / H); this.tier = tier;
@@ -165,7 +168,7 @@ export class Post {
   }
   render(o: Air) {
     const c = this.c, t = Math.tan((c.fov * Math.PI) / 360), r = this.r, u = (this.mix.material as THREE.ShaderMaterial).uniforms, top = this.tier === 'ultra';
-    this.clip.value.set(c.near, c.far); this.tan.value.set(t * c.aspect, t); u.uHaze.value.copy(o.haze); this.thick.value = o.thick; u.uFar.value = Math.max(75, o.focus); this.dusk.value = o.dusk; this.focus.value = o.focus; this.gloom.value = o.gloom; this.time.value = o.time % 600; this.blur.value = Math.max(0, 1 - Math.max(0, o.focus - 60) / 150);
+    this.clip.value.set(c.near, c.far); this.tan.value.set(t * c.aspect, t); u.uHaze.value.copy(o.haze); this.thick.value = o.thick; u.uFar.value = Math.max(75, o.focus); this.dusk.value = o.dusk; this.focus.value = o.focus; this.gloom.value = o.gloom; this.time.value = o.time % 600; this.blur.value = Math.max(0, 1 - Math.max(0, o.focus - 60) / 150) * this.soften;
     r.setRenderTarget(this.scene); r.render(this.s, c);
     if (top) { this.sunDir.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); this.sunBox.value.copy(this.sun.shadow.matrix); this.sunMap.value = this.sun.shadow.map?.depthTexture ?? null; }
     if (this.tier !== 'plain') { r.setRenderTarget(this.shade); this.ao.render(r); } r.setRenderTarget(this.mixed); this.mix.render(r);

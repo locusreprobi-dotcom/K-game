@@ -1,3 +1,4 @@
+import type { Sim } from '../../shared/sim.ts';
 import { CFG } from '../../shared/config.ts';
 import { Room, type RoomKind } from '../../shared/room.ts';
 import type { ClientMsg, Level, ServerMsg } from '../../shared/types.ts';
@@ -8,13 +9,15 @@ type Get = (m: ServerMsg) => void;
 /** Solo play: the same room, run inside the page. */
 export class Local implements Link {
   paused = false; readonly solo = true;
+  /** Speed of training, and a way into its rules, for the debug window. */
+  speed = 1; tweak(f: (s: Sim) => void) { if (this.room.sim) f(this.room.sim); }
   private room: Room; private timer: number; private last = performance.now();
   constructor(kind: Exclude<RoomKind, 'duel'>, name: string, get: Get, level: Level = 'even') {
     this.room = new Room('solo', kind); this.room.levels[0] = level;
     queueMicrotask(() => this.room.join(name, (m) => get(structuredClone(m)), 'me'));
     this.timer = window.setInterval(() => {
-      const now = performance.now(), step = 1000 / CFG.tick;
-      if (this.paused || document.hidden) { this.last = now; return; }
+      const now = performance.now(), step = 1000 / CFG.tick / (this.speed || 1);
+      if (this.paused || !this.speed || document.hidden) { this.last = now; return; }
       this.last = Math.max(this.last, now - 500); // slow machine: slow down instead of stopping
       while (now - this.last >= step) { this.last += step; this.room.tick(); }
     }, 25);
