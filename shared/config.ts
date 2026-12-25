@@ -117,12 +117,13 @@ export const CFG = {
     highReach: 6, highShield: 0.65, climb: 0.55, drop: 35, stand: 2,
     /** A ladder is set up in this many seconds, and defenders right above it push it away in as many. */
     ladder: { up: 2.5, push: 4, speed: 0.4 }, ramSpeed: 0.62,
-    room: 16, perCottage: 8, roomMax: 80, keepOut: 52,
+    room: 16, perCottage: 8, roomMax: 80, /** With three or four kingdoms each is a little smaller. */ roomCrowd: 68, keepOut: 52,
     /** Workers of a village: how much each carries, and how long until a lost one is replaced. */
-    haul: 6, folkBack: 25,
+    haul: 6, /** Fewer villages for each when there are three or four kingdoms, so each gives more. */ haulCrowd: 11, folkBack: 25,
     lairGift: 25,
     /** The keep: so many archers, their damage and range. The king of a stronghold is this many times tougher. */
-    archers: 4, arrow: 13, range: 34, sight: 72, kingTough: 3.2,
+    archers: 4, arrow: 13, range: 34, sight: 72, kingTough: 3.2, kingToughCrowd: 1.6,
+    /** Buildings are seen from this much farther away than people. */ sightHouse: 26,
     /**
      * How the lords wage war on normal: seconds before the first march, soldiers for it (`base`, one more every `per` seconds, `top` at most),
      * the time before which they march without a ram, the share of losses that sends them home, the rest after that, and the part that stays to guard.

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAP, ISLE, CASTLES, CASTLE_SCALE, HOMES, HOME_R, HOUSES, LAMPS, RUINS, GATES, FIELDS, HAMLETS, VILLAGE_R, bank, biomeAt, type Biome, type House } from '../../../shared/map.ts';
+import { OPEN, ISLE, CASTLES, CASTLE_SCALE, HOMES, HOME_R, HOUSES, LAMPS, RUINS, GATES, FIELDS, HAMLETS, VILLAGE_R, bank, biomeAt, type Biome, type House } from '../../../shared/map.ts';
 import { C, Geo, ROOF, duskify, glowMat, rng, solidMat } from './geo.ts';
 import { cloth, door, gable, hip, ivy, masonry, pane, slit, spire } from './parts.ts';
 import { height } from './terrain.ts';
@@ -22,7 +22,7 @@ export function castle(out: Built, side: number) {
   root.position.set(x, 0, z); root.rotation.y = rot; root.scale.setScalar(CASTLE_SCALE); root.updateMatrixWorld();
   const T = 9.7, corners: [number, number][] = [[-T, -T], [T, -T], [-T, T], [T, T]];
   // In the realm only the keep stands ready. The rest is for the players to build.
-  const bare = MAP === 'realm'; if (!bare) for (const [a, b] of corners) tower(g, r, a, b, b < 0 ? 8.6 : 7.4, 4);
+  const bare = OPEN; if (!bare) for (const [a, b] of corners) tower(g, r, a, b, b < 0 ? 8.6 : 7.4, 4);
   const wall = (cx: number, cz: number, len: number, along: 'x' | 'z') => {
     const sx = along === 'x' ? len : 1.5, sz = along === 'x' ? 1.5 : len;
     g.box(sx, 5, sz, C.stone, cx, 2.5, cz); g.box(sx + 0.3, 1.0, sz + 0.3, C.stoneDark, cx, 0.5, cz); g.box(sx, 0.18, sz + 0.12, C.stoneLight, cx, 1.06, cz); g.box(sx, 0.3, sz + 0.25, C.stoneLight, cx, 5.05, cz);
@@ -161,7 +161,9 @@ function props(out: Built, g: Geo, part: number) {
   // Standing stones.
   const u = RUINS[part]; for (let i = 0; i < 8; i++) { const a = ((i + 0.22) / 8) * Math.PI * 2, x = u.x + Math.cos(a) * 6, z = u.z + Math.sin(a) * 6, tall = [3.6, 2.2, 4, 3.2, 1.3, 3.8, 2.8, 4.2][i]; g.at(x, height(x, z) - 0.2, z, -a, () => { g.box(1, tall, 1.6, i % 2 ? C.stoneLight : C.stone, 0, tall / 2, 0, [0, 0, (i % 3 - 1) * 0.07], 0.08); if (i === 2 || i === 7) g.box(1.1, 0.6, 5.2, C.stoneLight, 0, tall + 0.2, 1.6, [0.05, 0, 0], 0.08); }); }
   g.lump(1.1, C.stoneLight, u.x, height(u.x, u.z) + 0.35, u.z, 0.12, 1, 0.6);
-  // Pennants around the safe green.
+}
+/** Pennants around the safe green. */
+function pennants(g: Geo, part: number) {
   const h = HOMES[part]; for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.3, x = h.x + Math.cos(a) * HOME_R, z = h.z + Math.sin(a) * HOME_R; g.at(x, height(x, z), z, 0.3, () => { g.cyl(0.07, 0.09, 2.5, 5, C.timberDark, 0, 1.2, 0); g.ball(0.13, C.gold, 0, 2.5, 0); g.tri([0.05, 2.35, 0], [0.05, 1.65, 0], [1.05, 2, 0], ROOF[part]); g.tri([0.05, 1.65, 0], [0.05, 2.35, 0], [1.05, 2, 0], ROOF[part]); }); }
 }
 
@@ -172,7 +174,7 @@ export function buildVillages(): { group: THREE.Group; cloth: THREE.MeshLambertM
     const g = new Geo(70 + k), c = new Geo(1), r = rng(12 + k), R = VILLAGE_R[k], W = '#ffffff', land = biomeAt(h), st = STYLE[land];
     const both = (a: number[], b: number[], d: number[], f = 1) => { c.tri(a, b, d, W, f); c.tri(a, d, b, W, f * 0.92); };
     const n = Math.round((R * 6.283) / 1.5);
-    if (MAP === 'valley' && k !== ISLE) for (let i = 0; i < n; i++) {
+    if (!OPEN && k !== ISLE) for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, x = h.x + Math.cos(a) * R, z = h.z + Math.sin(a) * R; if (GATES.some((q) => Math.hypot(q.x - x, q.z - z) < 3.3)) continue;
       g.at(x, height(x, z), z, Math.PI / 2 - a, () => { g.box(1.62, 1.1, 0.62, C.stoneDark, 0, 0.42, 0); for (const f of [-1, 1]) for (let y = 0; y < 3; y++) for (let u = 0; u < 2; u++) g.box(0.68 + r() * 0.12, 0.3, 0.16, [C.stone, '#8b8e9b', C.stoneLight][Math.floor(r() * 3)], -0.4 + u * 0.8 + (y % 2 ? 0.12 : -0.1), 0.12 + y * 0.34, f * 0.32, [0, 0, (r() - 0.5) * 0.08], 0.09); g.box(0.84, 0.2, 0.92, C.stoneLight, -0.4, 1.06, 0, [0, 0, (r() - 0.5) * 0.1], 0.1); g.box(0.8, 0.22, 0.88, '#93959f', 0.42, 1.05, 0, [0, 0, (r() - 0.5) * 0.1], 0.1); if (land !== 'snow' && land !== 'desert' && r() > 0.8) g.lump(0.26, '#6f8f52', (r() - 0.5), 1.14, 0.1, 0.25, 1, 0.4); if (land === 'snow') g.box(1.64, 0.14, 0.84, '#f2f6fb', 0, 1.2, 0, [0, 0, (r() - 0.5) * 0.04]); if (i % 4 === 0) { g.box(0.16, 2.6, 0.16, C.timberDark, 0, 2.1, 0); g.ball(0.17, C.gold, 0, 3.5, 0); c.at(x, height(x, z), z, Math.PI / 2 - a, () => both([0.08, 3.3, 0], [0.08, 2.4, 0], [1.25, 2.85, 0])); } });
     }
@@ -196,12 +198,12 @@ export function buildVillages(): { group: THREE.Group; cloth: THREE.MeshLambertM
 
 export function buildBuildings(): Built {
   const out: Built = { group: new THREE.Group(), flames: [], chimneys: [], glows: [], wheels: [], banners: [], lampHeads: [] };
-  castle(out, 0); castle(out, 1);
+  CASTLES.forEach((_, i) => castle(out, i));
   // Houses of the realm can fall one by one, so `Stands` keeps each as a model of its own.
-  if (MAP === 'valley') for (let part = 0; part < 2; part++) {
+  const parts = CASTLES.length; if (!OPEN) for (let part = 0; part < parts; part++) {
     const g = new Geo(40 + part), l = new Geo(2);
-    HOUSES.slice((part * HOUSES.length) / 2, ((part + 1) * HOUSES.length) / 2).forEach((h, i) => house(out, g, l, h, i));
-    props(out, g, part);
+    HOUSES.slice(Math.floor((part * HOUSES.length) / parts), Math.floor(((part + 1) * HOUSES.length) / parts)).forEach((h, i) => house(out, g, l, h, i));
+    if (parts === 2) props(out, g, part); pennants(g, part);
     const m = new THREE.Mesh(g.ground(0.62, 2.6).build(), solidMat()); m.castShadow = m.receiveShadow = true; out.group.add(m, new THREE.Mesh(l.build(), glowMat()));
   }
   // Lamps: post and lantern. Heads are separate so that they can go out.

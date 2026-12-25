@@ -9,3 +9,5 @@
 - 3D models: generated in code (`client/src/world`).
 - Fonts: Cinzel and Plus Jakarta Sans, SIL Open Font License, via Fontsource.
 - Libraries: three.js, ws (MIT).
+
+Barks of the dachshunds (`voice/dachshund-*.ogg`): made with ElevenLabs sound effects.

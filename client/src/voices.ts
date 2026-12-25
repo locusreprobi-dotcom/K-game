@@ -10,13 +10,13 @@ const LINES = [
   'thief-pick', 'thief-go', 'thief-attack', 'archer-pick', 'archer-go', 'archer-attack', 'archer-annoyed', 'king-pick', 'king-go', 'baron-start', 'baron-took', 'baron-lost',
   'baron-hurt', 'baron-bleed', 'baron-bored', 'baron-win', 'baron-lose',
   'gromislaw-start', 'gromislaw-took', 'gromislaw-lost', 'gromislaw-hurt', 'gromislaw-bleed', 'gromislaw-bored', 'gromislaw-win', 'gromislaw-lose', 'troll-spot', 'troll-roar', 'troll-die',
-  'cry-hurt', 'cry-die', 'beast-dog', 'beast-wolf', 'beast-sheep', 'beast-deer', 'beast-boar', 'beast-camel',
+  'cry-hurt', 'cry-die', 'beast-dog', 'dachshund', 'beast-wolf', 'beast-sheep', 'beast-deer', 'beast-boar', 'beast-camel',
   'beast-rabbit',
 ] as const;
 export type Line = typeof LINES[number];
 const known = (l: string): l is Line => (LINES as readonly string[]).includes(l);
 /** Cries and beasts are the same in every language. */
-const wordless = (l: string) => /^(cry|beast)-|^troll-(roar|die)$/.test(l);
+const wordless = (l: string) => /^(cry|beast)-|^dachshund|^troll-(roar|die)$/.test(l);
 const file = (l: Line, n: number) => `voice/${LANG === 'en' && !wordless(l) ? 'en/' : ''}${l}-${n}`;
 const takes = (l: Line) => { let n = 0; while (recorded(file(l, n + 1))) n++; return n; };
 
@@ -42,9 +42,9 @@ export class Voices {
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol * level(f); s.connect(g).connect(this.out); s.start(); return { s, g, time: b.duration / rate };
   }
   /** One of the player's own people answers. */
-  reply(line: string, chance = 1) {
+  reply(line: string, chance = 1, rate = 1) {
     const t = this.ctx.currentTime; if (!this.on || !known(line) || t < this.busy || t < this.rest || Math.random() > chance) return;
-    const p = this.start(line, 0.8); if (!p) return; this.now = p; this.busy = t + p.time; this.rest = this.busy + 1.6;
+    const p = this.start(line, 0.8, rate); if (!p) return; this.now = p; this.busy = t + p.time; this.rest = this.busy + 1.6;
   }
   /** News cut in on small talk. */
   news(line: Line, vol = 0.85) {

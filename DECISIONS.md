@@ -45,7 +45,7 @@
 - **A crowd sounds like a few people.** Each kind of sound has a shortest gap (`GAP` in `client/src/sfx.ts`), steps and work stay far below fights, and what is out of earshot is silent. Someone who comes into view has not just dropped a hood, so nothing is heard.
 - **Two languages, one source.** The Polish sentence is the key of its English version. Changing the language reloads the page, so it is offered only in the menu.
 - **Voices keep the secret.** Only own people speak words. Cries of pain are the same for everybody, so a hood hides the voice too. One person talks at a time, and answers have a pause between them.
-- **Two lords, two ways to wage war.** Gromisław marches early, often and without a ram, builds little and gives up sooner (`CFG.siege.lords`). He is the easier one: he won 12 of 48 matches against the baron, but he leaves no peace at the start. His herald is a trumpet bent out of tune in post-processing, since the generator only plays clean notes.
+- **Two lords, two ways to wage war.** The player picks one at his own table when he faces a single bot. Gromisław marches early, often and without a ram, builds little and gives up sooner (`CFG.siege.lords`). He is the easier one: he won 12 of 48 matches against the baron, and 1 of 16 after the land for four came, but he leaves no peace at the start. His herald is a trumpet bent out of tune in post-processing, since the generator only plays clean notes.
 - **The lords of the stronghold mode speak.** Baron Lichwa and Gromisław live in the page only (`client/src/rival.ts`) and remark on what the player's own snapshot shows: villages changing hands, blood on either king, a long calm. They wait for the advisor and speak at most once in 75 seconds.
 
 - **A calm picture while the view moves.** Shadows snap to whole texels along the light, grass takes the light of the ground, and `post.ts` blends each frame with the ones before. People and beasts mark themselves in alpha and are left out, or they would smear.
@@ -87,3 +87,12 @@ Even against even, 40 matches: blue 55%, red 45%, within the noise of this sampl
 - **Out of sight means darker, not paler.** A pale fog of war washed out the whole picture.
 - **Music rests.** A piece plays for a minute or two, fades, and leaves the wind and the birds alone for a while.
 - **Dachshunds take no part in the rules.** They follow the king only in the stronghold mode; in the hooded one they stay at the castle, or they would give him away.
+
+## Three and four players
+
+- **Teams instead of a second player on the same castle.** Everybody has a castle and a ruler of his own; allies share their sight and pass each other's gates. A lost ruler takes the kingdom along, and its player watches the rest.
+- **Square lands for more than two.** Each corner is a reflection of the first, so every castle has the same villages, forests and stone. Allies always get neighbouring corners.
+- **Smaller kingdoms, weaker rulers.** With four kingdoms each holds fewer people, villages bring more and rulers are less tough, so that a siege ends (`roomCrowd`, `haulCrowd`, `kingToughCrowd`).
+- **A look is only a look.** Colours, hair, extras and the queen change no number. Under the hood everybody is alike, whatever was chosen.
+- **Rings on the ground only under the pointer and the selected.** A ring under everybody made people look like tokens.
+- **Rival buildings are seen from farther away than people** (`sightHouse`).

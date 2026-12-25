@@ -124,7 +124,7 @@ test('a pit is invisible until it bites, unless a spy is near', () => {
   s.order(1, { t: 'move', ids: [k.id], x: g0.x - 8, z: g0.z }); run(s, 3); assert.equal(t.alive, false); assert.equal(k.hp, CFG.hp.knight - CFG.trap.dmg);
 });
 test('a stronger castle gives room and sharper archers', () => {
-  const s = world(); s.stock[0] = { food: 500, wood: 500 }; s.order(0, { t: 'fort' }); assert.equal(s.view(0).castle, 1); assert.equal(s.view(0).limit, CFG.maxUnits + CFG.fort.units); assert.equal(s.view(1).foeCastle, null); for (let i = 0; i < 5; i++) s.order(0, { t: 'fort' }); assert.equal(s.forts[0], 3);
+  const s = world(); s.stock[0] = { food: 500, wood: 500 }; s.order(0, { t: 'fort' }); assert.equal(s.view(0).castle, 1); assert.equal(s.view(0).limit, CFG.maxUnits + CFG.fort.units); assert.equal(s.view(1).castles[0], null); for (let i = 0; i < 5; i++) s.order(0, { t: 'fort' }); assert.equal(s.forts[0], 3);
 });
 test('beasts guard their den, give goods and never win', () => {
   const s = new Sim(5); run(s, 1); const pack = s.units.filter((u) => u.role === 'wolf' && u.den === 0), at = { ...pack[0] }; assert.equal(pack.length, 3);
@@ -154,14 +154,14 @@ test('a handicap never changes how anybody walks', () => {
   const at = (levels: [Level, Level]) => { const s = deal(levels), u = s.add(0, 'knight', HOMES[0]); s.order(0, { t: 'move', ids: [u.id], x: -46, z: -58 }); run(s, 5); return [u.x, u.z]; }; assert.deepEqual(at(['light', 'heavy']), at(['heavy', 'light']));
 });
 test('the room keeps levels with the player, asks for consent again, and lets only the host set both', () => {
-  const r = new Room('abcd'), log: ServerMsg[][] = [[], []], last = (i: number) => r.sim && log[i].findLast((m) => m.m === 'start') as Extract<ServerMsg, { m: 'start' }>;
+  const r = new Room('abcd'), levels = () => r.seats.slice(0, 2).map((s) => s.level), dealt = (i: number) => last(i)!.realms.map((q) => q.level), log: ServerMsg[][] = [[], []], last = (i: number) => r.sim && log[i].findLast((m) => m.m === 'start') as Extract<ServerMsg, { m: 'start' }>;
   r.join('A', (m) => log[0].push(m), 'a'); r.join('B', (m) => log[1].push(m), 'b');
-  r.handle(1, { m: 'level', seat: 0, level: 'heavy' }); assert.deepEqual(r.levels, ['even', 'even'], 'a guest cannot touch the host');
-  r.handle(1, { m: 'ready', on: true }); r.handle(0, { m: 'level', seat: 1, level: 'light' }); assert.deepEqual(r.levels, ['even', 'light']); assert.equal(r.seats[1]!.ready, false, 'a change needs a new yes');
-  for (const i of [0, 1]) r.handle(i, { m: 'ready', on: true }); assert.deepEqual(last(0)!.levels, ['even', 'light']); assert.deepEqual(r.sim!.levels, ['even', 'light']);
-  r.handle(0, { m: 'level', seat: 0, level: 'light' }); assert.deepEqual(r.levels, ['even', 'light'], 'not during a match');
-  r.handle(1, { m: 'surrender' }); for (const i of [0, 1]) r.handle(i, { m: 'ready', on: true }); assert.deepEqual(last(1)!.levels, ['light', 'even'], 'the level follows its player to the other side'); assert.deepEqual(r.sim!.levels, ['light', 'even']);
-  assert.equal(parse('{"m":"level","seat":2,"level":"light"}'), null); assert.equal(parse('{"m":"level","seat":0,"level":"god"}'), null); assert.deepEqual(parse('{"m":"level","seat":1,"level":"heavy"}'), { m: 'level', seat: 1, level: 'heavy' });
+  r.handle(1, { m: 'level', seat: 0, level: 'heavy' }); assert.deepEqual(levels(), ['even', 'even'], 'a guest cannot touch the host');
+  r.handle(1, { m: 'ready', on: true }); r.handle(0, { m: 'level', seat: 1, level: 'light' }); assert.deepEqual(levels(), ['even', 'light']); assert.equal(r.seats[1]!.ready, false, 'a change needs a new yes');
+  for (const i of [0, 1]) r.handle(i, { m: 'ready', on: true }); assert.deepEqual(dealt(0), ['even', 'light']); assert.deepEqual(r.sim!.levels, ['even', 'light']);
+  r.handle(0, { m: 'level', seat: 0, level: 'light' }); assert.deepEqual(levels(), ['even', 'light'], 'not during a match');
+  r.handle(1, { m: 'surrender' }); for (const i of [0, 1]) r.handle(i, { m: 'ready', on: true }); assert.deepEqual(dealt(1), ['light', 'even'], 'the level follows its player to the other side'); assert.deepEqual(r.sim!.levels, ['light', 'even']);
+  assert.equal(parse('{"m":"level","seat":4,"level":"light"}'), null); assert.equal(parse('{"m":"level","seat":0,"level":"god"}'), null); assert.deepEqual(parse('{"m":"level","seat":1,"level":"heavy"}'), { m: 'level', seat: 1, level: 'heavy' });
 });
 test('random orders never break the simulation', () => {
   for (const seed of [11, 12]) {

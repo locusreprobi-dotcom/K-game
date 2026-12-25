@@ -1,4 +1,7 @@
-export type Side = 0 | 1;
+/** A kingdom: its corner of the map, up to four of them. Who plays with whom is a matter of teams. */
+export type Side = 0 | 1 | 2 | 3;
+/** How a player dresses his people. Looks only. `queen` puts a queen in the place of the king. */
+export interface Look { skin: number; trim: number; hair: number; extra: number; queen: boolean }
 export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower' | 'wall' | 'trap' | 'wolf' | 'troll' | 'gate' | 'barracks' | 'cottage' | 'house' | 'lair' | 'ram' | 'hut' | 'farm' | 'quarry' | 'archer' | 'ladder';
 export type Boon = 'might' | 'swift' | 'sight';
 export type Buyable = 'peasant' | 'knight' | 'thief' | 'witch' | 'ram' | 'archer' | 'ladder';
@@ -48,7 +51,7 @@ export interface MyUnit extends P {
   high?: boolean;
 }
 /** What a player may know about a rival unit. `role` and `hp` exist only while it is unmasked. */
-export interface Foe extends P { id: string; mode: Mode; masked: boolean; load: Goods | null; role?: Role; hp?: number; vet?: boolean; high?: boolean }
+export interface Foe extends P { id: string; side: Side; mode: Mode; masked: boolean; load: Goods | null; role?: Role; hp?: number; vet?: boolean; high?: boolean }
 /** `key` is what an attack order names. `built` and `up` run from 0 to 1; `up` is null unless an upgrade is under way. */
 export interface TowerView extends P { kind: Build | 'wall'; rot: number; key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null; /** A rival ladder leans on this wall. */ ladder?: boolean; /** Own workplaces: how many work there, and how many could. */ crew?: [number, number] }
 /** A rival footprint. Golden ones belong to a king, or to someone who pretends. */
@@ -62,10 +65,12 @@ export type GameEvent =
   | { e: 'wind'; x: number; z: number; fx: number; fz: number; kind: Blow; t: number; side: Side }
   /** Someone of `side` is hurt by `n`. */
   | { e: 'hit'; x: number; z: number; fx: number; fz: number; kind: Blow; n: number; side: Side; king: boolean }
-  | { e: 'slain'; x: number; z: number; mine: boolean; role: Role }
+  | { e: 'slain'; x: number; z: number; mine: boolean; role: Role; side: Side }
   | { e: 'found'; x: number; z: number }
   | { e: 'alarm'; x: number; z: number; king: boolean }
   | { e: 'gain'; x: number; z: number; n: number; kind: Goods; loot: boolean }
+  /** A king fell, and his kingdom with him. The others play on. */
+  | { e: 'fallen'; side: Side }
   | { e: 'tree'; x: number; z: number; forest: number }
   | { e: 'raid'; hamlet: number }
   | { e: 'captured'; hamlet: number; side: Side }
@@ -76,7 +81,7 @@ export type GameEvent =
   | { e: 'fort'; level: number }
   | { e: 'trap'; x: number; z: number }
   | { e: 'chest'; x: number; z: number; gift: Goods | 'knight' | 'wolves' | 'boon'; n: number }
-  | { e: 'boon'; kind: Boon; mine: boolean }
+  | { e: 'boon'; kind: Boon; mine: boolean; side: Side }
   | { e: 'vet'; x: number; z: number; role: Role }
   | { e: 'weather'; kind: Weather }
   | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' | 'barracks' | 'hands' };
@@ -88,14 +93,16 @@ export interface HamletView { owner: Side | null; flag: { side: Side; k: number;
 export interface Snapshot {
   time: number; side: Side;
   stock: Stock; queue: { role: Role; left: number }[];
-  units: MyUnit[]; foes: Foe[]; towers: TowerView[]; weather: Weather;
+  units: MyUnit[]; foes: Foe[]; /** People of allies. */ mates: Foe[]; towers: TowerView[]; weather: Weather;
   /** Chests in sight. */
   chests: P[];
   /** Shrines: seconds until ready (0 means now) and, in sight, how far someone has prayed. */
   shrines: { rest: number; k: number }[];
   boon: { kind: Boon; left: number } | null;
-  /** Level of the own castle, and of the rival's while it is in sight. */
-  castle: number; foeCastle: number | null; limit: number;
+  /** Level of the own castle, and of the others by side while they are in sight. */
+  castle: number; castles: (number | null)[]; limit: number;
+  /** By side: whose king has fallen. */
+  out: boolean[];
   hamlets: HamletView[];
   /** Forests in sight only: [index, trees felled]. */
   forests: [number, number][];
@@ -110,19 +117,24 @@ export interface Snapshot {
 
 export type EndReason = 'king' | 'zone' | 'hamlets' | 'goods' | 'draw' | 'left' | 'surrender';
 export interface Summary {
-  winner: Side | null; reason: EndReason; time: number;
+  /** The team that won, and the team of every side. */
+  winner: number | null; teams: number[]; reason: EndReason; time: number;
   units: { side: Side; role: Role; lostAt: number | null }[];
-  paths: [P[], P[]];
+  paths: P[][];
   crowns: { side: Side; time: number; x: number; z: number }[];
   captures: { side: Side; time: number; hamlet: number }[];
-  earned: [number, number];
-  kills: [number, number];
+  earned: number[];
+  kills: number[];
 }
 
+/** One of the four chairs at the table. Bots and people sit alike. */
+export interface Chair { kind: 'open' | 'closed' | 'human' | 'easy' | 'normal'; name: string; look: Look; ready: boolean; online: boolean; level: Level; team: number }
+/** One kingdom of a match, listed by side. */
+export interface Realm { name: string; look: Look; level: Level; team: number; bot: boolean }
+
 export type ServerMsg =
-  | { m: 'room'; code: string; side: Side; token: string; names: [string, string]; skins: [number, number]; ready: [boolean, boolean]; online: [boolean, boolean]; levels: [Level, Level]; game: GameMode; phase: 'lobby' | 'play' | 'end'; bot: boolean }
-  /** `skins` and `levels` are listed by side: blue corner first. */
-  | { m: 'start'; game: GameMode; side: Side; skins: [number, number]; levels: [Level, Level] }
+  | { m: 'room'; code: string; seat: number; token: string; chairs: Chair[]; game: GameMode; phase: 'lobby' | 'play' | 'end' }
+  | { m: 'start'; game: GameMode; side: Side; realms: Realm[] }
   | { m: 'snap'; s: Snapshot }
   | { m: 'pause'; left: number | null }
   | { m: 'end'; summary: Summary; side: Side }
@@ -132,9 +144,12 @@ export type ClientMsg =
   | { m: 'create'; name: string }
   | { m: 'join'; code: string; name: string; token?: string }
   | { m: 'ready'; on: boolean }
-  | { m: 'skin'; n: number }
-  /** Sets how hard a seat has it. Guests may change their own, the host both. */
-  | { m: 'level'; seat: Side; level: Level }
+  | { m: 'look'; look: Look }
+  /** Sets how hard a seat has it, or its team. Guests may change their own, the host all. */
+  | { m: 'level'; seat: number; level: Level }
+  | { m: 'team'; seat: number; team: number }
+  /** The host opens or closes a chair, or puts a bot there. */
+  | { m: 'chair'; seat: number; kind: 'open' | 'closed' | 'easy' | 'normal' }
   /** The host chooses the mode. */
   | { m: 'game'; game: GameMode }
   | { m: 'order'; o: Order }

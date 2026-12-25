@@ -1,7 +1,7 @@
 import type { Sim } from '../../shared/sim.ts';
 import { CFG } from '../../shared/config.ts';
 import { Room, type RoomKind } from '../../shared/room.ts';
-import type { ClientMsg, GameMode, Level, Lord, ServerMsg } from '../../shared/types.ts';
+import type { ClientMsg, GameMode, Lord, ServerMsg } from '../../shared/types.ts';
 
 export interface Link { send(m: ClientMsg): void; close(): void; paused: boolean; readonly solo: boolean }
 type Get = (m: ServerMsg) => void;
@@ -11,9 +11,11 @@ export class Local implements Link {
   paused = false; readonly solo = true;
   /** Speed of training, and a way into its rules, for the debug window. */
   speed = 1; tweak(f: (s: Sim) => void) { if (this.room.sim) f(this.room.sim); }
+  /** Who commands the bot; counts from the next match on. */
+  set lord(l: Lord) { this.room.lord = l; }
   private room: Room; private timer: number; private last = performance.now();
-  constructor(kind: Exclude<RoomKind, 'duel'>, name: string, get: Get, level: Level = 'even', game: GameMode = 'hoods', lord: Lord = 'baron') {
-    this.room = new Room('solo', kind); this.room.levels[0] = level; this.room.game = game; this.room.lord = lord;
+  constructor(kind: Exclude<RoomKind, 'table'>, name: string, get: Get, game: GameMode = 'hoods') {
+    this.room = new Room('solo', kind); this.room.game = game;
     queueMicrotask(() => this.room.join(name, (m) => get(structuredClone(m)), 'me'));
     this.timer = window.setInterval(() => {
       const now = performance.now(), step = 1000 / CFG.tick / (this.speed || 1);

@@ -1,4 +1,4 @@
-import type { ClientMsg, Order } from './types.ts';
+import type { ClientMsg, Look, Order } from './types.ts';
 
 const num = (v: unknown, m = 480): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
 const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 80 && v.every((n) => Number.isInteger(n) && n > 0);
@@ -26,6 +26,12 @@ function order(o: any): Order | null {
   return null;
 }
 
+const seat = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 4;
+const upto = (v: unknown, n: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < n;
+/** How many of each there are to choose from; see `skins.ts`. */
+export const LOOKS = { skin: 8, trim: 5, hair: 7, extra: 6 };
+export const look = (v: any): Look | null => (v && upto(v.skin, LOOKS.skin) && upto(v.trim, LOOKS.trim) && upto(v.hair, LOOKS.hair) && upto(v.extra, LOOKS.extra) ? { skin: v.skin, trim: v.trim, hair: v.hair, extra: v.extra, queen: v.queen === true } : null);
+
 /** Turns untrusted text into a known message, or null. */
 export function parse(text: string): ClientMsg | null {
   if (text.length > 1000) return null;
@@ -35,8 +41,10 @@ export function parse(text: string): ClientMsg | null {
     case 'create': return { m: 'create', name: name(v.name) };
     case 'join': return typeof v.code === 'string' && /^[a-z0-9]{4,16}$/.test(v.code)
       ? { m: 'join', code: v.code, name: name(v.name), ...(typeof v.token === 'string' && v.token.length < 64 ? { token: v.token } : {}) } : null;
-    case 'skin': return Number.isInteger(v.n) && v.n >= 0 && v.n < 8 ? { m: 'skin', n: v.n } : null;
-    case 'level': return (v.seat === 0 || v.seat === 1) && ['light', 'even', 'heavy'].includes(v.level) ? { m: 'level', seat: v.seat, level: v.level } : null;
+    case 'look': { const l = look(v.look); return l && { m: 'look', look: l }; }
+    case 'team': return seat(v.seat) && upto(v.team, 4) ? { m: 'team', seat: v.seat, team: v.team } : null;
+    case 'chair': return seat(v.seat) && ['open', 'closed', 'easy', 'normal'].includes(v.kind) ? { m: 'chair', seat: v.seat, kind: v.kind } : null;
+    case 'level': return seat(v.seat) && ['light', 'even', 'heavy'].includes(v.level) ? { m: 'level', seat: v.seat, level: v.level } : null;
     case 'game': return v.game === 'hoods' || v.game === 'siege' ? { m: 'game', game: v.game } : null;
     case 'ready': return { m: 'ready', on: v.on === true };
     case 'order': { const o = order(v.o); return o && { m: 'order', o }; }

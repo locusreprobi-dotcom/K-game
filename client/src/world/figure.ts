@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Skin } from '../skins.ts';
 import type { Blow, Goods, Mode, Role, Side } from '../../../shared/types.ts';
-import { crowd } from './crowd.ts';
+import { WILD, crowd } from './crowd.ts';
 import { C, Geo, TEAM, WORN, duskify } from './geo.ts';
 
 /*
@@ -65,19 +65,37 @@ function leg(role: Who | null, thigh: boolean) {
 
 const HAIR: Record<Who, string> = { king: '#80705f', knight: '#5a3d2b', thief: '#2e2730', witch: '#a9a5b8', peasant: '#96673a', archer: '#6b4a30' };
 /** Head with a chin, a nose and real eyelids. The neck is the origin. */
-function face(g: Geo, role: Who, v = 0) {
-  const hair = role === 'peasant' ? [HAIR.peasant, '#5a3a2a', '#7a7268', '#b5602e'][v] : HAIR[role], pale = role === 'witch' ? '#cfae98' : role === 'peasant' ? [C.skin, '#e2b594', '#c98f6c', '#ecc3a2'][v] : C.skin, shade = '#b98768';
+function face(g: Geo, role: Who, v = 0, dyed?: string, lady = false) {
+  const hair = role === 'peasant' ? [HAIR.peasant, '#5a3a2a', '#7a7268', '#b5602e'][v]   : dyed ?? HAIR[role], pale = role === 'witch' ? '#cfae98' : role === 'peasant' ? [C.skin, '#e2b594', '#c98f6c', '#ecc3a2'][v] : C.skin, shade = '#b98768';
   g.loft([[0, -0.12, 0, 0.17, 0.17], [0, 0.1, 0.01, 0.15, 0.15]], 8, shade); g.loft([[0, 0.03, 0.1, 0.09, 0.08], [0, 0.1, 0.06, 0.19, 0.21], [0, 0.24, 0.03, 0.275, 0.29], [0, 0.42, 0.01, 0.3, 0.31], [0, 0.58, -0.01, 0.27, 0.28], [0, 0.7, -0.03, 0.13, 0.15]], 10, pale, undefined, 0.03);
-  g.loft([[0, 0.45, 0.3, 0.035, 0.03], [0, 0.34, 0.37, 0.045, 0.05], [0, 0.27, 0.35, 0.06, 0.045], [0, 0.25, 0.3, 0.03]], 5, role === 'witch' ? pale : '#cf9a78');
-  for (const k of [-1, 1]) { g.box(0.085, 0.06, 0.03, '#f4eee6', k * 0.12, 0.4, 0.3, [0, k * 0.3, 0]); g.box(0.045, 0.06, 0.035, role === 'witch' ? '#3a7a6a' : '#2a2026', k * 0.115, 0.4, 0.306, [0, k * 0.3, 0]); g.box(0.105, 0.025, 0.05, shade, k * 0.12, 0.44, 0.3, [0, k * 0.3, 0]); g.box(0.125, 0.035, 0.05, hair, k * 0.125, 0.485, 0.3, [0, k * 0.3, role === 'witch' || role === 'thief' ? k * 0.12 : k * 0.02]); g.loft([[k * 0.27, 0.42, 0.02, 0.03, 0.03], [k * 0.33, 0.36, 0, 0.025, 0.07], [k * 0.29, 0.28, 0.02, 0.02, 0.03]], 5, pale); }
-  g.box(0.1, 0.022, 0.03, '#8d5345', 0, 0.165, 0.27); for (const k of [-1, 1]) g.box(0.045, 0.02, 0.03, '#8d5345', k * 0.065, 0.177, 0.262, [0, k * 0.3, k * 0.5]); return hair;
+  g.loft(lady ? [[0, 0.42, 0.29, 0.025, 0.02], [0, 0.33, 0.335, 0.03, 0.03], [0, 0.28, 0.33, 0.04, 0.03], [0, 0.26, 0.29, 0.02]] : [[0, 0.45, 0.3, 0.035, 0.03], [0, 0.34, 0.37, 0.045, 0.05], [0, 0.27, 0.35, 0.06, 0.045], [0, 0.25, 0.3, 0.03]], 5, role === 'witch' ? pale : '#cf9a78');
+  for (const k of [-1, 1]) { g.box(0.085, 0.06, 0.03, '#f4eee6', k * 0.12, 0.4, 0.3, [0, k * 0.3, 0]); g.box(0.045, 0.06, 0.035, role === 'witch' ? '#3a7a6a' : '#2a2026', k * 0.115, 0.4, 0.306, [0, k * 0.3, 0]); g.box(0.105, 0.025, 0.05, shade, k * 0.12, 0.44, 0.3, [0, k * 0.3, 0]); g.box(0.115, lady ? 0.02 : 0.035, 0.05, hair, k * 0.125, lady ? 0.5 : 0.485, 0.3, [0, k * 0.3, role === 'witch' || role === 'thief' ? k * 0.12 : k * 0.02]); g.loft([[k * 0.27, 0.42, 0.02, 0.03, 0.03], [k * 0.33, 0.36, 0, 0.025, 0.07], [k * 0.29, 0.28, 0.02, 0.02, 0.03]], 5, pale); }
+  g.box(0.1, 0.022, 0.03, '#8d5345', 0, 0.165, 0.27); for (const k of [-1, 1]) g.box(0.045, 0.02, 0.03, '#8d5345', k * 0.065, 0.177, 0.262, [0, k * 0.3, k * 0.5]); if (lady) for (const k of [-1, 1]) { g.box(0.12, 0.03, 0.05, '#2a2026', k * 0.128, 0.436, 0.318, [0, k * 0.35, k * -0.16]); g.ball(0.05, '#e79a8c', k * 0.17, 0.27, 0.235, 0, 0.7); } if (lady) g.box(0.105, 0.036, 0.03, '#c8434e', 0, 0.167, 0.276); return hair;
+}
+/** The little thing that all people of a player wear, if he likes. */
+function trinket(g: Geo, s: Skin, role: Who) {
+  const e = s.extra ?? 0, hat = role === 'witch' ? 0.2 : 0, flower = (x: number, y: number, z: number, r: number, c: string) => { for (let i = 0; i < 5; i++) { const a = i * 1.257; g.ball(r * 0.62, c, x + Math.sin(a) * r * 0.75, y + Math.cos(a) * r * 0.75, z, 0, 0.9); } g.ball(r * 0.5, '#ffd23f', x, y, z + r * 0.45, 0); };
+  if (e === 1) flower(0.31, 0.62 + hat, 0.27, 0.14, '#ff9ec7'); else if (e === 2) for (let i = 0; i < 9; i++) { const a = i * 0.698, r = 0.4 + hat * 0.15; if (i % 3 === 2) g.box(0.16, 0.1, 0.05, '#6fa04c', Math.sin(a) * r, 0.6 + hat, Math.cos(a) * r - 0.02, [0, a, 0.3]); else g.at(Math.sin(a) * r, 0.6 + hat, Math.cos(a) * r - 0.02, a, () => flower(0, 0, 0, 0.085, ['#ff9ec7', '#fff6e4', '#9cc8ff'][i % 3])); }
+  else if (e === 3) { const y = 0.72 + hat; for (const k of [-1, 1]) { g.loft([[0.3, y, 0.2, 0.05, 0.05], [0.3 + k * 0.13, y + 0.06, 0.23, 0.05, 0.12], [0.3 + k * 0.22, y + 0.04, 0.22, 0.03, 0.1]], 6, '#ff6fa8'); g.loft([[0.3, y, 0.22, 0.05, 0.03], [0.3 + k * 0.08, y - 0.2, 0.26, 0.05, 0.02]], 5, '#e8558f'); } g.ball(0.07, '#ffd0e2', 0.3, y, 0.27, 1); }
+  else if (e === 4) { g.cyl(0.29, 0.36, 0.17, 12, s.trim, 0, 0, 0.01, undefined, 0.08); g.cyl(0.36, 0.34, 0.12, 12, s.main, 0, -0.1, 0.01, undefined, 0.08); g.loft([[0.16, -0.06, 0.33, 0.1, 0.05], [0.2, -0.36, 0.44, 0.11, 0.04], [0.22, -0.66, 0.46, 0.11, 0.03]], 6, s.main); g.box(0.22, 0.09, 0.09, s.trim, 0.22, -0.62, 0.46); }
+  else if (e === 5) for (const k of [-1, 1]) { const y = role === 'witch' ? 0.95 : role === 'king' ? 0.86 : 0.88; g.cone(0.15, 0.32, 4, s.hair ?? '#3a3038', k * 0.24, y, 0.02, [0.1, 0.785, k * -0.32]); g.cone(0.085, 0.2, 4, '#f3a6b8', k * 0.235, y - 0.03, 0.085, [0.1, 0.785, k * -0.32]); }
 }
 /** Costume without the arms. Feet at zero, neck at 2.12. */
 /** Four kinds of common people: a bearded man in straw, a woman in a kerchief, a man in a felt cap, a youth. */
 export const LOOKS = 4;
 export function costume(role: Who, s: Skin, what: 'both' | 'body' | 'head' = 'both', v = 0) {
   const g = new Geo(7), Y = what === 'head' ? 0 : 2.12, steel = '#a4abbd', bright = '#c3c9d8';
-  if (what === 'head') { /* only what sits on the neck */ } else if (role === 'king') {
+  if (what === 'head') { /* only what sits on the neck */ } else if (role === 'king' && s.queen) {
+    // A gown with a wide skirt, open in front over a pale underskirt, a laced bodice and puffed shoulders.
+    body(g, [[0.06, 0.98, 0.94, 0.1], [0.16, 0.95, 0.91, 0.1], [0.55, 0.76, 0.72, 0.08], [0.95, 0.52, 0.48, 0.05], [1.24, 0.33, 0.29, 0.01], [1.55, 0.42, 0.36, 0], [1.76, 0.41, 0.32, 0], [1.93, 0.27, 0.22, 0], [2.0, 0.14, 0.14, 0], [2.14, 0.13, 0.13, 0]], [s.trim, s.main, s.main, s.main, s.main, s.main, C.skin], 16);
+    for (let i = 0; i < 4; i++) { const a = -0.42 + i * 0.21, b = a + 0.21, p = (t: number, r: number, y: number) => [Math.sin(t) * r, y, Math.cos(t) * r * 0.96 + 0.02]; const rows = [[0.07, 1.0], [0.55, 0.8], [0.95, 0.56], [1.22, 0.36]]; for (let q = 1; q < rows.length; q++) g.quad(p(a, rows[q - 1][1], rows[q - 1][0]), p(b, rows[q - 1][1], rows[q - 1][0]), p(b, rows[q][1], rows[q][0]), p(a, rows[q][1], rows[q][0]), '#f3ead8', i % 2 ? 0.95 : 1.04); }
+    for (const k of [-1, 1]) g.loft([[k * 0.44, 0.08, 0.94, 0.045], [k * 0.34, 0.56, 0.75, 0.04], [k * 0.23, 0.96, 0.52, 0.035], [k * 0.13, 1.23, 0.34, 0.03]], 5, s.trim);
+    for (let i = 0; i < 12; i++) { const a = i * 0.5236 + 0.26; if (Math.cos(a) > 0.88) continue; g.at(Math.sin(a) * 0.86, 0.36, Math.cos(a) * 0.82, a, () => g.box(0.12, 0.12, 0.03, s.trim, 0, 0, 0, [-0.35, 0, 0.785])); }
+    g.cyl(0.35, 0.37, 0.09, 14, C.gold, 0, 1.24, 0); g.ball(0.07, '#b8323c', 0, 1.24, 0.34, 1); for (let i = 0; i < 3; i++) for (const k of [-1, 1]) g.box(0.16, 0.025, 0.02, s.trim, 0, 1.36 + i * 0.1, 0.35 + i * 0.03, [-0.15, 0, k * 0.55]);
+    for (const k of [-1, 1]) g.lump(0.22, s.main, k * 0.5, 1.82, 0, 0.05, 1, 0.9); g.loft([[-0.36, 1.86, 0.12, 0.05], [-0.18, 1.74, 0.31, 0.05], [0, 1.7, 0.36, 0.05], [0.18, 1.74, 0.31, 0.05], [0.36, 1.86, 0.12, 0.05]], 6, '#f7f1e6'); for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.24; g.ball(0.035, '#f4f1ee', Math.sin(a) * 0.25, 1.95 - Math.cos(a) * 0.06, 0.05 + Math.cos(a) * 0.2, 0); } g.ball(0.055, s.main, 0, 1.86, 0.3, 1);
+    // A light train from the shoulders.
+    const p = (t: number, r: number, y: number) => [Math.sin(t) * r, y, Math.cos(t) * r * 0.95 - 0.04], rows = [[0.05, 1.22], [0.34, 1.08], [1.0, 0.74], [1.6, 0.54], [1.95, 0.42]]; for (let i = 0; i < 8; i++) { const a = Math.PI + (i - 4) * 0.27, b = a + 0.27, f = i % 2 ? 0.96 : 1.05; for (let k = 1; k < rows.length; k++) { const [y0, r0] = rows[k - 1], [y1, r1] = rows[k]; g.quad(p(b, r0, y0), p(a, r0, y0), p(a, r1, y1), p(b, r1, y1), k === 1 ? '#efe8da' : s.dark, f); g.quad(p(a, r0 * 0.95, y0 + 0.02), p(b, r0 * 0.95, y0 + 0.02), p(b, r1 * 0.95, y1), p(a, r1 * 0.95, y1), s.trim, 0.7 * f); } }
+  } else if (role === 'king') {
     body(g, [[0.26, 0.66, 0.62, 0.09], [0.4, 0.63, 0.59, 0.08], [0.8, 0.52, 0.47, 0.06], [1.2, 0.42, 0.36, 0.03], [1.55, 0.5, 0.38, 0.01], [1.8, 0.5, 0.37, 0.01], [2.14, 0.2, 0.19, 0]], [s.trim, s.main], 14);
     // A long cape, open in front, lined with the trim, and an ermine collar.
     const p = (t: number, r: number, y: number) => [Math.sin(t) * r, y, Math.cos(t) * r * 0.95 - 0.04], rows = [[0.1, 1.06], [0.34, 1.0], [1.0, 0.74], [1.6, 0.6], [2.0, 0.44]]; for (let i = 0; i < 12; i++) { const a = Math.PI + (i - 6) * 0.3, b = a + 0.3, f = i % 2 ? 0.96 : 1.05; for (let k = 1; k < rows.length; k++) { const [y0, r0] = rows[k - 1], [y1, r1] = rows[k], fold = (r: number, o: number) => r * (1 + (((i + o) % 2) * 2 - 1) * 0.045 * (1.2 - y0 * 0.4)); g.quad(p(b, fold(r0, 1), y0), p(a, fold(r0, 0), y0), p(a, fold(r1, 0), y1), p(b, fold(r1, 1), y1), k === 1 ? '#efe8da' : s.dark, f); g.quad(p(a, r0 * 0.93, y0 + 0.02), p(b, r0 * 0.93, y0 + 0.02), p(b, r1 * 0.93, y1), p(a, r1 * 0.93, y1), s.trim, 0.7 * f); } }
@@ -122,8 +140,13 @@ export function costume(role: Who, s: Skin, what: 'both' | 'body' | 'head' = 'bo
     skin(g, ring(10, 1.98, 0.35, 0.31, 0.05), ring(10, 2.17, 0.23, 0.23, 0.02), s.trim, 0.95); g.tri([-0.1, 2.02, 0.34], [0.1, 2.02, 0.34], [0, 1.82, 0.4], s.trim);
   }
   if (what !== 'body') g.at(0, Y, 0, 0, () => {
-    const hair = face(g, role, v); if (role !== 'knight') g.loft([[0, 0.16, -0.1, 0.2, 0.17], [0, 0.32, -0.08, 0.32, 0.26], [0, 0.52, -0.06, 0.335, 0.29], [0, 0.68, -0.04, 0.27, 0.27], [0, 0.77, -0.04, 0.1, 0.12]], 10, hair, undefined, 0.1);
-    if (role === 'king') {
+    const queen = role === 'king' && !!s.queen, hair = face(g, role, v, queen ? s.hair ?? '#8a4b26' : s.hair, queen); trinket(g, s, role); if (role !== 'knight') g.loft([[0, 0.16, -0.1, 0.2, 0.17], [0, 0.32, -0.08, 0.32, 0.26], [0, 0.52, -0.06, 0.335, 0.29], [0, 0.68, -0.04, 0.27, 0.27], [0, 0.77, -0.04, 0.1, 0.12]], 10, hair, undefined, 0.1);
+    if (queen) {
+      // Long hair over the shoulders, a braid around the head and a tall slender crown.
+      for (const k of [-1, 1]) g.loft([[k * 0.2, 0.62, 0.12, 0.1, 0.12], [k * 0.31, 0.38, 0.1, 0.08, 0.12], [k * 0.33, 0.05, 0.08, 0.09, 0.11], [k * 0.3, -0.3, 0.16, 0.08, 0.09], [k * 0.27, -0.62, 0.22, 0.03]], 7, hair, undefined, 0.1); g.loft([[0, 0.5, -0.22, 0.29, 0.13], [0, 0.1, -0.3, 0.3, 0.13], [0, -0.4, -0.36, 0.25, 0.1], [0, -0.85, -0.44, 0.14, 0.06], [0, -1.02, -0.46, 0.03]], 8, hair, undefined, 0.1);
+      for (let i = 0; i < 12; i++) { const a = i * 0.5236; g.ball(0.075, hair, Math.sin(a) * 0.315, 0.6 + Math.cos(a) * 0.03, Math.cos(a) * 0.315 - 0.02, 0, 0.8); }
+      g.cyl(0.285, 0.275, 0.09, 14, C.gold, 0, 0.73, -0.02); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283, tall = i === 0 ? 0.36 : i % 2 ? 0.17 : 0.25; g.at(Math.sin(a) * 0.28, 0.77, Math.cos(a) * 0.28 - 0.02, a, () => { g.cone(0.055, tall, 4, '#e8bb58', 0, tall / 2, 0, [0.12, 0.785, 0]); g.ball(i ? 0.03 : 0.05, i % 2 ? '#f4f1ee' : s.main, 0, tall + 0.02, 0.03, 1); }); } g.ball(0.045, '#b8323c', 0, 0.74, 0.27, 1); for (const k of [-1, 1]) g.ball(0.035, C.gold, k * 0.34, 0.24, 0.05);
+    } else if (role === 'king') {
       // Combed beard and moustache under a low crown with a velvet cap.
       g.loft([[0, 0.2, 0.17, 0.22, 0.13], [0, 0.06, 0.2, 0.23, 0.15], [0, -0.1, 0.24, 0.15, 0.11], [0, -0.26, 0.26, 0.04, 0.04]], 8, hair, undefined, 0.12); for (const k of [-1, 1]) { g.loft([[0, 0.21, 0.33, 0.035], [k * 0.1, 0.2, 0.33, 0.04], [k * 0.21, 0.15, 0.27, 0.012]], 5, '#92816e'); g.loft([[k * 0.25, 0.42, 0.12, 0.05, 0.08], [k * 0.23, 0.2, 0.16, 0.06, 0.09]], 5, hair); }
       g.cyl(0.36, 0.345, 0.15, 12, C.gold, 0, 0.66, -0.02); g.cyl(0.372, 0.372, 0.035, 12, '#e8bb58', 0, 0.59, -0.02); g.lump(0.31, s.main, 0, 0.76, -0.02, 0.05, 1, 0.75); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, x = Math.sin(a), z = Math.cos(a); g.at(x * 0.355, 0.72, z * 0.355 - 0.02, a, () => { g.cone(0.085, 0.23, 4, '#e0b04c', 0, 0.09, 0, [0, 0.785, 0]); g.ball(0.032, '#f7e2a4', 0, 0.22, 0); g.ball(0.035, i % 2 ? '#b8323c' : '#e9f1f7', 0, -0.06, 0.02); }); } g.box(0.05, 0.14, 0.05, C.gold, 0, 1.04, -0.02); g.box(0.12, 0.045, 0.05, C.gold, 0, 1.06, -0.02);
@@ -164,7 +187,7 @@ export function costume(role: Who, s: Skin, what: 'both' | 'body' | 'head' = 'bo
 export type Part = 'both' | 'up' | 'low';
 const ELBOW = [0.09, -0.42, 0.01] as const;
 function limb(g: Geo, role: Who, s: Skin, k: number, part: Part = 'both') {
-  const [c, low] = { king: [s.main, '#efe8da'], knight: ['#8b92a6', '#aab1c4'], thief: ['#4a4452', '#2f2a36'], witch: ['#54427f', '#4b3b74'], peasant: ['#e6dbc2', C.skin], archer: [s.main, '#6b4a30'] }[role], w = role === 'king' ? 0.165 : role === 'thief' ? 0.125 : 0.145;
+  const [c, low] = { king: s.queen ? [s.main, C.skin] : [s.main, '#efe8da'], knight: ['#8b92a6', '#aab1c4'], thief: ['#4a4452', '#2f2a36'], witch: ['#54427f', '#4b3b74'], peasant: ['#e6dbc2', C.skin], archer: [s.main, '#6b4a30'] }[role], w = role === 'king' ? 0.165 : role === 'thief' ? 0.125 : 0.145;
   if (part !== 'low') { g.loft([[k * -0.03, 0.06, 0, w * 0.9, w], [k * 0.04, -0.18, 0, w * 1.05, w * 1.1], [k * 0.09, -0.44, 0.01, w * 0.85, w * 0.9]], 8, c); if (role === 'peasant') g.cyl(w * 1.08, w * 1.1, 0.1, 8, '#d3c6a8', k * 0.085, -0.4, 0.01); if (part === 'up') g.lump(w * 0.86, role === 'peasant' ? low : c, k * 0.09, -0.43, 0.01, 0, 1); } if (part === 'up') return;
   if (role === 'witch') g.loft([[k * 0.085, -0.4, 0, w * 0.9, w * 0.9], [k * 0.11, -0.6, 0.14, w * 1.3, w * 1.3], [k * 0.12, -0.72, 0.27, w * 1.8, w * 1.7]], 9, low); else g.loft([[k * 0.09, -0.4, 0, w * 0.88, w * 0.92], [k * 0.12, -0.62, 0.15, w * 0.82, w * 0.84], [k * 0.13, -0.77, 0.3, w * 0.66, w * 0.68]], 8, low);
   if (role === 'knight') { g.ball(0.13, '#c3c9d8', k * 0.1, -0.44, -0.02, 1); g.loft([[k * 0.125, -0.66, 0.2, 0.125, 0.125], [k * 0.13, -0.77, 0.31, 0.15, 0.15]], 8, '#c3c9d8'); } else if (role === 'king') g.loft([[k * 0.125, -0.68, 0.22, 0.155, 0.155], [k * 0.13, -0.77, 0.31, 0.16, 0.16]], 8, s.trim); else if (role === 'thief') for (const t of [0.35, 0.7]) g.cyl(0.115, 0.115, 0.03, 8, '#6b4d34', k * (0.09 + 0.04 * t), -0.42 - 0.34 * t, 0.02 + 0.28 * t, [-0.75, 0, 0]);
@@ -219,14 +242,14 @@ const tools: Record<Tool, (g: Geo) => void> = {
 const boards = () => { const g = new Geo(9); for (let i = 0; i < 5; i++) g.box(0.3, 0.09, 2.3, ['#d8b283', '#c99f6c', '#e0bd90'][i % 3], (i % 2) * 0.2 - 0.1, Math.floor(i / 2) * 0.1 - 0.05 + (i === 4 ? 0.02 : 0), (i % 3) * 0.06, [0, (i % 2) * 0.03, 0]); return g.build(); };
 const basket = () => { const g = new Geo(9); g.cyl(0.46, 0.34, 0.42, 10, '#b98f4c', 0, 0, 0, undefined, 0.04); g.cyl(0.49, 0.49, 0.08, 10, '#d0a860', 0, 0.21, 0); for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 0.1 + (i / 9) * 0.26; g.ball(0.13, ['#d0402f', '#e08a35', '#8fb45a'][i % 3], Math.cos(a) * d, 0.26 + (i < 4 ? 0.08 : 0), Math.sin(a) * d, 1); } return g.build(); };
 
-const cache = new Map<string, THREE.BufferGeometry>(), rims = [0, 1].map((s) => new THREE.Color(TEAM[s]));
+const cache = new Map<string, THREE.BufferGeometry>(), rims = TEAM.map((c) => new THREE.Color(c));
 const geo = (k: string, f: () => THREE.BufferGeometry) => { let g = cache.get(k); if (!g) cache.set(k, (g = f())); return g; };
-const mats: THREE.Material[] = [0, 1].map((s) => duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { rim: rims[s], alive: true })); mats.push(duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { alive: true }));
+const mats: THREE.Material[] = rims.map((_, s) => duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { rim: rims[s], alive: true })); mats[WILD] = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { alive: true });
 /** Drawn only where scenery is in the way, so that nobody is lost behind a tree. */
-const ghosts = [0, 1, 2].map((s) => new THREE.MeshBasicMaterial({ color: TEAM[s] ?? '#e8c890', blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0.32, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false }));
+const ghosts = [0, 1, 2, 3, WILD].reduce<THREE.MeshBasicMaterial[]>((all, s) => { all[s] = ( new THREE.MeshBasicMaterial({ color: TEAM[s] ?? '#e8c890', blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0.32, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false })); return all; }, []);
 crowd.setup(mats, ghosts);
 /** Call after the skins change. */
-export function tintFigures() { for (const s of [0, 1]) { rims[s].set(TEAM[s]).multiplyScalar(0.8); ghosts[s].color.set(TEAM[s]).multiplyScalar(0.8); } crowd.clear(); }
+export function tintFigures() { for (let s = 0; s < 4; s++) { rims[s].set(TEAM[s]).multiplyScalar(0.8); ghosts[s].color.set(TEAM[s]).multiplyScalar(0.8); } crowd.clear(); }
 
 /**
  * A pose is a row of numbers: right arm x, y, z, wrist; left arm x, y, z; and the body: twist, lean, roll, lunge, crouch.
@@ -288,7 +311,7 @@ export class Figure {
   own = false;
   load: Goods | null = null;
   private sack: THREE.Object3D | null = null; private carries: string | null = null;
-  private blow: { kind: Blow; move: Move; wind: number; t: number } | null = null; private hurt = 0; private block = 0; private back = new THREE.Vector2(); private topple: [number, number] | null = null; private floor = 0; tint = 0; ring: { size: number; color: THREE.Color } | null = null;
+  private blow: { kind: Blow; move: Move; wind: number; t: number } | null = null; private hurt = 0; private block = 0; private back = new THREE.Vector2(); private topple: [number, number] | null = null; private floor = 0; tint = 0; ring: { size: number; color: THREE.Color; on?: boolean } | null = null;
   /** Begins a blow that lands after `wind` seconds. Blows of one person alternate. */
   strike(kind: Blow, wind: number) { const list = MOVES[(this.role as Who) ?? 'knight'] ?? MOVES.knight; this.blow = { kind, move: kind === 'sweep' ? SWEEP : kind === 'stab' ? TWIN : kind === 'magic' ? CAST : list[this.turn++ % list.length], wind: Math.max(0.12, wind), t: 0 }; }
   /** Flashes and staggers away from (fx, fz). A knight who sees it coming takes it on the shield. */
@@ -320,7 +343,10 @@ export class Figure {
   plain = false;
   private blend(from: Pose, to: Pose, k: number) { for (let i = 0; i < JOINTS; i++) this.goal[i] = at(from, i) + (at(to, i) - at(from, i)) * k; }
   /** Plays a loop at its present moment and reports the beat. */
+  private playing: Task | null = null;
   private play(name: Task) {
+    // A job begins with its first movement, not somewhere in the middle.
+    if (this.playing !== name) { this.playing = name; if (LOOPS[name].beat !== null) { this.clock = 0; this.was = 0; } }
     const l = LOOPS[name], n = l.keys.length, t = (this.clock / l.sec) % 1; let i = n - 1; while (i >= 0 && l.keys[i][0] > t) i--;
     const a = l.keys[(i + n) % n], b = l.keys[(i + 1) % n], from = i < 0 ? a[0] - 1 : a[0], to = i === n - 1 ? b[0] + 1 : b[0], k = (t - from) / Math.max(0.001, to - from); this.blend(a[1], b[1], b[2] ? k ** 2.4 : k * k * (3 - 2 * k));
     if (l.beat !== null && this.was < l.beat && t >= l.beat) this.onBeat?.(name); this.was = t; return b[2] ? 60 : 24;
@@ -334,7 +360,7 @@ export class Figure {
     this.phase += run ? (Math.PI * v * dt) / (2 * S) : dt * (busy ? 3.4 : 1.7); this.clock += dt;
     const s = Math.sin(this.phase), c = Math.cos(this.phase), b = this.blow, ready = role && READY[role], q0 = this.goal, load = this.role === 'ladder' || (this.task === 'saw' && !run) ? null : this.load; let rate = 13, spin = 0, tool: Tool | null = null;
     if (this.had && !load) this.give = 0.55; this.had = load; this.give = Math.max(0, this.give - dt);
-    const hold = !load ? null : load === 'stone' || (load === 'food' && this.trade === 'none') ? 'front' : load === 'wood' ? 'log' : 'sack', task = !bare || run || busy || b || this.fall >= 0 ? null : this.task; let sit = 0;
+    const hold = !load ? null : load === 'stone' || (load === 'food' && this.trade === 'none') ? 'front' : load === 'wood' ? 'log' : 'sack', task = !bare || run || busy || b || this.fall >= 0 ? null : this.task; let sit = 0; if (!task) this.playing = null;
     // Between blows: arms swing with the steps, or the guard is up and the weight shifts from foot to foot.
     if (run) { const a = (0.3 + pace * 0.42) * (robe ? 0.7 : 1); q0.fill(0); q0[0] = c * a - 0.1; q0[2] = 0.1; q0[3] = role === 'peasant' ? 0.3 : 0.45; q0[4] = -c * a - 0.1; q0[6] = -0.1; q0[7] = c * 0.09 * (0.4 + pace); q0[9] = -s * 0.03; q0[12] = -pace * 0.35 - 0.1; q0[13] = -pace * 0.5 - 0.1; rate = 20; }
     else if (busy && ready) { this.blend(ready, ready, 0); q0[0] += s * 0.05; q0[4] -= s * 0.05; q0[8] += c * 0.02; q0[9] += s * 0.025; }

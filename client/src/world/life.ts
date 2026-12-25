@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HAMLETS, HOMES, HOUSES, MAP, bank, dist } from '../../../shared/map.ts';
+import { HOUSE_OF, HAMLETS, HOMES, HOUSES, OPEN, bank, dist } from '../../../shared/map.ts';
 import { blocked } from '../../../shared/path.ts';
 import type { P, Side } from '../../../shared/types.ts';
 import type { Skin } from '../skins.ts';
@@ -25,14 +25,14 @@ interface Villager { fig: Figure; at: P; stops: { p: P; task: Task | null; face:
 export class Life {
   private hens: Hen[] = []; private folk: Villager[] = [];
   constructor() {
-    if (MAP !== 'realm') return;
+    if (!OPEN) return;
     const flock = (c: P, n: number) => { for (let i = 0; i < n; i++) {
       const white = i % 3 === 1, c1 = white ? '#efe6d4' : i % 3 ? '#b5733a' : '#8a5230', c2 = white ? '#d8ccb4' : '#5a3524', k = `hen${i % 3}`, root = new THREE.Group(), hull = new THREE.Object3D(), a = i * 2.1, p = { x: c.x + Math.cos(a) * 2, z: c.z + Math.sin(a) * 2 }; wildPart(wildGeo(`${k}b`, () => henBody(c1, c2)), hull); const head = wildPart(wildGeo(`${k}h`, () => henHead(c1)), hull, 0, 0.56, 0.27), legs = [-1, 1].map((s) => wildPart(wildGeo('henl', henLeg), hull, s * 0.08, 0.2, 0)); root.add(hull); root.scale.setScalar(1.35); root.position.set(p.x, height(p.x, p.z), p.z); root.rotation.y = a * 3;
       const h: Hen = { root, hull, head, legs, home: { ...c }, to: { ...p }, wait: Math.random() * 4, v: 0, step: 0, peck: Math.random() * 6, fear: 0, side: WILD, tint: 0, ring: null, plain: true }; crowd.people.add(h); this.hens.push(h);
     } };
     HAMLETS.forEach((h, i) => { const a = 1.1 + i; flock({ x: h.x + Math.cos(a) * 5.5, z: h.z + Math.sin(a) * 5.5 }, 3); }); HOMES.forEach((h) => flock({ x: h.x + 12, z: h.z + 4 }, 4));
     HAMLETS.forEach((h, k) => { for (let i = 0; i < 2; i++) {
-      const n = HOUSES.length / HAMLETS.length, home = HOUSES[k < HAMLETS.length / 2 ? k * n + i * 2 : HOUSES.length / 2 + (k - HAMLETS.length / 2) * n + i * 2], door = { x: home.x + Math.sin(home.rot) * 4.2, z: home.z + Math.cos(home.rot) * 4.2 }, ring = (deg: number, r: number) => { const a = (deg * Math.PI) / 180 + (k % 2) * 0.1; return { x: h.x + Math.cos(a) * r, z: h.z + Math.sin(a) * r }; }, face = (p: P, q: P) => Math.atan2(q.x - p.x, q.z - p.z);
+      const own = HOUSES.filter((_, q) => HOUSE_OF[q] === k), home = own[(i * 2) % own.length], door = { x: home.x + Math.sin(home.rot) * 4.2, z: home.z + Math.cos(home.rot) * 4.2 }, ring = (deg: number, r: number) => { const a = (deg * Math.PI) / 180 + (k % 2) * 0.1; return { x: h.x + Math.cos(a) * r, z: h.z + Math.sin(a) * r }; }, face = (p: P, q: P) => Math.atan2(q.x - p.x, q.z - p.z);
       const well = ring(85, 8.6), square = ring(i ? 200 : 20, 3.2), mate = ring(i ? 20 : 200, 1.1), stops = [{ p: door, task: null, face: home.rot }, { p: square, task: 'sweep' as const, face: i ? 1 : 4 }, { p: well, task: 'pickup' as const, face: face(well, ring(85, 11.6)) }, { p: mate, task: 'talk' as const, face: face(mate, h) }, { p: ring(i ? 175 : 265, 8.4), task: 'pickup' as const, face: face(ring(i ? 175 : 265, 8.4), ring(i ? 175 : 265, 11.6)) }].filter((s) => !blocked(s.p) && bank(s.p) > 1);
       const fig = new Figure(WILD as unknown as Side, HOMESPUN); fig.role = 'peasant'; fig.own = true; fig.masked = false; fig.kind = (k + i * 2 + 1) % 4; fig.trade = 'none'; const v: Villager = { fig, at: { ...stops[0].p }, stops, i: Math.floor(Math.random() * stops.length), stay: 0, hid: false, hamlet: k, pace: 2 + i * 0.4 }; v.at = { ...stops[v.i].p }; fig.root.position.set(v.at.x, height(v.at.x, v.at.z), v.at.z); fig.show(); this.folk.push(v);
     } });

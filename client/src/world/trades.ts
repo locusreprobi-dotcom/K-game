@@ -28,9 +28,10 @@ export function duty(h: Hand, all: Iterable<Hand>, keeps: Iterable<{ v: TowerVie
     if (own?.kind === 'hut') return { task: 'saw', at: { x: own.x - 0.15, z: own.z + 3.95 }, face: Math.PI, tree: -1, key: 'saw' };
     if (own?.kind === 'quarry') { let slot = 0; for (const q of all) if (q !== h && q.duty?.key === `m0${own.key}` && h.duty?.key !== `m0${own.key}`) slot = 1; return { task: 'mine', at: { x: own.x + (slot ? -0.35 : 1.75), z: own.z - 0.55 }, face: Math.PI + (slot ? 0.1 : -0.1), tree: -1, key: `m${slot}${own.key}` }; }
     if (own?.kind === 'farm') {
-      const v = look('farm', own.x, own.z), x = Math.max(-4.8, Math.min(4.8, me.x - own.x)), z = Math.max(-1.6, Math.min(4.7, me.z - own.z));
+      const v = look('farm', own.x, own.z), x = Math.max(-4.3, Math.min(4.3, me.x - own.x)), row = Math.max(0, Math.min(4, Math.round((me.z - own.z + 1.06) / 1.28))), z = -1.06 + row * 1.28;
       if (v === 2) { const k = Math.max(0, Math.min(4, Math.round((x + 4.4) / 2.2))), i = Math.max(0, Math.min(1, Math.round((z - 0.6) / 2.6))); return { task: 'reach', at: { x: own.x - 4.4 + k * 2.2, z: own.z - 1 + i * 2.6 + (k % 2) * 0.3 + 1.2 }, face: Math.PI, tree: -1, key: `f${k}${i}` }; }
-      return { task: v === 0 ? 'scythe' : 'pickup', at: { x: own.x + x, z: own.z + z }, face: h.id % 2 ? Math.PI / 2 : -Math.PI / 2, tree: -1, key: 'row' };
+      // People stand between two rows. Mowers go along them; pickers turn to the row behind the furrow and bend down to it.
+      const inner = Math.abs(x) > 2.6 ? (x > 0 ? -1 : 1) : h.id % 2 ? 1 : -1; return { task: v === 0 ? 'scythe' : 'pickup', at: { x: own.x + x, z: own.z + z }, face: v === 0 ? (inner * Math.PI) / 2 : row < 2 ? inner * 0.5 : Math.PI + inner * 0.5, tree: -1, key: 'row' };
     }
     const q = FIELDS.find((w) => inSite(w, me, 1)); if (q) return { task: 'scythe', at: null, face: q.rot + (h.id % 2 ? Math.PI / 2 : -Math.PI / 2), tree: -1, key: 'field' };
     return { task: siege ? 'build' : null, at: null, face: null, tree: -1, key: '' };
