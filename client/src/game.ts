@@ -488,7 +488,7 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
   private answer(o: Order, ids: number[]) {
     const who = this.speaker(ids), cue = o.t === 'gather' ? (o.site < FIELDS.length ? 'food' : 'wood') : o.t === 'build' || o.t === 'wall' || o.t === 'help' ? 'build' : o.t === 'attack' ? 'attack' : o.t === 'guard' ? 'guard' : 'go'; if (!who || o.t === 'stop') return;
     // Only peasants have words for work, so the others answer as if they were sent somewhere.
-    this.sfx.voices.reply(`${who}-${(cue === 'food' || cue === 'wood' || cue === 'build') && who !== 'peasant' ? 'go' : cue === 'guard' && who !== 'knight' ? 'go' : cue === 'attack' && (who === 'king' || who === 'peasant') ? 'go' : cue}`, 0.65);
+    this.sfx.voices.reply(`${who}-${(cue === 'food' || cue === 'wood' || cue === 'build') && who !== 'peasant' ? 'go' : cue === 'guard' && who !== 'knight' ? 'go' : cue === 'attack' && (who === 'king' || who === 'peasant') ? 'go' : cue}`, 0.65, this.pitch(who));
   }
   /** The advisor comments on trouble at home, and each kind of trouble only once in a while. */
   private advised = new Map<Line, number>();
@@ -497,8 +497,10 @@ for (const t of s.towers) if (t.built > 0 && t.built < 1 && this.near(t) > 0.2 &
   /** Whoever is clicked over and over loses patience. */
   private pokes = { role: '' as string, n: 0, t: 0 };
   private poke(role: Role) { const t = performance.now(), k = this.pokes; if (k.role !== role || t - k.t > 1500) k.n = 0; k.role = role; k.t = t; if (++k.n < 5) return; k.n = 0; if (role === 'knight' || role === 'peasant' || role === 'archer') this.sfx.voices.news(`${role}-annoyed`); }
+  /** Until a queen has lines of her own, she borrows the king's in a higher voice. */
+  private pitch(who: string) { return who === 'king' && this.queen ? 1.22 : 1; }
   private greeted = new Set<number>();
-  private greet() { const fresh = [...this.selected].filter((i) => !this.greeted.has(i)); this.greeted = new Set(this.selected); if (fresh.length) { const who = this.speaker(fresh); if (who) this.sfx.voices.reply(`${who}-pick`, 0.75); } }
+  private greet() { const fresh = [...this.selected].filter((i) => !this.greeted.has(i)); this.greeted = new Set(this.selected); if (fresh.length) { const who = this.speaker(fresh); if (who) this.sfx.voices.reply(`${who}-pick`, 0.75, this.pitch(who)); } }
   /** Now and then the world makes itself heard: village talk and animals close to the middle of the picture. */
   private murmur = 6;
   private overhear(dt: number) {

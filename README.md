@@ -1,12 +1,14 @@
 # Kaptury
 
-Gra 1v1 w przeglądarce, z dwoma trybami. Tryb wybiera się w pokoju albo przed treningiem z botem.
+Gra w przeglądarce dla 2–4 graczy, z dwoma trybami. **Zagraj teraz: https://kaptury.onrender.com** (pierwsze wejście po przerwie trwa około minuty).
+
+**Stół.** Każde z czterech miejsc zajmuje gracz albo bot, a drużyny wybiera się dowolnie: 1 na 1, razem na dwa boty albo każdy na każdego. Sojusznicy widzą to samo, przechodzą przez swoje bramy i wygrywają razem. Przy trzech i czterech graczach gra toczy się na większej, kwadratowej mapie. W „Wyglądzie postaci” wybierasz króla albo królową, kolory, włosy i dodatek dla całej drużyny.
 
 **Twierdza.** Zaczynasz z samą wieżą i spichlerzem na otwartej mapie z siedmioma krainami. Ludzie sami przychodzą do zamku i sami znajdują pracę w chatach drwali, na farmach i w kamieniołomie. Na widocznej siatce stawiasz też mury, bramy, baszty, koszary i chaty, zajmujesz wioski, których mieszkańcy noszą Ci zboże i drewno, a mury rywala kruszysz taranem. Domy, jaskinie bestii i budynki można zburzyć. Partia trwa do śmierci króla. To pierwsza wersja, kolejne dodatki są w planie. Łuczników wysyłasz na mury prawym przyciskiem, schodów nie potrzeba, a rywal może wejść na nie po drabinie albo rozbić je taranem. Przy każdym zamku mieszkają dwa jamniczki, które można pogłaskać.
 
 **Kaptury.** Zbieraj zboże i drewno, najmuj ludzi, zajmuj wioski i walcz. Każdy z was ukrywa króla wśród kapturów: wygrywa ten, kto pierwszy znajdzie i pokona króla rywala. Stawiaj strażnice, mury i wilcze doły, rozbudowuj zamek, szukaj skrzyń i kamiennych kręgów, uważaj na wilki i trolle. Armia liczy do 40 osób, a z największym zamkiem do 70. Partia trwa zwykle 12–16 minut.
 
-**Gdy jedno z was gra lepiej,** ustawcie w pokoju „Trudniej” jednej osobie, a „Łatwiej” drugiej. W treningu z botem wybierasz to przed startem.
+**Gdy jedno z was gra lepiej,** ustawcie w pokoju „Trudniej” jednej osobie, a „Łatwiej” drugiej. Z botami wybierasz to tak samo.
 
 **Jakość obrazu** zmienisz w ustawieniach. „Ultra” dodaje głębię ostrości, snopy światła, odbicia w wodzie i gęstszą trawę, więc potrzebuje mocnej karty graficznej.
 
@@ -34,7 +36,7 @@ cloudflared tunnel --url http://localhost:3000
 
 Cloudflared wypisze adres `https://….trycloudflare.com`. **Oboje otwórzcie grę pod tym adresem**, potem jedno wybiera „Zagraj z kimś” i wysyła link z pokoju. `graj-online.bat` robi to jednym kliknięciem. Adres działa, dopóki okno jest otwarte.
 
-**Na stałe.** Jeden proces Node obsługuje stronę i WebSocket na porcie z `PORT`, więc wystarczy dowolny hosting z Dockerem lub Node. W repozytorium jest `Dockerfile` i `render.yaml`. Pokoje żyją w pamięci: używaj jednej instancji, a restart serwera kończy trwające partie.
+**Na stałe.** Gra działa na https://kaptury.onrender.com (Render, plan darmowy, Frankfurt). Każdy push na `main` wgrywa nową wersję i kończy trwające partie. Jeden proces Node obsługuje stronę i WebSocket na porcie z `PORT`, więc wystarczy dowolny hosting z Dockerem lub Node. W repozytorium jest `Dockerfile` i `render.yaml`. Pokoje żyją w pamięci: używaj jednej instancji, a restart serwera kończy trwające partie.
 
 ## Dla programisty
 
@@ -42,12 +44,13 @@ Cloudflared wypisze adres `https://….trycloudflare.com`. **Oboje otwórzcie gr
 | --- | --- |
 | `npm run dev` | serwer (3000) i klient z odświeżaniem na żywo (5173) |
 | `npm test` | zasady, tajność i połączenia |
-| `npm run balance -- 200` | 200 meczów bota z botem i statystyki; `-- 40 0 light heavy` sprawdza nierówne szanse, a `-- 20 0 even even siege` tryb Twierdza |
+| `npm run balance -- 200` | 200 meczów bota z botem i statystyki; `-- 40 0 light heavy` sprawdza nierówne szanse, a `-- 20 0 even even siege` tryb Twierdza; ostatni argument to drużyny, np. `0011` albo `0123` |
 | `python3 scripts/levels.py` | wyrównanie głośności po dodaniu dźwięków |
 | `npm run build` | kontrola typów i wersja produkcyjna w `dist/` |
 
 - `shared/` – zasady, mapa, bot i pokój. Czysta logika, bez grafiki i sieci.
-- `shared/map.ts` – dwie krainy: dolina Kapturów i otwarta kraina Twierdzy.
+- `shared/map.ts` – krainy: dolina Kapturów i otwarta kraina Twierdzy, a dla 3–4 graczy kwadratowe `glen` i `crown`.
+- `shared/room.ts` – stół z czterema miejscami, drużynami i botami.
 - `shared/siege.ts` – zasady Twierdzy, `shared/warlord.ts` – jej bot, `client/src/world/strong.ts` – jej modele, `client/src/world/details.ts` – drobiazgi krajobrazu, `client/src/world/trades.ts` – kto co robi i gdzie stoi, `client/src/world/life.ts` – życie wiosek.
 - `shared/config.ts` – **wszystkie liczby decydujące o balansie**.
 - `server/` – strona i WebSocket.

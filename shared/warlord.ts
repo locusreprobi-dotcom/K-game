@@ -45,7 +45,8 @@ export class Warlord {
 
     // March when strong enough, go home when beaten.
     const want = this.duo ? Math.min(easy ? 18 : 30, (easy ? 9 : 8) + s.time / (easy ? 90 : 52)) : Math.min(easy ? 14 : 24, 6 + s.time / 70), ready = men.filter((u) => u.hp > 0.6);
-    if (this.war && men.length < this.war.force * 0.3) { this.war = null; this.rest = s.time + (easy ? 120 : 60); this.send(s, [...men, ...rams], out, { t: 'move', ids: [], ...this.to(10, 38) }, 0); return out; }
+    // Beaten, or stuck so long that recruits only trickle to their death one by one: go home and gather again.
+    if (this.war && (men.length < this.war.force * 0.3 || (!this.duo && s.time - this.war.since > 330))) { this.war = null; this.rest = s.time + (easy ? 120 : 60); this.send(s, [...men, ...rams], out, { t: 'move', ids: [], ...this.to(10, 38) }, 0); return out; }
     if (!this.war && s.time > (easy ? 660 : this.duo ? 500 : 400) && s.time > this.rest && ready.length >= want && (rams.length > 0 || s.time > 2400)) this.war = { since: s.time, force: ready.length, on: 0, walls: 0 };
     if (this.war) {
       // A quarter of the soldiers stays behind, or both castles would fall to each other at once.
