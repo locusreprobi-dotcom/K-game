@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { CASTLES, CASTLE_SCALE } from '../../../shared/map.ts';
+import { CASTLES, CASTLE_SCALE, MAP } from '../../../shared/map.ts';
 import type { Side, TowerView } from '../../../shared/types.ts';
+import { ladderGeo } from './figure.ts';
 import { WILD, wildGeo, wildPart } from './beasts.ts';
 import { crowd } from './crowd.ts';
-import { barracksGeo, cottageGeo, farmGeo, gateGeo, hutGeo, leafGeo, quarryGeo } from './strong.ts';
+import { KINDS, MOVING, WALK, barracksGeo, cottageGeo, farmGeo, gateGeo, hutGeo, leafGeo, quarryGeo, rampartGeo } from './strong.ts';
 import { brazier, cloth, flag, masonry, slit, spire } from './parts.ts';
 import { C, Geo, ROOF, WORN, glowMat, rng, solidMat } from './geo.ts';
 
@@ -33,19 +34,23 @@ export function trapGeo(side: Side) {
 }
 
 type Kind = Exclude<TowerView['kind'], 'tower'>;
-export const MODEL: Record<Kind, (s: Side, level: number) => Geo> = { wall: wallGeo, trap: trapGeo, gate: gateGeo, barracks: barracksGeo, cottage: cottageGeo, hut: hutGeo, farm: farmGeo, quarry: quarryGeo };
+/** Which of the looks a building at this place has. The same for both players. */
+export const look = (kind: Kind, x: number, z: number) => { const n = (KINDS as Partial<Record<Kind, number>>)[kind]; return n ? Math.floor((((Math.sin(Math.round(x) * 12.99 + Math.round(z) * 78.23) * 43758.55) % 1) + 1) % 1 * n) : 0; };
+export const MODEL: Record<Kind, (s: Side, level: number) => Geo> = { wall: (s, l) => (MAP === 'realm' ? rampartGeo(s, l) : wallGeo(s, l)), trap: trapGeo, gate: gateGeo, barracks: barracksGeo, cottage: cottageGeo, hut: hutGeo, farm: farmGeo, quarry: quarryGeo };
 /** Everything that is built except towers. A wall or a pit in the valley. Walls sink like a gate when their own people pass. */
 export class Piece {
   root = new THREE.Group(); top = 3; tint = 0; ring = null; plain = true; private hull: THREE.Object3D | null = null; private fall = -1; private gate = 0; open = false; private built = 1; readonly crowdSide = WILD;
-  readonly owner: Side; readonly kind: Kind; private leaf: THREE.Object3D | null = null; get side() { return WILD; } private shown = '';
-  constructor(owner: Side, kind: Kind, x: number, y: number, z: number, rot: number) { this.owner = owner; this.kind = kind; this.root.position.set(x, y - 0.08, z); this.root.rotation.y = rot; this.top = { wall: 3, trap: 0.5, gate: 6, barracks: 6.5, cottage: 5.5, hut: 4, farm: 3.5, quarry: 4.5 }[kind]; crowd.people.add(this); }
+  readonly owner: Side; readonly kind: Kind; private leaf: THREE.Object3D | null = null; private part: THREE.Object3D | null = null; private t = Math.random() * 9; private pop = 0; private steps: THREE.Object3D | null = null; private readonly kindOf: number; busy = false; get side() { return WILD; } private shown = '';
+  constructor(owner: Side, kind: Kind, x: number, y: number, z: number, rot: number) { this.owner = owner; this.kind = kind; this.kindOf = look(kind, x, z); this.root.position.set(x, y - 0.08, z); this.root.rotation.y = rot; this.top = { wall: 3, trap: 0.5, gate: 6, barracks: 6.5, cottage: 5.5, hut: 4, farm: 3.5, quarry: 4.5 }[kind]; crowd.people.add(this); }
   set(level: number, built: number, busy: boolean) {
-    const key = `${this.kind}${WORN[this.owner].name}${level}`; if (key !== this.shown) { this.shown = key; this.root.clear(); this.hull = wildPart(wildGeo(key, () => MODEL[this.kind](this.owner, level)), this.root); this.leaf = this.kind === 'gate' ? wildPart(wildGeo(`leaf${level}`, () => leafGeo(level)), this.hull) : null; } this.built = busy ? 0.9 : built;
+    const v = this.kindOf || level, key = `${this.kind}${MAP}${WORN[this.owner].name}${v}`; if (this.built < 1 && built === 1 && !busy) this.pop = 1; if (key !== this.shown) { this.shown = key; this.root.clear(); this.steps = null; this.hull = wildPart(wildGeo(key, () => MODEL[this.kind](this.owner, v)), this.root); const mv = MOVING[this.kind]; if (mv) { this.part = wildPart(wildGeo(`mv${this.kind}${WORN[this.owner].name}`, () => mv.geo(this.owner)), this.hull, ...mv.at); this.part.rotation.y = mv.turn; } this.leaf = this.kind === 'gate' ? wildPart(wildGeo(`leaf${level}`, () => leafGeo(level)), this.hull) : null; } this.built = busy ? 0.9 : built;
   }
+  /** Leans a rival ladder on the side away from the keep. */
+  ladder(on: boolean, level: number) { if (on === !!this.steps) return; if (!on) { this.root.remove(this.steps!); this.steps = null; return; } const h = WALK.wall[level] + 1.4, c = CASTLES[this.owner], k = (this.root.position.x - c.x) * Math.cos(this.root.rotation.y) - (this.root.position.z - c.z) * Math.sin(this.root.rotation.y) > 0 ? 1 : -1; this.steps = wildPart(wildGeo(`lad${level}`, () => ladderGeo(h)), this.root, k * 2.3, 0, 0); this.steps.rotation.set(0, (k * Math.PI) / 2, 0); this.steps.rotation.order = 'YXZ'; this.steps.rotation.x = -0.27; }
   collapse() { this.fall = 0; }
   update(dt: number) {
     if (this.fall >= 0) { this.fall += dt; this.root.position.y -= dt * 2.6; this.root.rotation.z = this.fall * 0.5; return this.fall < 1.3; }
-    this.gate += ((this.open ? 1 : 0) - this.gate) * Math.min(1, dt * 7); if (this.hull) { this.hull.scale.y = 0.12 + 0.88 * this.built; if (this.leaf) this.leaf.position.y = this.gate * 3.1; else this.hull.position.y = -this.gate * 2.75; } return true;
+    this.gate += ((this.open ? 1 : 0) - this.gate) * Math.min(1, dt * 7); this.t += dt; this.pop = Math.max(0, this.pop - dt * 2.2); if (this.part) MOVING[this.kind]!.move(this.part, this.t, this.busy); if (this.hull) { const p = this.pop, b = Math.sin(p * Math.PI * 2) * p * 0.09; this.hull.scale.set(1 - b * 0.6, 0.12 + 0.88 * this.built + b, 1 - b * 0.6); if (this.leaf) this.leaf.position.y = this.gate * 3.1; else this.hull.position.y = -this.gate * 2.75; } return true;
   }
   dispose() { crowd.people.delete(this); }
 }

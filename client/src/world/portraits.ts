@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Side } from '../../../shared/types.ts';
 import type { Skin } from '../skins.ts';
-import { cloak, costume, arm, hood, logs, off } from './figure.ts';
+import { cloak, costume, arm, hood, ladderGeo, logs, off } from './figure.ts';
 import { Geo, WORN } from './geo.ts';
 import { shape } from './tower.ts';
 import { Beast } from './beasts.ts';
@@ -16,7 +16,7 @@ import { chestGeo } from './wonders.ts';
 const PX = 128;
 type Shot = { parts: { g: THREE.BufferGeometry; at?: [number, number, number] }[]; y: number; r: number; yaw?: number; pitch?: number };
 const one = (g: Geo, y: number, r: number, yaw = 0.45, pitch = 0.2): Shot => ({ parts: [{ g: g.build() }], y, r, yaw, pitch });
-const ROLES = { king: [2.72, 0.86], knight: [2.72, 0.84], thief: [2.6, 0.74], witch: [2.86, 1.08], peasant: [2.56, 0.9] } as const;
+const ROLES = { king: [2.72, 0.86], knight: [2.72, 0.84], thief: [2.6, 0.74], witch: [2.86, 1.08], peasant: [2.56, 0.9], archer: [2.62, 0.95] } as const;
 
 function people(s: Skin): Record<string, Shot> {
   const out: Record<string, Shot> = { unknown: { parts: [{ g: cloak(s) }, { g: hood(s), at: [0, 2.12, 0] }], y: 2.38, r: 0.88, yaw: 0.35, pitch: 0.05 } };
@@ -34,7 +34,7 @@ function things(side: Side): Record<string, Shot> {
   { const g = new Geo(3); g.lump(0.5, '#e8b48c', 0, 0.25, 0.1, 0.05, 1, 0.95); for (let i = 0; i < 4; i++) g.lump(0.17, '#f0c29c', -0.33 + i * 0.22, 0.48, 0.42, 0.04, 1, 1.2); g.lump(0.16, '#f0c29c', 0.42, 0.12, 0.4, 0.04, 1); g.cyl(0.36, 0.4, 0.7, 8, s.main, 0, -0.5, 0); g.cyl(0.46, 0.46, 0.2, 8, s.trim, 0, -0.22, 0); for (let i = 0; i < 7; i++) { const a = -1.3 + i * 0.433; g.cone(0.1, 0.45, 4, i % 2 ? '#ffd23f' : '#ff8a3a', Math.sin(a) * 1, 0.25 + Math.cos(a) * 0.95, 0, [0, 0, -a]); } out.might = one(g, 0.2, 1.22, 0.1, 0.05); }
   { const g = new Geo(4); g.box(0.62, 1, 0.55, '#9a5f34', -0.15, 0.2, 0); g.box(0.62, 0.3, 1.25, '#9a5f34', -0.15, -0.42, 0.3); g.lump(0.33, '#a86c3e', -0.15, -0.35, 0.85, 0.03, 1, 0.8); g.box(0.7, 0.13, 1.45, '#4b352e', -0.15, -0.62, 0.32); g.box(0.75, 0.24, 0.68, '#ffd23f', -0.15, 0.66, 0); for (let i = 0; i < 3; i++) g.box(0.09, 0.24, 0.95 - i * 0.24, i % 2 ? '#dff4ff' : '#ffffff', 0.25, 0.42 - i * 0.26, -0.72 + i * 0.09, [0.35 + i * 0.12, 0, 0]); out.swift = one(g, 0.02, 1.12, 1.15, 0.1); }
   { const g = new Geo(5); g.lump(0.8, '#fff7dc', 0, 0, 0, 0.02, 2, 0.62, 0.02); g.ball(0.38, '#ffb52e', 0, 0, 0.5, 2); g.ball(0.18, '#141225', 0, 0, 0.8, 1); for (let i = 0; i < 9; i++) { const a = -1.4 + i * 0.35; g.cone(0.09, 0.4, 4, '#ffd23f', Math.sin(a) * 1.05, Math.cos(a) * 0.9, 0, [0, 0, -a]); } out.sight = one(g, 0.15, 1.2, 0.08, 0.02); }
-  out.gate = { parts: [{ g: gateGeo(side, 1).build() }, { g: leafGeo(1).build() }], y: 3.7, r: 4.4, yaw: 1.1, pitch: 0.25 }; out.barracks = one(barracksGeo(side), 3.1, 5.8, 0.5, 0.35); out.cottage = one(cottageGeo(side), 2.8, 4.4, 0.5, 0.35); out.hut = one(hutGeo(side), 2.1, 4, 0.45, 0.35); out.farm = one(farmGeo(side), 1.3, 5.7, 0.5, 0.5); out.quarry = one(quarryGeo(side), 2, 4.2, 0.4, 0.35); { const g = new Geo(17); g.box(1.25, 0.72, 0.85, '#a8abb8', -0.35, -0.35, 0, [0, 0.2, 0], 0.05); g.box(1, 0.66, 0.8, '#8f93a2', 0.72, -0.38, 0.15, [0, -0.3, 0], 0.05); g.box(1.05, 0.66, 0.8, '#c6c9d4', 0.1, 0.34, 0.05, [0, 0.5, 0], 0.05); out.stone = one(g, 0, 1.3, 0.4, 0.35); }
+  out.gate = { parts: [{ g: gateGeo(side, 1).build() }, { g: leafGeo(1).build() }], y: 3.7, r: 4.4, yaw: 1.1, pitch: 0.25 }; out.barracks = one(barracksGeo(side), 3.1, 5.8, 0.5, 0.35); out.cottage = one(cottageGeo(side), 2.8, 4.4, 0.5, 0.35); out.ladder = { parts: [{ g: ladderGeo(4.2).build() }], y: 2.1, r: 2.3, yaw: 0.5, pitch: 0.1 }; out.hut = one(hutGeo(side), 2.1, 4, 0.45, 0.35); out.farm = one(farmGeo(side), 1.3, 5.7, 0.5, 0.5); out.quarry = one(quarryGeo(side), 2, 4.2, 0.4, 0.35); { const g = new Geo(17); g.box(1.25, 0.72, 0.85, '#a8abb8', -0.35, -0.35, 0, [0, 0.2, 0], 0.05); g.box(1, 0.66, 0.8, '#8f93a2', 0.72, -0.38, 0.15, [0, -0.3, 0], 0.05); g.box(1.05, 0.66, 0.8, '#c6c9d4', 0.1, 0.34, 0.05, [0, 0.5, 0], 0.05); out.stone = one(g, 0, 1.3, 0.4, 0.35); }
   out.house = one(granaryGeo('#8d6570', null), 3.6, 5.6, 0.5, 0.3); out.lair = one(lairGeo('#b8aca4'), 1.8, 4.6, 0.3, 0.3);
   { const b = new Ram(side), parts: Shot['parts'] = []; b.root.updateMatrixWorld(true); b.root.traverse((o) => { const g = o.userData.geo as THREE.BufferGeometry | undefined; if (g) parts.push({ g: g.clone().applyMatrix4(o.matrixWorld) }); }); out.ram = { parts, y: 2.1, r: 3.5, yaw: 0.75, pitch: 0.22 }; }
   { const g = new Geo(16); g.cyl(0.09, 0.11, 2.3, 7, '#8a5f3c', 0, 0, 0, [0, 0, -0.7]); g.box(1.15, 0.55, 0.5, '#9aa2b4', 0.72, 0.86, 0, [0, 0, -0.7]); g.box(0.2, 0.6, 0.56, '#c3c9d8', 1.14, 0.5, 0, [0, 0, -0.7]); g.box(0.2, 0.6, 0.56, '#c3c9d8', 0.3, 1.2, 0, [0, 0, -0.7]); for (const [x, y, q] of [[-0.9, 0.75, 0.24], [-0.45, 1.05, 0.16], [-1.05, 0.25, 0.15]] as const) g.lump(q, '#a89d98', x, y, 0.1, 0.2, 0); out.raze = one(g, 0.15, 1.35, 0.2, 0.05); }

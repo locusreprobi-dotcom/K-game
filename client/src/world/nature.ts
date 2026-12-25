@@ -97,6 +97,9 @@ export class Woods {
   private known: number[] = FORESTS.map(() => 0); private moving = new Set<number>();
   add(x: number, z: number, m: THREE.InstancedMesh, i: number) { const forest = FORESTS.findIndex((f) => dist(f, { x, z }) < f.r + 0.1); if (forest >= 0) this.trees.push({ x, z, forest, m, i, full: new THREE.Matrix4().fromArray(m.instanceMatrix.array, i * 16), down: false, t: 1, dir: x * 7 }); }
   /** Everything small that grows or lies around in the realm. It gives way to buildings and comes back with the next match. */
+  /** Patches of small things, and how far away they are still worth drawing. */
+  cells: { m: THREE.InstancedMesh; x: number; z: number; r: number; far: number }[] = [];
+  thin(cam: THREE.Vector3) { for (const c of this.cells) { const dx = Math.max(0, Math.hypot(c.x - cam.x, c.z - cam.z) - c.r); c.m.visible = dx * dx + cam.y * cam.y < c.far * c.far; } }
   loose: { x: number; z: number; m: THREE.InstancedMesh; i: number }[] = []; private gone: { m: THREE.InstancedMesh; i: number; was: THREE.Matrix4 }[] = [];
   tidy(x: number, z: number, w: number, d: number) { const none = new THREE.Matrix4().makeScale(0, 0, 0); for (const q of this.loose) if (Math.abs(q.x - x) < w && Math.abs(q.z - z) < d) { const was = new THREE.Matrix4(); q.m.getMatrixAt(q.i, was); if (was.elements[0] === 0 && was.elements[5] === 0) continue; this.gone.push({ m: q.m, i: q.i, was }); q.m.setMatrixAt(q.i, none); q.m.instanceMatrix.needsUpdate = true; } }
   reset() { for (const q of this.gone) { q.m.setMatrixAt(q.i, q.was); q.m.instanceMatrix.needsUpdate = true; } this.gone = [];
@@ -138,14 +141,14 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods; 
   paintGround(spots.map((p) => ({ x: p.x, z: p.z, s: 1 })));
   const grassMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.014, grass: true, rooted: { ground: groundTexture, top: 0.5, keep: 0.72 } }), stoneMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true }), { rooted: { ground: groundTexture, top: 0.55, keep: 0.72 } });
   const leafMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.014 });
-  const place = (geo: THREE.BufferGeometry, mat: THREE.Material, list: { x: number; z: number; s: number; y?: number; c?: string; rot?: number }[], shadow = true, trees = false, to = group) => {
+  const place = (geo: THREE.BufferGeometry, mat: THREE.Material, list: { x: number; z: number; s: number; y?: number; c?: string; rot?: number }[], shadow = true, trees = false, to = group, far = 1e9) => {
     // Split by area for culling.
     const cells = new Map<string, typeof list>();
     for (const p of list) { const k = `${Math.floor((p.x + 280) / 70)},${Math.floor((p.z + 280) / 70)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k)!.push(p); }
     for (const c of cells.values()) {
       const m = new THREE.InstancedMesh(geo, mat, c.length), tint = new THREE.Color();
       c.forEach((p, i) => { dummy.position.set(p.x, (p.y ?? height(p.x, p.z)) - 0.12, p.z); dummy.rotation.set(0, p.rot ?? r() * 6.283, 0); dummy.scale.set(p.s, p.s * (0.92 + r() * 0.2), p.s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, tint.set(p.c ?? '#ffffff').multiplyScalar(0.86 + r() * 0.28)); });
-      m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); to.add(m); if (wide) c.forEach((p, i) => woods.loose.push({ x: p.x, z: p.z, m, i })); if (trees) c.forEach((p, i) => woods.add(p.x, p.z, m, i));
+      m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); to.add(m); if (far < 1e9) { const b = m.boundingSphere!; woods.cells.push({ m, x: b.center.x, z: b.center.z, r: b.radius, far }); } if (wide) c.forEach((p, i) => woods.loose.push({ x: p.x, z: p.z, m, i })); if (trees) c.forEach((p, i) => woods.add(p.x, p.z, m, i));
     }
   };
   const kinds = TREES, lists: { x: number; z: number; s: number }[][] = kinds.map(() => []);
@@ -165,7 +168,7 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods; 
   const tuft = sheaf(51, 9, 0.42, 0.62);
   // Thick in some places, sparse in others.
   const grassy = (x: number, z: number) => { const l = LAND[biomeAt({ x, z })], p = { x, z }, wave = Math.sin(x * 0.13 + 1) + Math.sin(z * 0.17) + Math.sin((x + z) * 0.07); return r() < l.tufts * (wave > 0 ? 1 : 0.35) && bank(p) > 1.1 && roadDist(p) > (wide ? 0.5 : 2.6) && HAMLETS.every((h, i) => dist(h, p) > VILLAGE_R[i] - 6) && CASTLES.every((c) => dist(c, p) > 14) && GRANARIES.every((c) => dist(c, p) > 7) && FIELDS.every((q) => !inSite(q, p, 1)); }, tall = tuft.build(), tone = (x: number, z: number) => LAND[biomeAt({ x, z })].tuft;
-  place(tall, grassMat, scatter(15000 * AREA, grassy, () => 0.7 + r() * 0.9, tone), false);
+  place(tall, grassMat, scatter(15000 * AREA, grassy, () => 0.7 + r() * 0.9, tone), false, false, group, 172);
   const reed = new Geo(52); for (let i = 0; i < 6; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.7, h = 1.2 + r() * 0.8; reed.box(0.05, h, 0.05, '#6f8560', x, h / 2, z, [(r() - 0.5) * 0.25, 0, (r() - 0.5) * 0.25]); if (i % 2) reed.cyl(0.08, 0.08, 0.4, 5, C.timber, x, h, z); }
   place(reed.build(), leafMat, scatter(210 * AREA, (x, z) => { const d = bank({ x, z }); return d > -0.6 && d < 0.7 && !onBridge({ x, z }, 2.5); }, () => 0.8 + r() * 0.5));
 
@@ -173,17 +176,17 @@ export function buildNature(glows: Glow[]): { group: THREE.Group; woods: Woods; 
   const petal = (col: string, seed: number) => { const g = new Geo(seed); for (let i = 0; i < 4; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9, h = 0.35 + r() * 0.3; g.box(0.03, h, 0.03, '#7f9d4c', x, h / 2, z); g.cone(0.13, 0.14, 5, col, x, h + 0.03, z, [Math.PI, r(), 0], 0.15); g.ball(0.045, '#ffe9a8', x, h + 0.1, z); } return g.build(); };
   const beds = new Map<string, { x: number; z: number; s: number }[]>();
   for (let i = 0; i < 5800 * AREA; i++) { const x = (r() - 0.5) * (W - 8), z = (r() - 0.5) * (H - 8), p = { x, z }, l = LAND[biomeAt(p)]; if (!l.flowers.length || Math.sin(x * 0.11 + 2) * Math.cos(z * 0.13) + Math.sin((x - z) * 0.05) < 0.35 || roadDist(p) < 2.7 || bank(p) < 1.2 || HOUSES.some((h) => dist(h, p) < 5) || HAMLETS.some((h, k) => dist(h, p) < VILLAGE_R[k] + 1) || FIELDS.some((q) => inSite(q, p, 1))) continue; const c = l.flowers[Math.sin(x * 0.7 + z * 0.4) > 0.1 ? 0 : 1]; if (!beds.has(c)) beds.set(c, []); beds.get(c)!.push({ x, z, s: 0.95 + r() * 0.6 }); }
-  let n = 70; for (const [c, list] of beds) place(petal(c, n++), leafMat, list, false);
+  let n = 70; for (const [c, list] of beds) place(petal(c, n++), leafMat, list, false, false, group, 260);
   const wheat = new Geo(80); for (let i = 0; i < 9; i++) { const x = (r() - 0.5) * 1.05, z = (r() - 0.5) * 0.5, h = 1.0 + r() * 0.35; wheat.box(0.04, h, 0.04, '#c9a04a', x, h / 2, z, [(r() - 0.5) * 0.16, 0, (r() - 0.5) * 0.16]); wheat.box(0.11, 0.34, 0.11, i % 2 ? '#f0cf72' : '#e2b954', x, h + 0.1, z); }
   const rows: { x: number; z: number; s: number; rot: number }[] = []; for (const q of FIELDS) { const s = Math.sin(q.rot), k = Math.cos(q.rot); for (let i = 0; i * 1.0 < q.w - 0.6; i++) for (let j = 0; j * 1.25 < q.d - 0.4; j++) { if (r() < 0.06) continue; const a = -q.w / 2 + 0.6 + i, b = -q.d / 2 + 0.36 + j * 1.25; rows.push({ x: q.x + a * k + b * s, z: q.z - a * s + b * k, s: 0.92 + r() * 0.24, rot: q.rot }); } }
-  place(wheat.build(), leafMat, rows, false);
+  place(wheat.build(), leafMat, rows, false, false, group, 420);
 
   // Ultra only: a second, thicker layer of grass, ferns and pebbles. Looks alone; nobody can hide in it.
   const blade = sheaf(53, 10, 0.6, 0.42);
-  place(blade.build(), grassMat, scatter(26000 * AREA, grassy, () => 0.7 + r() * 0.8, tone), false, false, lush);
+  place(blade.build(), grassMat, scatter(26000 * AREA, grassy, () => 0.7 + r() * 0.8, tone), false, false, lush, 172);
   const fern = new Geo(54); for (let i = 0; i < 6; i++) { const a = i * 1.047, c = Math.cos(a), s = Math.sin(a), p = (t: number, w: number) => [c * t * 0.95 - s * w, 0.62 * Math.sin(t * 2.5), s * t * 0.95 + c * w]; for (let k = 0; k < 4; k++) for (const e of [-1, 1]) fern.tri(p(k / 4, 0), p(k / 4 + 0.12, e * (0.22 - k * 0.04)), p((k + 1) / 4, 0), i % 2 ? '#6f8f55' : '#5f8049', 0.9 + k * 0.08); }
-  const ferns: { x: number; z: number; s: number }[] = []; for (let i = 0; i < 2600; i++) { const f = FORESTS[i % FORESTS.length], a = r() * 6.283, d = Math.sqrt(r()) * f.r * 1.1, x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (f.grove !== 'palm' && f.grove !== 'snow' && free(x, z, -1.4)) ferns.push({ x, z, s: 0.7 + r() * 0.7 }); } place(fern.build(), leafMat, ferns, false, false, lush);
-  place(new Geo(55).lump(0.16, '#ffffff', 0, 0.1, 0, 0.2, 0, 0.6).build(), stoneMat, scatter(1500, (x, z) => bank({ x, z }) > 0.2 && HAMLETS.every((h) => dist(h, { x, z }) > 9), () => 0.5 + r() * 1.3, (x, z) => LAND[biomeAt({ x, z })].rock), false, false, lush);
+  const ferns: { x: number; z: number; s: number }[] = []; for (let i = 0; i < 2600; i++) { const f = FORESTS[i % FORESTS.length], a = r() * 6.283, d = Math.sqrt(r()) * f.r * 1.1, x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (f.grove !== 'palm' && f.grove !== 'snow' && free(x, z, -1.4)) ferns.push({ x, z, s: 0.7 + r() * 0.7 }); } place(fern.build(), leafMat, ferns, false, false, lush, 230);
+  place(new Geo(55).lump(0.16, '#ffffff', 0, 0.1, 0, 0.2, 0, 0.6).build(), stoneMat, scatter(1500, (x, z) => bank({ x, z }) > 0.2 && HAMLETS.every((h) => dist(h, { x, z }) > 9), () => 0.5 + r() * 1.3, (x, z) => LAND[biomeAt({ x, z })].rock), false, false, lush, 200);
 
   // Glowing mushrooms, mostly in forests.
   const caps = new Geo(60), stems = new Geo(61); let count = 0;

@@ -61,6 +61,8 @@ const DB: Record<string, number> = {
   'voice/beast-camel-1': -3.8,
   'voice/beast-deer-1': -3.4,
   'voice/beast-deer-2': -1.0,
+  'voice/beast-dog-1': 0.7,
+  'voice/beast-dog-2': -1.1,
   'voice/beast-rabbit-1': -0.4,
   'voice/beast-sheep-1': -1.7,
   'voice/beast-sheep-2': -2.7,

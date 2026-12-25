@@ -13,12 +13,13 @@ function order(o: any): Order | null {
     case 'gather': return ids(o.ids) && Number.isInteger(o.site) && o.site >= 0 && o.site < 100 ? { t: 'gather', ids: o.ids, site: o.site } : null;
     case 'guard': return ids(o.ids) ? { t: 'guard', ids: o.ids } : null;
     case 'stop': return ids(o.ids) ? { t: 'stop', ids: o.ids } : null;
-    case 'buy': return ['peasant', 'thief', 'witch', 'knight', 'ram'].includes(o.role) ? { t: 'buy', role: o.role } : null;
+    case 'buy': return ['peasant', 'thief', 'witch', 'knight', 'ram', 'archer', 'ladder'].includes(o.role) ? { t: 'buy', role: o.role } : null;
     case 'build': return some(o.ids) && num(o.x) && num(o.z) && ['tower', 'trap', 'gate', 'barracks', 'cottage', 'hut', 'farm', 'quarry'].includes(o.what) ? { t: 'build', ids: o.ids, x: o.x, z: o.z, what: o.what } : null;
     case 'wall': return some(o.ids) && num(o.ax) && num(o.az) && num(o.bx) && num(o.bz) ? { t: 'wall', ids: o.ids, ax: o.ax, az: o.az, bx: o.bx, bz: o.bz } : null;
     case 'fort': return { t: 'fort' };
     case 'help': return ids(o.ids) && ids([o.id]) ? { t: 'help', ids: o.ids, id: o.id } : null;
     case 'upgrade': return ids([o.id]) ? { t: 'upgrade', id: o.id } : null;
+    case 'man': return ids(o.ids) && ids([o.id]) ? { t: 'man', ids: o.ids, id: o.id } : null;
     case 'raze': return ids([o.id]) ? { t: 'raze', id: o.id } : null;
     case 'crown': return ids([o.id]) ? { t: 'crown', id: o.id } : null;
   }

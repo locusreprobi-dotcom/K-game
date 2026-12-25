@@ -39,7 +39,7 @@ export type Work = TowerView['kind'];
 export const other = (s: Side): Side => (s === 0 ? 1 : 0);
 const T = CFG.tower;
 export const maxHp = (u: { role: Role; level: number; tough: number }) => (u.role === 'tower' ? T.hp[u.level] : u.role === 'wall' || u.role === 'gate' ? CFG.wall.hp[u.level] : CFG.hp[u.role]) * u.tough;
-export const isFighter = (r: Role) => r === 'knight' || r === 'thief' || r === 'witch';
+export const isFighter = (r: Role) => r === 'knight' || r === 'thief' || r === 'witch' || r === 'archer';
 
 /**
  * Authoritative game state. Knows everything; `view()` is the only way out to a player.
@@ -123,7 +123,7 @@ export class Sim {
     if (o.t === 'crown') return this.crown(side, o.id);
     if (o.t === 'upgrade') return this.upgrade(side, o.id);
     if (o.t === 'fort') return this.strengthen(side);
-    if (o.t === 'raze') return;
+    if (o.t === 'raze' || o.t === 'man') return;
     const us = this.mine(side, o.ids);
     if (!us.length) return;
     if (o.t === 'attack') {
@@ -166,6 +166,9 @@ export class Sim {
   protected close(u: Unit, t: Unit) { return dist(u, t) <= 4.5 || dist(u, nearestFree(this.by(u, t))) <= 0.8; }
   /** How far a building reaches from its middle, for blows. */
   protected bulk(t: Unit): number { return BUILT.has(t.role) ? 1.6 : 0; }
+  protected reach(u: Unit, _t: Unit): number { return CFG.reach[u.role]; }
+  /** Is this one out of reach for blows and shoves from the ground? */
+  protected above(_: Unit) { return false; }
   /** How much of a blow gets through. */
   protected scale(_: Hit) { return 1; }
   protected buildSec(r: Role): number { return r === 'tower' ? T.buildTime : r === 'wall' ? CFG.wall.buildTime : CFG.trap.buildTime; }
@@ -404,7 +407,7 @@ export class Sim {
   protected watch() {
     const on = new Map<Unit, number>(); for (const q of this.units) if (q.alive && q.target) on.set(q.target, (on.get(q.target) ?? 0) + 1);
     for (const u of this.units) {
-      if (!u.alive || u.target || !isFighter(u.role) || u.site !== null || u.build || (u.mode !== 'idle' && !u.guard)) continue;
+      if (!u.alive || u.target || this.above(u) || !isFighter(u.role) || u.site !== null || u.build || (u.mode !== 'idle' && !u.guard)) continue;
       const king = this.king(u.side); let best: Unit | null = null, bd: number = CFG.aggro;
       for (const f of this.units) {
         if (!f.alive || f.side === u.side || QUIET.has(f.role)) continue;
@@ -423,7 +426,7 @@ export class Sim {
     if (t) {
       const home = u.guard ? this.king(u.side) : u.post;
       if (!t.alive || !this.visibleTo(u.side, t) || (u.auto && home && dist(u, home) > CFG.leash)) this.calm(u);
-      else if (dist(u, t) <= CFG.reach[u.role] + this.bulk(t) + (u.mode === 'fight' ? 1 : 0)) {
+      else if (dist(u, t) <= this.reach(u, t) + this.bulk(t) + (u.mode === 'fight' ? 1 : 0)) {
         u.path = []; u.mode = 'fight'; u.still = 0;
         if (u.swing <= 0) this.begin(u, t);
         return;
@@ -446,7 +449,7 @@ export class Sim {
     if (dist(u, t) < 45 && clear(u, t, this.fence, bit)) u.path = [{ x: t.x, z: t.z }]; else if (this.spare-- > 0) { u.path = findPath(u, this.bulk(t) > 1.6 ? this.by(u, t) : t, this.fence, bit); if (!u.path.length) u.repath = 1.5; } else u.repath = 0.1;
   }
   protected begin(u: Unit, t: Unit) {
-    u.swing = CFG.strike[u.role]; u.blows++; const kind: Blow = u.role === 'witch' ? 'magic' : u.role === 'knight' && u.blows % CFG.sweepEvery === 0 ? 'sweep' : u.role === 'thief' && (t.mode !== 'fight' || t.target !== u) && !BUILT.has(t.role) ? 'stab' : u.role === 'troll' ? 'sweep' : 'blade', wind = CFG.wind[u.role];
+    u.swing = CFG.strike[u.role]; u.blows++; const kind: Blow = u.role === 'witch' ? 'magic' : u.role === 'archer' ? 'arrow' : u.role === 'knight' && u.blows % CFG.sweepEvery === 0 ? 'sweep' : u.role === 'thief' && (t.mode !== 'fight' || t.target !== u) && !BUILT.has(t.role) ? 'stab' : u.role === 'troll' ? 'sweep' : 'blade', wind = CFG.wind[u.role];
     this.swings.push({ by: u, to: t, spot: { x: t.x, z: t.z }, kind, at: this.time + wind - 0.001 });
     this.show(u, { e: 'wind', x: round(t.x), z: round(t.z), fx: round(u.x), fz: round(u.z), kind, t: wind, side: u.side });
     if (u.masked) { u.masked = false; u.unseen = 0; }
@@ -459,12 +462,12 @@ export class Sim {
       if (kind === 'magic') this.show(spot, { e: 'blast', x: round(spot.x), z: round(spot.z) });
       if (kind === 'magic') for (const q of foes(spot, CFG.fireRadius)) this.hits.push({ by, from, to: q, dmg, kind });
       else if (kind === 'sweep') for (const q of foes(to.alive ? to : spot, CFG.sweepRadius)) { this.hits.push({ by, from, to: q, dmg, kind }); if (!BUILT.has(q.role) && q.role !== 'troll') { const d = dist(q, by) || 1; q.push = { x: ((q.x - by.x) / d) * CFG.sweepPush, z: ((q.z - by.z) / d) * CFG.sweepPush }; } }
-      else if (to.alive && dist(by, to) < CFG.reach[by.role] + Math.max(1.6, this.bulk(to))) this.hits.push({ by, from, to, dmg, kind });
+      else if (to.alive && dist(by, to) < this.reach(by, to) + Math.max(1.6, this.bulk(to))) this.hits.push({ by, from, to, dmg, kind });
     }
   }
   /** Figures keep a little distance, so that a group never melts into one. */
   protected spread() {
-    const us = this.units.filter((u) => u.alive && u.mode !== 'work' && (u.role === 'tower' || !BUILT.has(u.role)));
+    const us = this.units.filter((u) => u.alive && u.mode !== 'work' && (u.role === 'tower' || !BUILT.has(u.role)) && !this.above(u));
     for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) {
       const a = us[i], b = us[j], wide = a.role === 'tower' || b.role === 'tower' ? 2.3 : a.mode === 'fight' || b.mode === 'fight' ? 3 : 1.5, d = dist(a, b); if (d >= wide) continue;
       const k = Math.min(0.09, (wide - d) / 2) * (wide === 2.3 ? 4 : wide === 3 ? 1.9 : 1), ang = d < 0.05 ? a.id * 2.4 : Math.atan2(b.z - a.z, b.x - a.x), dx = Math.cos(ang) * k, dz = Math.sin(ang) * k;

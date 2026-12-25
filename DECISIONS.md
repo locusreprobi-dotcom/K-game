@@ -71,3 +71,9 @@ Stronghold mode with the economy of buildings, 32 matches: blue won 19, red 13; 
 
 Hooded mode:
 Even against even, 40 matches: blue 55%, red 45%, within the noise of this sample. Median about 15 minutes. One step of handicap wins about 70% of matches for the favoured side (light against even 67% of 40, even against heavy 72% of 32), two steps about 88% of 16. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.
+- **Walls carry people.** The steps are inside gates and towers, so a wall without either cannot be manned. Up there bows reach farther and arrows from below hurt less; swords reach nobody but at a ladder. A ladder opens one piece of wall to its owner until defenders push it away.
+- **The bot assaults together.** Soldiers, rams and ladders meet out of bowshot, then walk to the wall side by side. When they arrived one by one, most sieges ended in a stalemate.
+- **Distances of a stronghold are measured from the keep**, not from the courtyard: both keeps face the camera, so the courtyards are not mirror images.
+- **Looks are chosen by position** (`look` in `world/fort.ts`), so both players see the same cottage and the server knows nothing about it.
+- **Small things are drawn only from nearby.** Patches of grass and flowers know how far away they are worth drawing (`Woods.thin`), and from high up people leave their weapons out and shadows refresh less often.
+- **Dachshunds take no part in the rules.** They follow the king only in the stronghold mode; in the hooded one they stay at the castle, or they would give him away.

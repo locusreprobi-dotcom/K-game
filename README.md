@@ -2,7 +2,7 @@
 
 Gra 1v1 w przeglądarce, z dwoma trybami. Tryb wybiera się w pokoju albo przed treningiem z botem.
 
-**Twierdza.** Zaczynasz z samą wieżą i spichlerzem na otwartej mapie z siedmioma krainami. Ludzie sami przychodzą do zamku i sami znajdują pracę w chatach drwali, na farmach i w kamieniołomie. Na widocznej siatce stawiasz też mury, bramy, baszty, koszary i chaty, zajmujesz wioski, których mieszkańcy noszą Ci zboże i drewno, a mury rywala kruszysz taranem. Domy, jaskinie bestii i budynki można zburzyć. Partia trwa do śmierci króla. To pierwsza wersja, kolejne dodatki są w planie.
+**Twierdza.** Zaczynasz z samą wieżą i spichlerzem na otwartej mapie z siedmioma krainami. Ludzie sami przychodzą do zamku i sami znajdują pracę w chatach drwali, na farmach i w kamieniołomie. Na widocznej siatce stawiasz też mury, bramy, baszty, koszary i chaty, zajmujesz wioski, których mieszkańcy noszą Ci zboże i drewno, a mury rywala kruszysz taranem. Domy, jaskinie bestii i budynki można zburzyć. Partia trwa do śmierci króla. To pierwsza wersja, kolejne dodatki są w planie. Łuczników wysyłasz na mury prawym przyciskiem, a rywal może wejść na nie po drabinie albo rozbić je taranem. Przy każdym zamku mieszkają dwa jamniczki, które można pogłaskać.
 
 **Kaptury.** Zbieraj zboże i drewno, najmuj ludzi, zajmuj wioski i walcz. Każdy z was ukrywa króla wśród kapturów: wygrywa ten, kto pierwszy znajdzie i pokona króla rywala. Stawiaj strażnice, mury i wilcze doły, rozbudowuj zamek, szukaj skrzyń i kamiennych kręgów, uważaj na wilki i trolle. Armia liczy do 40 osób, a z największym zamkiem do 70. Partia trwa zwykle 12–16 minut.
 
@@ -48,7 +48,7 @@ Cloudflared wypisze adres `https://….trycloudflare.com`. **Oboje otwórzcie gr
 
 - `shared/` – zasady, mapa, bot i pokój. Czysta logika, bez grafiki i sieci.
 - `shared/map.ts` – dwie krainy: dolina Kapturów i otwarta kraina Twierdzy.
-- `shared/siege.ts` – zasady Twierdzy, `shared/warlord.ts` – jej bot, `client/src/world/strong.ts` – jej modele.
+- `shared/siege.ts` – zasady Twierdzy, `shared/warlord.ts` – jej bot, `client/src/world/strong.ts` – jej modele, `client/src/world/details.ts` – drobiazgi krajobrazu.
 - `shared/config.ts` – **wszystkie liczby decydujące o balansie**.
 - `server/` – strona i WebSocket.
 - `client/gallery.html` – galeria modeli, przy włączonym `npm run dev` pod adresem http://localhost:5173/gallery.html.
