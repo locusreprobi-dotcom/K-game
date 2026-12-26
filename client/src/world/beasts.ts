@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { OPEN, HAMLETS, CASTLES, HOMES, PACKS, FORESTS, H, W, bank, biomeAt, dist, roadDist, solid, type Biome } from '../../../shared/map.ts';
+import { OPEN, HAMLETS, CASTLES, HOMES, PACKS, FORESTS, ROCKS, VILLAGE_R, H, W, bank, biomeAt, dist, roadDist, solid, type Biome } from '../../../shared/map.ts';
 import { blocked } from '../../../shared/path.ts';
 import type { Blow, Goods, Mode, P, Role } from '../../../shared/types.ts';
 import { WILD, crowd } from './crowd.ts';
@@ -138,8 +138,8 @@ export const KIND: Record<string, Kind> = {
     leg: () => shank(0.55, 0.1, '#5e4537', '#35292a', '#1f191b'), neck: [0, 0.92, 0.7], hips: four(0.2, 0.55, 0.38, -0.42), s: 1.05, gait: 'walk', pace: 1.1, flee: 4.2, stride: 1, graze: 0.4,
   },
   penguin: {
-    body: () => { const g = new Geo(5); g.loft([[0, 0.06, 0, 0.24, 0.2], [0, 0.3, 0.02, 0.36, 0.33], [0, 0.65, 0.02, 0.34, 0.31], [0, 0.98, 0, 0.23, 0.21], [0, 1.14, 0, 0.16, 0.16]], 10, '#2b3040', '#f6f1e6', 0.05); g.cone(0.1, 0.24, 4, '#2b3040', 0, 0.12, -0.28, [-2.2, 0, 0]); g.box(0.26, 0.06, 0.04, '#e8b04a', 0, 1.02, 0.18, [-0.3, 0, 0]); for (const k of [-1, 1]) g.loft([[k * 0.26, 0.95, 0, 0.05, 0.1], [k * 0.4, 0.68, 0, 0.04, 0.12], [k * 0.44, 0.4, 0.02, 0.015, 0.04]], 5, '#262b3a'); return g; },
-    head: () => { const g = new Geo(6); g.loft([[0, -0.1, 0, 0.17, 0.17], [0, 0.08, 0.01, 0.2, 0.2], [0, 0.22, 0, 0.14, 0.14], [0, 0.28, 0, 0.05]], 9, '#262b3a'); g.cone(0.055, 0.24, 5, '#d98a34', 0, 0.06, 0.28, [Math.PI / 2 + 0.1, 0, 0]); for (const k of [-1, 1]) g.box(0.04, 0.11, 0.1, '#f6f1e6', k * 0.165, 0.08, 0.1, [0, k * 0.5, 0]); eyes(g, 0.13, 0.13, 0.15, 0.025); return g; },
+    body: () => { const g = new Geo(5); g.loft([[0, 0.06, 0, 0.24, 0.2], [0, 0.3, 0.02, 0.36, 0.33], [0, 0.65, 0.02, 0.34, 0.31], [0, 0.98, 0, 0.23, 0.21], [0, 1.14, 0, 0.16, 0.16]], 10, '#2b3040', '#f6f1e6', 0.05); g.cone(0.1, 0.24, 4, '#2b3040', 0, 0.12, -0.28, [-2.2, 0, 0]); g.loft([[0, 0.96, 0.01, 0.238, 0.222], [0, 1.05, 0.005, 0.2, 0.19]], 10, '#2b3040', '#e8b04a', 0.03); for (const k of [-1, 1]) g.loft([[k * 0.21, 0.94, 0, 0.05, 0.1], [k * 0.35, 0.66, 0, 0.04, 0.12], [k * 0.4, 0.38, 0.02, 0.015, 0.04]], 5, '#262b3a'); return g; },
+    head: () => { const g = new Geo(6); g.loft([[0, -0.1, 0, 0.17, 0.17], [0, 0.08, 0.01, 0.2, 0.2], [0, 0.22, 0, 0.14, 0.14], [0, 0.28, 0, 0.05]], 9, '#262b3a'); g.cone(0.055, 0.24, 5, '#d98a34', 0, 0.06, 0.28, [Math.PI / 2 + 0.1, 0, 0]); for (const k of [-1, 1]) g.box(0.028, 0.095, 0.09, '#f6f1e6', k * 0.125, 0.08, 0.11, [0, k * 0.8, 0]); eyes(g, 0.12, 0.13, 0.155, 0.025); return g; },
     leg: () => new Geo(7).box(0.16, 0.06, 0.28, '#d98a34', 0, -0.05, 0.08).cyl(0.05, 0.06, 0.1, 5, '#c97a2a', 0, 0, 0), neck: [0, 1.2, 0], hips: [[-0.13, 0.09, 0], [0.13, 0.09, 0]], s: 1.15, gait: 'waddle', pace: 0.55, flee: 1.5, stride: 0.55, graze: 0.15,
   },
   camel: {
@@ -148,12 +148,12 @@ export const KIND: Record<string, Kind> = {
       // A travelling blanket between the humps.
       g.loft([[-0.52, 1.6, -0.04, 0.24, 0.03], [-0.48, 1.95, -0.04, 0.25, 0.03], [-0.26, 2.22, -0.04, 0.25, 0.04], [0, 2.28, -0.04, 0.25, 0.04], [0.26, 2.22, -0.04, 0.25, 0.04], [0.48, 1.95, -0.04, 0.25, 0.03], [0.52, 1.6, -0.04, 0.24, 0.03]], 6, '#9c3a3a'); for (const k of [-1, 1]) { g.box(0.05, 0.07, 0.48, '#d9b264', k * 0.525, 1.66, -0.04); for (const z of [-0.24, -0.04, 0.16]) g.cone(0.035, 0.13, 4, '#d9b264', k * 0.525, 1.56, z, [Math.PI, 0, 0]); } g.loft([[0, 1.8, -1.1, 0.04], [0, 1.4, -1.22, 0.035], [0, 1.25, -1.2, 0.07]], 5, '#8f6a3f'); return g;
     },
-    head: () => { const g = new Geo(7), c = '#c39a66'; g.loft([[0, -0.1, -0.16, 0.22, 0.3], [0, -0.12, 0.3, 0.17, 0.22], [0, 0.2, 0.6, 0.14, 0.17], [0, 0.72, 0.66, 0.125, 0.14]], 8, c); g.loft([[0, 0.78, 0.5, 0.11, 0.12], [0, 0.86, 0.7, 0.15, 0.16], [0, 0.8, 0.98, 0.1, 0.12], [0, 0.72, 1.16, 0.1, 0.1]], 8, c, '#dcc09a'); g.box(0.12, 0.03, 0.04, '#5c4030', 0, 0.68, 1.25); g.lump(0.12, '#8f6a3f', 0, 1.0, 0.62, 0.2, 1, 0.7); eyes(g, 0.13, 0.9, 0.82, 0.035); for (const k of [-1, 1]) g.cone(0.05, 0.16, 4, c, k * 0.13, 1.02, 0.58, [0, 0, k * -0.7]); g.box(0.24, 0.035, 0.26, '#9c3a3a', 0, 0.8, 0.94, [0.25, 0, 0]); return g; },
+    head: () => { const g = new Geo(7), c = '#c39a66'; g.loft([[0, -0.1, -0.16, 0.22, 0.3], [0, -0.12, 0.3, 0.17, 0.22], [0, 0.2, 0.6, 0.14, 0.17], [0, 0.72, 0.66, 0.125, 0.14]], 8, c); g.loft([[0, 0.78, 0.5, 0.11, 0.12], [0, 0.86, 0.7, 0.15, 0.16], [0, 0.8, 0.98, 0.1, 0.12], [0, 0.72, 1.16, 0.1, 0.1]], 8, c, '#dcc09a'); g.box(0.085, 0.025, 0.03, '#5c4030', 0, 0.69, 1.155); g.lump(0.12, '#8f6a3f', 0, 1.0, 0.62, 0.2, 1, 0.7); eyes(g, 0.13, 0.9, 0.82, 0.035); for (const k of [-1, 1]) g.cone(0.05, 0.16, 4, c, k * 0.13, 1.02, 0.58, [0, 0, k * -0.7]); g.loft([[0, 0.81, 0.9, 0.125, 0.145], [0, 0.79, 0.96, 0.115, 0.135]], 8, '#9c3a3a', '#9c3a3a', 0.03); return g; },
     leg: () => shank(1.45, 0.125, '#b98f5b', '#a87f4e', '#6e5238'), neck: [0, 1.95, 0.95], hips: four(0.26, 1.45, 0.62, -0.68), s: 1.1, gait: 'walk', pace: 0.9, flee: 3, stride: 2.2, graze: 0.45,
   },
   frog: {
     body: () => { const g = new Geo(7), c = '#6b9a48'; g.loft([[0, 0.2, -0.34, 0.1, 0.08], [0, 0.27, -0.16, 0.25, 0.18], [0, 0.34, 0.1, 0.27, 0.2], [0, 0.36, 0.28, 0.23, 0.14], [0, 0.33, 0.4, 0.13, 0.06]], 9, c, '#d3dca4'); g.box(0.36, 0.02, 0.05, '#48703a', 0, 0.33, 0.37, [0, 0, 0]); for (const [x, z] of [[-0.12, -0.05], [0.1, 0.02], [0.02, -0.18], [-0.05, 0.12]]) g.lump(0.05, '#4d7a3a', x, 0.47 - Math.abs(z) * 0.35, z, 0.1, 1, 0.5); for (const k of [-1, 1]) { g.ball(0.085, c, k * 0.14, 0.52, 0.22, 1); g.ball(0.06, '#e8c84a', k * 0.165, 0.54, 0.26, 1); g.ball(0.034, '#17141c', k * 0.18, 0.55, 0.305, 1); g.loft([[k * 0.2, 0.26, 0.2, 0.06], [k * 0.3, 0.14, 0.26, 0.045], [k * 0.27, 0.03, 0.34, 0.04]], 5, c); g.box(0.14, 0.03, 0.13, '#88ac5c', k * 0.28, 0.02, 0.38); } return g; },
-    head: () => new Geo(8), leg: () => new Geo(9).loft([[0, 0.04, 0.02, 0.09, 0.12], [0.05, 0.02, 0.2, 0.08, 0.1], [0.07, -0.08, 0.06, 0.055, 0.06], [0.04, -0.15, -0.1, 0.04]], 6, '#5f8c40').box(0.15, 0.03, 0.24, '#88ac5c', 0.06, -0.17, 0.02), neck: [0, 0.4, 0.2], hips: [[-0.27, 0.19, -0.2], [0.2, 0.19, -0.2]], s: 1.15, gait: 'hop', pace: 0.7, flee: 1.5, stride: 0.5, graze: 0,
+    head: () => new Geo(8), leg: () => new Geo(9).loft([[0, 0.04, 0.02, 0.09, 0.12], [0.05, 0.02, 0.2, 0.08, 0.1], [0.07, -0.08, 0.06, 0.055, 0.06], [0.04, -0.15, -0.1, 0.04]], 6, '#5f8c40').box(0.15, 0.03, 0.24, '#88ac5c', 0.06, -0.17, 0.02), neck: [0, 0.4, 0.2], hips: [[-0.23, 0.19, -0.2], [0.23, 0.19, -0.2]], s: 1.15, gait: 'hop', pace: 0.7, flee: 1.5, stride: 0.5, graze: 0,
   },
   rabbit: {
     body: () => { const g = new Geo(8), c = '#b59c82'; g.loft([[0, 0.28, -0.32, 0.1, 0.12], [0, 0.34, -0.16, 0.2, 0.24], [0, 0.34, 0.06, 0.18, 0.21], [0, 0.4, 0.22, 0.12, 0.15]], 8, c, '#efe4d4'); g.ball(0.09, '#fbf6ec', 0, 0.36, -0.38, 1); for (const k of [-1, 1]) g.loft([[k * 0.09, 0.26, 0.16, 0.05], [k * 0.09, 0.06, 0.2, 0.035], [k * 0.09, 0.02, 0.28, 0.03]], 5, '#c8b29a'); return g; },
@@ -161,6 +161,7 @@ export const KIND: Record<string, Kind> = {
     leg: () => new Geo(3).loft([[0, 0.12, 0, 0.08, 0.12], [0, 0, 0.02, 0.07, 0.11], [0, -0.12, -0.06, 0.035]], 6, '#a88f76').box(0.075, 0.05, 0.26, '#c8b29a', 0, -0.16, 0.06), neck: [0, 0.5, 0.24], hips: [[-0.15, 0.2, -0.16], [0.15, 0.2, -0.16]], s: 1.15, gait: 'hop', pace: 0.8, flee: 2.3, stride: 0.42, graze: 0.35,
   },
 };
+const SEP: Record<string, number> = { camel: 1.5, deer: 1.15, boar: 1.0, sheep: 0.95, penguin: 0.85, fox: 0.85, rabbit: 0.55, frog: 0.5 };
 /** Skeleton of an animal: its parts hang from `root` ready to be moved. */
 export function animal(kind: string) {
   const k = KIND[kind], root = new THREE.Group(), hull = new THREE.Object3D(), body = part(geo(`a${kind}b`, k.body), hull), head = kind === 'frog' ? new THREE.Object3D() : part(geo(`a${kind}h`, k.head), body, ...k.neck), legs = k.hips.map((h) => part(geo(`a${kind}l`, k.leg), hull, ...h)); root.add(hull); if (kind === 'frog') legs[0].scale.x = -1; return { k, root, hull, body, head, legs };
@@ -173,8 +174,23 @@ export class Fauna {
   constructor() {
     const r = rng(404), homes: P[] = [];
     for (let i = 0; i < 1600 && homes.length < 34; i++) {
-      const p = { x: (r() - 0.5) * (W - 24), z: (r() - 0.5) * (H - 24) }; if (!open(p) || homes.some((q) => dist(q, p) < 36)) continue; homes.push(p); const list = LIVES[biomeAt(p)], kind = list[Math.floor(r() * list.length)];
-      for (let n = 0; n < (kind === 'fox' || kind === 'boar' ? 1 : 2 + Math.floor(r() * 2)); n++) { const a = animal(kind), at = { x: p.x + (r() - 0.5) * 7, z: p.z + (r() - 0.5) * 7 }, q = open(at) ? at : p; a.root.position.set(q.x, height(q.x, q.z), q.z); a.root.rotation.y = r() * 6.28; a.root.scale.setScalar(a.k.s * (0.86 + r() * 0.26)); crowd.people.add({ root: a.root, side: WILD, tint: 0, ring: null, plain: true }); this.all.push({ ...a, kind, home: p, to: { ...q }, wait: r() * 6, v: 0, scare: 0, phase: r() * 6, air: -1, calm: r(), down: 0, seed: r() * 40 }); }
+      const p = { x: (r() - 0.5) * (W - 24), z: (r() - 0.5) * (H - 24) }; if (!open(p) || homes.some((q) => dist(q, p) < 36)) continue; homes.push(p);
+      const bm = biomeAt(p), list = LIVES[bm], kind = list[Math.floor(r() * list.length)], sep = SEP[kind] ?? 0.9;
+      const count = kind === 'fox' || kind === 'boar' ? 1 : 2 + Math.floor(r() * 2);
+      for (let n = 0; n < count; n++) {
+        let q: P | null = null;
+        for (let t = 0; t < 16; t++) {
+          const at = { x: p.x + (r() - 0.5) * 8, z: p.z + (r() - 0.5) * 8 };
+          if (!open(at) || biomeAt(at) !== bm) continue;
+          if (this.all.some((o) => Math.hypot(o.root.position.x - at.x, o.root.position.z - at.z) < sep + (SEP[o.kind] ?? 0.9))) continue;
+          q = at; break;
+        }
+        if (!q) continue;
+        const a = animal(kind);
+        a.root.position.set(q.x, height(q.x, q.z), q.z); a.root.rotation.y = r() * 6.28; a.root.scale.setScalar(a.k.s * (0.86 + r() * 0.26));
+        crowd.people.add({ root: a.root, side: WILD, tint: 0, ring: null, plain: true });
+        this.all.push({ ...a, kind, home: p, to: { ...q }, wait: r() * 6, v: 0, scare: 0, phase: r() * 6, air: -1, calm: r(), down: 0, seed: r() * 40 });
+      }
     }
   }
   dispose() { for (const a of this.all) for (const q of crowd.people) if (q.root === a.root) crowd.people.delete(q); }
@@ -184,8 +200,27 @@ export class Fauna {
     const near = [...folk];
     for (const a of this.all) {
       const p = a.root.position; a.root.visible = Math.hypot(p.x - view.x, p.z - view.z) < 45 + view.d * 0.9; if (!a.root.visible) continue;
-      if (a.scare < 0.5) { const f = near.find((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 42); if (f) for (const turn of [0, 0.8, -0.8, 1.6, -1.6]) { const g = Math.atan2(p.x - f.x, p.z - f.z) + turn, q = { x: p.x + Math.sin(g) * 11, z: p.z + Math.cos(g) * 11 }; if (open(q)) { a.to = q; a.scare = 2; a.wait = 1.5 + Math.random() * 3; break; } } }
+      if (a.scare < 0.5) { const f = near.find((q) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 42); if (f) for (const turn of [0, 0.8, -0.8, 1.6, -1.6]) { const g = Math.atan2(p.x - f.x, p.z - f.z) + turn, q = { x: p.x + Math.sin(g) * 11, z: p.z + Math.cos(g) * 11 }; if (open(q) && biomeAt(q) === biomeAt(a.home)) { a.to = q; a.scare = 2; a.wait = 1.5 + Math.random() * 3; break; } } }
       a.scare = Math.max(0, a.scare - dt); step(a, dt); pose(a, dt, time + a.seed);
+    }
+    // Pairwise separation keeps grazing herd members from walking into each other.
+    for (let i = 0; i < this.all.length; i++) {
+      const a = this.all[i]; if (!a.root.visible) continue;
+      const ra = SEP[a.kind] ?? 0.9, A = a.root.position;
+      for (let j = i + 1; j < this.all.length; j++) {
+        const b = this.all[j]; if (!b.root.visible) continue;
+        const B = b.root.position, minD = ra + (SEP[b.kind] ?? 0.9);
+        const dx = A.x - B.x, dz = A.z - B.z;
+        if (Math.abs(dx) > minD || Math.abs(dz) > minD) continue;
+        const d = Math.hypot(dx, dz) || 0.01;
+        if (d < minD) {
+          const push = Math.min((minD - d) * 0.5, dt * 1.8), nx = dx / d, nz = dz / d;
+          const ax = A.x + nx * push, az = A.z + nz * push, bx = B.x - nx * push, bz = B.z - nz * push;
+          A.set(ax, height(ax, az), az); B.set(bx, height(bx, bz), bz);
+          if (a.v < 0.2) a.to = { x: ax + nx * 0.6, z: az + nz * 0.6 };
+          if (b.v < 0.2) b.to = { x: bx - nx * 0.6, z: bz - nz * 0.6 };
+        }
+      }
     }
   }
 }
@@ -209,7 +244,7 @@ export class Dogs {
       if (deep > 0) { const m = Math.min(deep / 2, dt * 2.6); A.x += dx * m; A.z += dz * m; B.x -= dx * m; B.z -= dz * m; for (const [a, w] of [[p, 1], [q, -1]] as const) if (a.v < 0.3) { a.to = { x: a.root.position.x + dx * w * 1.1, z: a.root.position.z + dz * w * 1.1 }; a.wait = 3 + Math.random() * 4; } } }
     for (const a of this.all) {
       const p = a.root.position, m = this.master(a.side); if (m) a.home = { x: m.x, z: m.z }; a.root.visible = Math.hypot(p.x - view.x, p.z - view.z) < 45 + view.d * 0.9; const far = Math.hypot(p.x - a.home.x, p.z - a.home.z);
-      if (far > 60) { p.set(a.home.x + 2, height(a.home.x + 2, a.home.z + 1), a.home.z + 1); a.to = { x: p.x, z: p.z }; } if (far > 6.5 && a.joy <= 0) { a.to = { x: a.home.x - 2.6 - (a.seed % 2) * 1.2, z: a.home.z + 0.4 + (a.seed % 2) * 1.8 }; a.wait = 2 + Math.random() * 3; } a.scare = far > 9 ? 1 : 0;
+      if (far > 60) { const ox = a.seed % 2 ? 2.6 : -2.6; p.set(a.home.x + ox, height(a.home.x + ox, a.home.z + 1.2), a.home.z + 1.2); a.to = { x: p.x, z: p.z }; } if (far > 6.5 && a.joy <= 0) { a.to = { x: a.home.x - 2.6 - (a.seed % 2) * 1.2, z: a.home.z + 0.4 + (a.seed % 2) * 1.8 }; a.wait = 2 + Math.random() * 3; } a.scare = far > 9 ? 1 : 0;
       if (a.joy > 0) { a.joy -= dt; a.v = 0; a.root.rotation.y += dt * 7; } else { const keep = a.home; a.home = { x: keep.x, z: keep.z }; trot(a, dt); }
       const y = height(p.x, p.z); p.y = y + (a.joy > 0 ? Math.abs(Math.sin(a.joy * 9)) * 0.45 : 0); if (!a.root.visible) continue; pose(a, dt, time + a.seed); a.tail.rotation.y = Math.sin(time * (a.joy > 0 ? 26 : a.v > 0.4 ? 13 : 8) + a.seed) * (a.joy > 0 ? 0.9 : 0.5);
       // Ears and nose up while running; sitting down when there is nothing to do.
@@ -226,7 +261,7 @@ function trot(a: Creature, dt: number) {
 /** Turns towards the goal and moves on. Those that hop cover ground only while they are in the air. */
 function step(a: Creature, dt: number) {
   const p = a.root.position, dx = a.to.x - p.x, dz = a.to.z - p.z, d = Math.hypot(dx, dz), k = a.k, fast = a.scare > 0, was = a.v;
-  if (d < 0.35 && a.air < 0) { a.v = Math.max(0, a.v - dt * 4); if ((a.wait -= dt) <= 0) { const g = Math.random() * 6.28, l = Math.random() * 8, q = { x: a.home.x + Math.cos(g) * l, z: a.home.z + Math.sin(g) * l }; if (open(q)) a.to = q; a.wait = 3 + Math.random() * 8; } return; }
+  if (d < 0.35 && a.air < 0) { a.v = Math.max(0, a.v - dt * 4); if ((a.wait -= dt) <= 0) { const g = Math.random() * 6.28, l = Math.random() * 8, q = { x: a.home.x + Math.cos(g) * l, z: a.home.z + Math.sin(g) * l }; if (open(q) && biomeAt(q) === biomeAt(a.home)) a.to = q; a.wait = 3 + Math.random() * 8; } return; }
   let e = Math.atan2(dx, dz) - a.root.rotation.y; e = Math.atan2(Math.sin(e), Math.cos(e)); let m = 0;
   if (k.gait === 'hop') {
     if (a.air < 0) { a.calm -= dt; a.root.rotation.y += e * Math.min(1, dt * 6); if (a.calm <= 0 && Math.abs(e) < 0.7) a.air = 0; a.v = 0; }
@@ -244,5 +279,5 @@ function pose(a: Creature, dt: number, t: number) {
   const run = Math.max(0, Math.min(1, (a.v / k.pace - 1.6) / 1.2)), swing = (0.42 + run * 0.35) * on; legs.forEach((l, i) => { const cross = Math.sin(a.phase + (i === 0 || i === 3 ? 0 : Math.PI)), pair = Math.sin(a.phase + (i < 2 ? 0 : 2.3) + (i % 2) * 0.35); l.rotation.x = (cross * (1 - run) + pair * run) * swing; });
   hull.position.y = Math.abs(s) * 0.035 * on * (1 - run) + run * Math.max(0, s) * 0.3; hull.rotation.x = run * Math.cos(a.phase) * -0.13; body.scale.y = 1 + Math.sin(t * 1.7) * 0.008;
 }
-const open = (p: P) => !solid(p) && (!OPEN || (HAMLETS.every((h) => dist(h, p) > 17) && CASTLES.every((c) => dist(c, p) > 50) && PACKS.every((c) => dist(c, p) > 9))) && bank(p) > 2.5 && roadDist(p) > 3 && Math.abs(p.x) < W / 2 - 4 && Math.abs(p.z) < H / 2 - 4 && FORESTS.every((f) => dist(f, p) > f.r + 1);
+const open = (p: P) => !solid(p) && HAMLETS.every((h, i) => dist(h, p) > VILLAGE_R[i] + 2) && CASTLES.every((c) => dist(c, p) > (OPEN ? 50 : 20)) && PACKS.every((c) => dist(c, p) > 9) && ROCKS.every((q) => dist(q, p) > 8.5) && bank(p) > 2.5 && roadDist(p) > 3 && Math.abs(p.x) < W / 2 - 4 && Math.abs(p.z) < H / 2 - 4 && FORESTS.every((f) => dist(f, p) > f.r + 1);
 export { geo as wildGeo, part as wildPart };

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { H, W, BRIDGES, FORESTS, HAMLETS, OPEN, ROCKS, bank, biomeAt, dist, roadDist } from '../../../shared/map.ts';
+import { H, W, BRIDGES, CASTLES, FIELDS, FORESTS, GRANARIES, HAMLETS, HOUSES, OPEN, ROCKS, RUINS, VILLAGE_R, WONDERS, bank, biomeAt, dist, roadDist } from '../../../shared/map.ts';
 import { blocked } from '../../../shared/path.ts';
 import type { P } from '../../../shared/types.ts';
 import { C, Geo, duskify, rng, solidMat } from './geo.ts';
 import { keg } from './buildings.ts';
 import { gable } from './parts.ts';
 import { height } from './terrain.ts';
+
+export type Footprint = { x: number; z: number; r: number };
 
 const CLOTH = ['#c8574a', '#d9a441', '#5b86b5', '#6f9a58'];
 function stall(g: Geo, r: () => number, tone: string) {
@@ -20,35 +22,205 @@ function well(g: Geo, r: () => number) {
 function cart(g: Geo, r: () => number, load: string) {
   g.box(1.7, 0.13, 2.8, C.timber, 0, 0.95, 0); for (const x of [-0.85, 0.85]) { g.box(0.1, 0.55, 2.8, C.timber, x, 1.28, 0); for (const z of [-0.8, 0.8]) { g.cyl(0.6, 0.6, 0.13, 10, C.timberDark, x * 1.2, 0.6, z, [0, 0, Math.PI / 2]); g.cyl(0.4, 0.4, 0.15, 10, C.timber, x * 1.2, 0.6, z, [0, 0, Math.PI / 2]); } g.box(0.1, 0.1, 1.9, C.timber, x * 0.6, 0.85, 2.2, [0.18, 0, 0]); } for (let i = 0; i < 6; i++) g.lump(0.42, load, (i % 2 - 0.5) * 0.8, 1.35 + r() * 0.15, -1 + Math.floor(i / 2) * 0.85, 0.15, 1, 0.8);
 }
-function boat(g: Geo) {
-  for (const k of [-1, 1]) { g.quad([0, 0.1, -2.1], [k * 0.75, 0.05, -0.8], [k * 0.95, 0.62, -0.9], [0, 0.75, -2.5], '#8a6343', 1); g.quad([k * 0.75, 0.05, -0.8], [k * 0.75, 0.05, 1], [k * 0.95, 0.62, 1.1], [k * 0.95, 0.62, -0.9], '#7a553c', 1); g.quad([k * 0.75, 0.05, 1], [0, 0.1, 2.1], [0, 0.75, 2.5], [k * 0.95, 0.62, 1.1], '#96704c', 1); g.box(0.08, 0.08, 2.1, C.timberDark, k * 0.96, 0.64, 0.1); }
-  g.quad([-0.75, 0.12, -0.9], [0.75, 0.12, -0.9], [0.75, 0.12, 1.1], [-0.75, 0.12, 1.1], '#6a4c3a', 1); for (const z of [-0.5, 0.8]) g.box(1.7, 0.09, 0.35, '#b08a5c', 0, 0.5, z); g.cyl(0.04, 0.04, 2.6, 5, '#c9a878', 0.55, 0.72, 0.1, [Math.PI / 2, 0, 0.12]);
+function edgeBeam(g: Geo, a: number[], b: number[], thick: number, h: number, col: string) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+  const len = Math.hypot(dx, dy, dz);
+  const yaw = Math.atan2(dx, dz), pitch = -Math.asin(dy / len);
+  g.box(thick, h, len + 0.04, col, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, [pitch, yaw, 0], 0.04);
 }
-/** Small things that make the open realm feel lived in. They stand where nobody may build and nobody bumps into them. */
-export function buildDetails(): THREE.Group {
-  const group = new THREE.Group(); if (!OPEN) return group; const r = rng(77);
+function boat(g: Geo) {
+  const side = (a: number[], b: number[], c: number[], d: number[], outer: string, inner: string, flip: boolean) => {
+    if (flip) { g.quad(a, d, c, b, outer, 1); g.quad(a, b, c, d, inner, 0.92); }
+    else { g.quad(a, b, c, d, outer, 1); g.quad(a, d, c, b, inner, 0.92); }
+  };
+  for (const k of [-1, 1]) {
+    const b0 = [0, 0.1, -2.1], b1 = [k * 0.72, 0.06, -0.8], b2 = [k * 0.72, 0.06, 1.0], b3 = [0, 0.1, 2.1];
+    const t0 = [0, 0.75, -2.5], t1 = [k * 0.92, 0.62, -0.85], t2 = [k * 0.92, 0.62, 1.05], t3 = [0, 0.75, 2.5];
+    side(b0, b1, t1, t0, '#8a6343', '#5c3f2c', k < 0);
+    side(b1, b2, t2, t1, '#7a553c', '#543a28', k < 0);
+    side(b2, b3, t3, t2, '#96704c', '#60422e', k < 0);
+    // Raised gunwale rails along the full hull perimeter.
+    edgeBeam(g, t0, t1, 0.1, 0.09, C.timberDark);
+    edgeBeam(g, t1, t2, 0.1, 0.09, C.timberDark);
+    edgeBeam(g, t2, t3, 0.1, 0.09, C.timberDark);
+  }
+  // Full watertight upward-facing floor covering bow, midship and stern.
+  g.tri([0, 0.22, -2.1], [-0.72, 0.22, -0.8], [0.72, 0.22, -0.8], '#6a4c3a', 1);
+  g.quad([-0.72, 0.22, -0.8], [-0.72, 0.22, 1.0], [0.72, 0.22, 1.0], [0.72, 0.22, -0.8], '#6d4e3b', 0.98);
+  g.tri([-0.72, 0.22, 1.0], [0, 0.22, 2.1], [0.72, 0.22, 1.0], '#6a4c3a', 1);
+  // Downward-facing outer bottom hull so low angles never see inside-out gaps.
+  g.tri([0, 0.06, -2.1], [0.72, 0.06, -0.8], [-0.72, 0.06, -0.8], '#4b3424', 0.9);
+  g.quad([-0.72, 0.06, -0.8], [0.72, 0.06, -0.8], [0.72, 0.06, 1.0], [-0.72, 0.06, 1.0], '#4b3424', 0.9);
+  g.tri([-0.72, 0.06, 1.0], [0.72, 0.06, 1.0], [0, 0.06, 2.1], '#4b3424', 0.9);
+  g.box(0.12, 0.12, 4.2, '#432d1f', 0, 0.05, 0);
+  // Fitted thwart benches inside hull rails.
+  for (const z of [-0.42, 0.68]) g.box(1.52, 0.08, 0.34, '#b08a5c', 0, 0.48, z);
+  // Resting oar with shaft and flat blade.
+  g.cyl(0.036, 0.036, 2.15, 6, '#c9a878', 0.48, 0.57, -0.15, [Math.PI / 2, 0.08, 0]);
+  g.box(0.18, 0.035, 0.55, '#b69162', 0.57, 0.56, 1.02, [0.05, 0.08, 0]);
+}
+function puddle(g: Geo, r: () => number, x: number, z: number, pts: [number, number][], minY: number, maxY: number) {
+  const n = pts.length;
+  const mud = r() > 0.5 ? '#3d3b2b' : '#353425';
+  const water = r() > 0.5 ? '#2f5356' : '#386063';
+  const rimY = maxY + 0.07, watY = maxY + 0.095, baseY = minY - 0.08;
+  // Faceted mud rim polygon and outward sloped mud skirt embedded into the terrain.
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    const ta = [x + a[0], rimY, z + a[1]], tb = [x + b[0], rimY, z + b[1]];
+    const ba = [x + a[0] * 1.08, baseY, z + a[1] * 1.08], bb = [x + b[0] * 1.08, baseY, z + b[1] * 1.08];
+    g.tri([x, rimY, z], tb, ta, mud, 0.94 + r() * 0.12);
+    g.quad(ta, tb, bb, ba, mud, 0.84 + r() * 0.1);
+  }
+  // Inset faceted dark teal water surface.
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    g.tri([x, watY, z], [x + b[0] * 0.74, watY, z + b[1] * 0.74], [x + a[0] * 0.74, watY, z + a[1] * 0.74], water, 0.94 + r() * 0.14);
+  }
+  // Crisp highlight facet on the water surface.
+  const ga = pts[0], gb = pts[1];
+  g.tri([x + ga[0] * 0.15, watY + 0.008, z + ga[1] * 0.15], [x + gb[0] * 0.5, watY + 0.008, z + gb[1] * 0.5], [x + ga[0] * 0.52, watY + 0.008, z + ga[1] * 0.52], '#74a3a0', 1);
+}
+/** Small details across the world plus crisp 3D low-poly swamp puddles. Returns exclusion footprints for nature placement. */
+export function buildDetails(): { group: THREE.Group; footprints: Footprint[] } {
+  const group = new THREE.Group(), footprints: Footprint[] = [], r = rng(77);
+
+  // Crisp 3D low-poly faceted swamp puddles on ALL maps.
+  const pg = new Geo(140), puddles: { x: number; z: number; r: number }[] = [];
+  const maxPuddles = OPEN ? 52 : 18, tries = OPEN ? 6000 : 3000;
+  for (let i = 0; i < tries && puddles.length < maxPuddles; i++) {
+    const p = { x: (r() - 0.5) * (W - 14), z: (r() - 0.5) * (H - 14) };
+    if (biomeAt(p) !== 'swamp' || bank(p) < 3 || roadDist(p) < 4) continue;
+    const rad = 0.85 + r() * 1.45;
+    if (puddles.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r + rad + 2.2)) continue;
+    if (FORESTS.some((f) => dist(f, p) < f.r + rad + 1.5)) continue;
+    if (CASTLES.some((c) => dist(c, p) < (OPEN ? 18 : 22))) continue;
+    if (HAMLETS.some((h, k) => dist(h, p) < VILLAGE_R[k] + 3)) continue;
+    if (HOUSES.some((h) => dist(h, p) < 7)) continue;
+    if (FIELDS.some((q) => dist(q, p) < q.r + 3)) continue;
+    if (ROCKS.some((q) => dist(q, p) < 10)) continue;
+    if (WONDERS.some((q) => dist(q, p) < 10)) continue;
+    if (RUINS.some((q) => dist(q, p) < 8)) continue;
+    if (GRANARIES.some((q) => dist(q, p) < 8)) continue;
+    if (BRIDGES.some((q) => dist(q, p) < 9)) continue;
+    const n = 7 + Math.floor(r() * 3), rot = r() * Math.PI * 2;
+    const pts: [number, number][] = [];
+    for (let k = 0; k < n; k++) {
+      const a = rot + (k / n) * Math.PI * 2;
+      const d = rad * (0.76 + r() * 0.38);
+      pts.push([Math.cos(a) * d, Math.sin(a) * d]);
+    }
+    const ys = [height(p.x, p.z)];
+    for (const q of pts) {
+      ys.push(height(p.x + q[0], p.z + q[1]));
+      ys.push(height(p.x + q[0] * 0.5, p.z + q[1] * 0.5));
+    }
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    if (maxY - minY > 0.12) continue;
+    puddle(pg, r, p.x, p.z, pts, minY, maxY);
+    puddles.push({ x: p.x, z: p.z, r: rad });
+    footprints.push({ x: p.x, z: p.z, r: rad + 0.65 });
+  }
+  if (puddles.length) {
+    const pm = new THREE.Mesh(pg.build(), solidMat());
+    pm.receiveShadow = true;
+    group.add(pm);
+  }
+
+  if (!OPEN) return { group, footprints };
+
   HAMLETS.forEach((h, k) => {
-    const g = new Geo(90 + k); [85, 175, 265, 355].forEach((deg, i) => { const a = (deg * Math.PI) / 180 + (k % 2) * 0.1, p = { x: h.x + Math.cos(a) * 11.6, z: h.z + Math.sin(a) * 11.6 }; if (roadDist(p) < 2.6 || bank(p) < 2) return; const face = Math.atan2(h.x - p.x, h.z - p.z), what = (i + k) % 4; g.at(p.x, height(p.x, p.z), p.z, face, () => { if (what === 0) well(g, r); else if (what === 1) stall(g, r, CLOTH[k % 4]); else if (what === 2) cart(g, r, biomeAt(h) === 'desert' ? '#c98a4a' : '#d9b45c'); else { for (const [x, z] of [[0, 0], [0.9, 0.2], [0.4, 0.9]]) keg(g, x, 0, z); g.box(0.9, 0.8, 0.9, '#a07a50', -1.1, 0.4, 0.2, [0, 0.3, 0]); g.box(0.7, 0.6, 0.7, '#8f6b47', -1, 1.1, 0.2, [0, 0.6, 0]); } }); });
+    const g = new Geo(90 + k);
+    [85, 175, 265, 355].forEach((deg, i) => {
+      const a = (deg * Math.PI) / 180 + (k % 2) * 0.1;
+      const p = { x: h.x + Math.cos(a) * 12.6, z: h.z + Math.sin(a) * 12.6 };
+      if (roadDist(p) < 2.6 || bank(p) < 2) return;
+      if (HOUSES.some((house) => dist(house, p) < 5.8)) return;
+      const face = Math.atan2(h.x - p.x, h.z - p.z), what = (i + k) % 4;
+      g.at(p.x, height(p.x, p.z), p.z, face, () => {
+        if (what === 0) well(g, r);
+        else if (what === 1) stall(g, r, CLOTH[k % 4]);
+        else if (what === 2) cart(g, r, biomeAt(h) === 'desert' ? '#c98a4a' : '#d9b45c');
+        else { for (const [x, z] of [[0, 0], [0.9, 0.2], [0.4, 0.9]]) keg(g, x, 0, z); g.box(0.9, 0.8, 0.9, '#a07a50', -1.1, 0.4, 0.2, [0, 0.3, 0]); g.box(0.7, 0.6, 0.7, '#8f6b47', -1, 1.1, 0.2, [0, 0.6, 0]); }
+      });
+      footprints.push({ x: p.x, z: p.z, r: 2.3 });
+    });
     const m = new THREE.Mesh(g.ground(0.66, 1.6).build(), solidMat()); m.castShadow = m.receiveShadow = true; group.add(m);
   });
-  // Fallen trunks and rings of mushrooms at the edges of forests, boats at the bridges, carts at the quarries.
+
+  // Fallen trunks and rings of mushrooms at the edges of forests, carts at the quarries.
   for (const half of [0, 1]) {
     const g = new Geo(110 + half), put = (p: P, turn: number, f: () => void, up = 0) => g.at(p.x, height(p.x, p.z) + up, p.z, turn, f);
     for (const f of FORESTS.slice((half * FORESTS.length) / 2, ((half + 1) * FORESTS.length) / 2)) for (let i = 0; i < 4; i++) {
-      const a = r() * 6.283, p = { x: f.x + Math.cos(a) * (f.r - 0.6), z: f.z + Math.sin(a) * (f.r - 0.6) }; if (bank(p) < 1.5) continue;
-      if (i < 2) put(p, a, () => { g.cyl(0.36, 0.44, 3.6, 8, '#6d5140', 0, 0.36, 0, [0, 0, Math.PI / 2], 0.1); g.cyl(0.3, 0.3, 0.05, 8, '#d8b283', 1.82, 0.36, 0, [0, 0, Math.PI / 2]); g.lump(0.4, '#7c9a55', -0.4, 0.66, 0, 0.2, 1, 0.35); g.cyl(0.12, 0.16, 0.9, 6, '#6d5140', -0.9, 0.85, 0.1, [0.3, 0, 0.6]); });
-      else put(p, a, () => { for (let k = 0; k < 7; k++) { const b = k * 0.898, q = 0.16 + r() * 0.12, x = Math.cos(b) * 0.95, z = Math.sin(b) * 0.95; g.cyl(q * 0.35, q * 0.45, q * 2, 6, '#efe4d0', x, q, z); g.lump(q * 1.15, i === 2 ? '#c8463a' : '#c99a5a', x, q * 2.1, z, 0.04, 1, 0.6); } });
+      const a = r() * 6.283, p = { x: f.x + Math.cos(a) * (f.r - 0.6), z: f.z + Math.sin(a) * (f.r - 0.6) };
+      if (bank(p) < 1.5 || roadDist(p) < 3.5) continue;
+      if (i < 2) {
+        const y0 = height(p.x, p.z);
+        if (Math.abs(height(p.x + 1.5, p.z) - y0) > 0.35 || Math.abs(height(p.x, p.z + 1.5) - y0) > 0.35) continue;
+        put(p, a, () => { g.cyl(0.36, 0.44, 3.6, 8, '#6d5140', 0, 0.36, 0, [0, 0, Math.PI / 2], 0.1); g.cyl(0.3, 0.3, 0.05, 8, '#d8b283', 1.82, 0.36, 0, [0, 0, Math.PI / 2]); g.lump(0.4, '#7c9a55', -0.4, 0.66, 0, 0.2, 1, 0.35); g.cyl(0.12, 0.16, 0.9, 6, '#6d5140', -0.9, 0.85, 0.1, [0.3, 0, 0.6]); });
+        footprints.push({ x: p.x, z: p.z, r: 2.3 });
+      } else {
+        put(p, a, () => { for (let k = 0; k < 7; k++) { const b = k * 0.898, q = 0.16 + r() * 0.12, x = Math.cos(b) * 0.95, z = Math.sin(b) * 0.95; g.cyl(q * 0.35, q * 0.45, q * 2, 6, '#efe4d0', x, q, z); g.lump(q * 1.15, i === 2 ? '#c8463a' : '#c99a5a', x, q * 2.1, z, 0.04, 1, 0.6); } });
+        footprints.push({ x: p.x, z: p.z, r: 1.5 });
+      }
     }
-    BRIDGES.slice(-8).forEach((b, i) => { if (i % 2 !== half) return; for (let k = 0; k < 60; k++) { const a = r() * 6.283, d = 9 + r() * 9, p = { x: b.x + Math.cos(a) * d, z: b.z + Math.sin(a) * d }, q = bank(p); if (q > 0.6 && q < 1.5) { put(p, r() * 6.283, () => boat(g)); break; } } });
-    for (const q of ROCKS.slice((half * ROCKS.length) / 2, ((half + 1) * ROCKS.length) / 2)) { const a = r() * 6.283, p = { x: q.x + Math.cos(a) * 7.6, z: q.z + Math.sin(a) * 7.6 }; if (!blocked(p)) put(p, a, () => { cart(g, r, '#a8abb8'); g.cyl(0.05, 0.05, 1.5, 5, '#8a5f3c', 1.5, 0.75, 0.4, [0, 0, 0.3]); g.box(0.9, 0.12, 0.14, '#9aa2b4', 1.3, 1.45, 0.4, [0, 0, 0.3]); }); }
+    for (const q of ROCKS.slice((half * ROCKS.length) / 2, ((half + 1) * ROCKS.length) / 2)) {
+      const a = r() * 6.283, p = { x: q.x + Math.cos(a) * 8.6, z: q.z + Math.sin(a) * 8.6 };
+      if (!blocked(p) && bank(p) > 2 && roadDist(p) > 3) {
+        put(p, a, () => { cart(g, r, '#a8abb8'); g.cyl(0.05, 0.05, 1.5, 5, '#8a5f3c', 1.5, 0.75, 0.4, [0, 0, 0.3]); g.box(0.9, 0.12, 0.14, '#9aa2b4', 1.3, 1.45, 0.4, [0, 0, 0.3]); });
+        footprints.push({ x: p.x, z: p.z, r: 2.2 });
+      }
+    }
     const m = new THREE.Mesh(g.ground(0.66, 1.6).build(), solidMat()); m.castShadow = m.receiveShadow = true; group.add(m);
   }
-  // Water lilies near the banks.
+
+  // Moored rowboats floating cleanly in shallow river water parallel to the bank, with mooring posts on shore.
+  const bg = new Geo(130), boats: P[] = [];
+  BRIDGES.slice(-8).forEach((b) => {
+    for (let k = 0; k < 120; k++) {
+      const a = r() * 6.283, d = 9.5 + r() * 11, p = { x: b.x + Math.cos(a) * d, z: b.z + Math.sin(a) * d };
+      const q = bank(p);
+      if (q <= -1.3 || q >= -0.75) continue;
+      if (BRIDGES.some((br) => dist(br, p) < 9.5)) continue;
+      if (boats.some((o) => dist(o, p) < 5.2)) continue;
+      // Tangent along riverbank from bank() gradient.
+      const eps = 0.6;
+      const gx = bank({ x: p.x + eps, z: p.z }) - bank({ x: p.x - eps, z: p.z });
+      const gz = bank({ x: p.x, z: p.z + eps }) - bank({ x: p.x, z: p.z - eps });
+      const gl = Math.hypot(gx, gz);
+      if (gl < 1e-4) continue;
+      const tx = -gz / gl, tz = gx / gl;
+      const bow = { x: p.x + tx * 2.4, z: p.z + tz * 2.4 }, stern = { x: p.x - tx * 2.4, z: p.z - tz * 2.4 };
+      if (bank(bow) > -0.3 || bank(stern) > -0.3) continue;
+      const yaw = Math.atan2(tx, tz);
+      bg.at(p.x, WATER - 0.06, p.z, yaw, () => boat(bg));
+      // Mooring post on the adjacent dry bank.
+      const nx = gx / gl, nz = gz / gl;
+      for (let s = 1.0; s <= 4.5; s += 0.3) {
+        const mp = { x: p.x + nx * s, z: p.z + nz * s };
+        if (bank(mp) > 1.15) {
+          bg.at(mp.x, height(mp.x, mp.z), mp.z, yaw, () => { bg.cyl(0.11, 0.13, 1.15, 6, C.timberDark, 0, 0.45, 0); });
+          break;
+        }
+      }
+      boats.push(p);
+      footprints.push({ x: p.x, z: p.z, r: 3.1 });
+      break;
+    }
+  });
+  if (boats.length) {
+    const bm = new THREE.Mesh(bg.build(), solidMat());
+    bm.castShadow = bm.receiveShadow = true;
+    group.add(bm);
+  }
+
+  // Water lilies sitting on the water surface near the banks (clear of boats).
   const pad = new Geo(120); pad.cyl(0.5, 0.5, 0.05, 9, '#6fa05a', 0, 0, 0, undefined, 0.1); pad.cyl(0.32, 0.32, 0.05, 8, '#82b066', 0.72, 0, 0.35, undefined, 0.1); for (let i = 0; i < 6; i++) pad.cone(0.09, 0.32, 4, i % 2 ? '#f7dbe4' : '#ffffff', Math.cos(i * 1.047) * 0.12, 0.15, Math.sin(i * 1.047) * 0.12, [Math.sin(i * 1.047) * 0.6, 0, -Math.cos(i * 1.047) * 0.6]); pad.ball(0.07, '#f0c040', 0, 0.16, 0);
-  const at: P[] = []; for (let i = 0; i < 9000 && at.length < 120; i++) { const p = { x: (r() - 0.5) * (W - 10), z: (r() - 0.5) * (H - 10) }, b = bank(p); if (b < -0.9 && b > -2.2 && !['snow', 'desert'].includes(biomeAt(p)) && BRIDGES.every((q) => dist(q, p) > 8)) { at.push(p); for (let k = 0; k < 3; k++) { const q = { x: p.x + (r() - 0.5) * 3, z: p.z + (r() - 0.5) * 3 }; if (bank(q) < -0.7) at.push(q); } } }
-  const lily = new THREE.InstancedMesh(pad.build(), duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), at.length), o = new THREE.Object3D(); at.forEach((p, i) => { o.position.set(p.x, WATER + 0.05, p.z); o.rotation.y = r() * 6.28; o.scale.setScalar(0.7 + r() * 0.7); o.updateMatrix(); lily.setMatrixAt(i, o.matrix); }); lily.computeBoundingSphere(); group.add(lily); return group;
+  const at: P[] = []; for (let i = 0; i < 9000 && at.length < 120; i++) { const p = { x: (r() - 0.5) * (W - 10), z: (r() - 0.5) * (H - 10) }, b = bank(p); if (b < -0.9 && b > -2.2 && !['snow', 'desert'].includes(biomeAt(p)) && BRIDGES.every((q) => dist(q, p) > 8) && boats.every((q) => dist(q, p) > 3.6)) { at.push(p); for (let k = 0; k < 3; k++) { const q = { x: p.x + (r() - 0.5) * 3, z: p.z + (r() - 0.5) * 3 }; if (bank(q) < -0.7 && boats.every((bt) => dist(bt, q) > 3.6)) at.push(q); } } }
+  const lily = new THREE.InstancedMesh(pad.build(), duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), at.length), o = new THREE.Object3D(); at.forEach((p, i) => { o.position.set(p.x, WATER + 0.04, p.z); o.rotation.y = r() * 6.28; o.scale.setScalar(0.7 + r() * 0.7); o.updateMatrix(); lily.setMatrixAt(i, o.matrix); }); lily.computeBoundingSphere(); group.add(lily);
+  return { group, footprints };
 }
-export let WATER = -1.05;
+export let WATER = -1.25;
 
 /** A few butterflies around the place one looks at, while one is close enough to see them. Two wings each, folding upwards. */
 export class Butterflies {
