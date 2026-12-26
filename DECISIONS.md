@@ -104,3 +104,4 @@ Even against even, 40 matches: blue 55%, red 45%, within the noise of this sampl
 - **One bar with three pages at the bottom.** Economy, defence and army, each thing with its name, key and price. Nothing is greyed out in silence: a click says what is missing. Arrows show how wheat becomes bread, the purses show income per minute, and a workplace that waits says for what.
 - **Questions of the advisor are rare and simple** (`CFG.siege.fate`): one in 7–9 minutes, never in a fight, no repeats until all have been asked. They only move goods, people and news, or use a blessing that exists already. Ideas that need new rules for fighting or walking were turned down on purpose.
 - **His questions are voiced in Polish only.** The English version shows the text.
+- **The witch does not speak.** Her voice was not liked. Workers of the stronghold talk instead: rarely on their own, and whenever they are clicked.

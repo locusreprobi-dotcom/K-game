@@ -108,6 +108,23 @@ Gbur, który wszystko rozumie; mówi też w wioskach. Głos `vqOgeIKbSrqoPlW9oJv
 | `life-village-5` | Troll zjadł poborcę. Pierwszy pożytek z trolla. |
 | `life-village-6` | Wczoraj nas wyzwolili. Jutro znowu wyzwolą. |
 
+W Twierdzy chłopi mówią sami, gdy obraz jest blisko, i po kliknięciu. Te kwestie są tylko po polsku.
+
+| Plik | Kwestia |
+| --- | --- |
+| `folk-fire-1` | [grumbling] Ogień jest. Kiełbasy nie ma. Czyli pół uczty. |
+| `folk-fire-2` | Nic nie robię. [proudly] I robię to dobrze. |
+| `folk-fire-3` | [whispers] Siedź cicho. Szukają ochotników do wojska. |
+| `folk-fire-4` | Jamnik ma lepiej. Jamnika głaszczą. |
+| `folk-mill-1` | Młyn się kręci. Mnie się od tego kręci w głowie. |
+| `folk-mill-2` | [coughs] Mąka w płucach, mąka w butach. W worku trochę też. |
+| `folk-bakery-1` | Chleb dla wojska. [slyly] Skórka spadła. Sama. |
+| `folk-bakery-2` | Przypalony? To chrupiący. Szlachta za to dopłaca. |
+| `folk-quarry-1` | [grunts] Z dużego kamienia robię małe. Taka kariera. |
+| `folk-quarry-2` | Kamień nie narzeka. Uczę się od niego. |
+| `folk-hungry-1` | [weakly] Spichlerz pusty. Buty wyglądają coraz smaczniej. |
+| `folk-raid-1` | [panicked] Wróg pod murem! [flatly] Ja tu tylko pracuję. |
+
 ## Rycerz
 
 Tubalny, zmęczony wojną, sarkastyczny. Głos `jvnwbBkaYa50s0c2N7VF`.
@@ -130,22 +147,6 @@ Tubalny, zmęczony wojną, sarkastyczny. Głos `jvnwbBkaYa50s0c2N7VF`.
 | `knight-guard-2` | Popilnuję. Ktoś musi być trzeźwy. |
 | `knight-annoyed-1` | [annoyed] Zabijałem za mniej. |
 | `knight-annoyed-2` | [annoyed] Cierpliwość to cnota. Moja się kończy. |
-
-## Wiedźma
-
-Słodycz podszyta groźbą; gotowy głos „Agatha”. Głos `HH3kybY6uEJ2ebSa9Vy3`.
-
-| Plik | Kwestia |
-| --- | --- |
-| `witch-pick-1` | [mischievously] Kogo podpiec, skarbie? |
-| `witch-pick-2` | Mów szybko. Kocioł kipi. |
-| `witch-pick-3` | Czego chcesz, żabko? Jeszcze nie jesteś żabką? [cackles] Szkoda. |
-| `witch-go-1` | Już lecę. Miotła w naprawie, więc pieszo. |
-| `witch-go-2` | Dobrze, dobrze... Stare kości, młode zaklęcia. |
-| `witch-go-3` | Pójdę. Ale kota nie zostawię. |
-| `witch-attack-1` | [cackles] Pachnie kolacją! |
-| `witch-attack-2` | Będzie ciepło, kochaniutki! |
-| `witch-attack-3` | Średnio wysmażony czy na węgiel? |
 
 ## Szpieg
 
