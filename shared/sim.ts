@@ -30,10 +30,10 @@ interface Trace extends P { a: number; king: boolean; born: number; side: Side; 
 
 /** Beasts belong to a third party that never gets a view. */
 export const WILD = 9 as unknown as Side;
-const F = CFG.fort, BEAST = new Set<Role>(['wolf', 'troll']);
-export const BUILT: ReadonlySet<Role> = new Set<Role>(['tower', 'wall', 'trap', 'gate', 'barracks', 'cottage', 'house', 'lair', 'hut', 'farm', 'quarry', 'mill', 'bakery']);
+const F = CFG.fort, BEAST = new Set<Role>(['wolf', 'troll', 'dog']);
+export const BUILT: ReadonlySet<Role> = new Set<Role>(['tower', 'wall', 'trap', 'gate', 'barracks', 'cottage', 'house', 'lair', 'hut', 'farm', 'quarry', 'mill', 'bakery', 'playground']);
 /** Nobody attacks these on their own; it takes an order. */
-const QUIET = new Set<Role>(['wall', 'trap', 'troll', 'gate', 'barracks', 'cottage', 'house', 'lair', 'hut', 'farm', 'quarry', 'mill', 'bakery']);
+const QUIET = new Set<Role>(['wall', 'trap', 'troll', 'gate', 'barracks', 'cottage', 'house', 'lair', 'hut', 'farm', 'quarry', 'mill', 'bakery', 'playground']);
 export const isPerson = (r: Role) => !BUILT.has(r) && !BEAST.has(r);
 export type Work = TowerView['kind'];
 const T = CFG.tower;
@@ -564,13 +564,13 @@ export class Sim {
     const dead = new Map<Unit, Hit>();
     for (const h of this.hits) {
       const t = h.to; if (!t.alive) continue;
-      const n = h.dmg * this.scale(h) * (this.shielded(t) ? CFG.shield : 1) * (h.by && isPerson(h.by.role) ? CFG.handicap[this.levels[h.by.side]].deal : 1) * (isPerson(t.role) ? CFG.handicap[this.levels[t.side]].take : 1); t.hp -= n; t.hurt = this.time;
+      const n = h.dmg * this.scale(h) * (this.shielded(t) ? CFG.shield : 1) * (h.by && isPerson(h.by.role) ? CFG.handicap[this.levels[h.by.side]].deal : 1) * (isPerson(t.role) ? CFG.handicap[this.levels[t.side]].take : 1); t.hurt = this.time;
       for (const u of [h.by, t]) if (u && isPerson(u.role)) { u.masked = false; u.unseen = 0; u.hurt = this.time; }
-      const e: GameEvent = { e: 'hit', x: round(t.x), z: round(t.z), fx: round(h.from.x), fz: round(h.from.z), kind: h.kind, n: Math.round(n), side: t.side, king: t.role === 'king' };
-      this.show(t, e);
+      for (const [q, m] of this.parry(t, n)) {
+        q.hp -= m; q.hurt = this.time; this.show(q, { e: 'hit', x: round(q.x), z: round(q.z), fx: round(h.from.x), fz: round(h.from.z), kind: h.kind, n: Math.round(m), side: q.side, king: q.role === 'king' }); if (q.hp <= 0) dead.set(q, h);
+      }
       if (h.by && !BUILT.has(t.role) && t.role !== 'ram' && !t.target && (t.mode !== 'walk' || t.guard)) { t.target = h.by; t.auto = true; if (t.side !== WILD) t.post = { x: t.x, z: t.z }; t.repath = 0; }
       if (t.side !== WILD && t.role !== 'wall') if (t.role === 'king' || this.time - this.alarmAt[t.side] > 8) { if (this.time - this.alarmAt[t.side] > 3) this.emit(t.side, { e: 'alarm', x: round(t.x), z: round(t.z), king: t.role === 'king' }); this.alarmAt[t.side] = this.time; }
-      if (t.hp <= 0) dead.set(t, h);
     }
     this.hits = [];
     const lost: Side[] = [];
@@ -583,6 +583,8 @@ export class Sim {
     }
     if (lost.length) this.defeat(lost, 'king');
   }
+  /** Who really feels a blow of `n` against `t`, and how much of it. */
+  protected parry(t: Unit, n: number): [Unit, number][] { return [[t, n]]; }
   /** Kings have fallen, or players gave up. The match ends when one team is left; until then their kingdoms crumble and the others play on. */
   defeat(lost: Side[], reason: 'king' | 'zone' | 'left' | 'surrender') {
     if (this.over) return; useMap(this.map); lost = lost.filter((s) => !this.out[s]); if (!lost.length) return; for (const s of lost) this.out[s] = true;
@@ -706,7 +708,7 @@ export class Sim {
     };
   }
   /** What only some modes have. */
-  protected more(_: Side): Pick<Snapshot, 'folk' | 'standing' | 'people' | 'free'> & { stock?: Stock; teams?: number[]; traitors?: Side[]; offers?: Offer[]; flow?: Record<Goods, number>; card?: Card | null } { return { folk: [], standing: [], people: 0, free: 0 }; }
+  protected more(_: Side): Pick<Snapshot, 'folk' | 'standing' | 'people' | 'free'> & { stock?: Stock; teams?: number[]; traitors?: Side[]; offers?: Offer[]; flow?: Record<Goods, number>; card?: Card | null; dogs?: Foe[] } { return { folk: [], standing: [], people: 0, free: 0 }; }
 }
 
 export const share = (u: Unit) => round(Math.max(0, u.hp) / maxHp(u));

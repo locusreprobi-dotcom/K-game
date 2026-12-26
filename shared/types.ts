@@ -2,11 +2,11 @@
 export type Side = 0 | 1 | 2 | 3;
 /** How a player dresses his people. Looks only. `queen` puts a queen in the place of the king. */
 export interface Look { skin: number; trim: number; hair: number; extra: number; queen: boolean }
-export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower' | 'wall' | 'trap' | 'wolf' | 'troll' | 'gate' | 'barracks' | 'cottage' | 'house' | 'lair' | 'ram' | 'hut' | 'farm' | 'quarry' | 'mill' | 'bakery' | 'archer' | 'ladder';
+export type Role = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'tower' | 'wall' | 'trap' | 'wolf' | 'troll' | 'gate' | 'barracks' | 'cottage' | 'house' | 'lair' | 'ram' | 'hut' | 'farm' | 'quarry' | 'mill' | 'bakery' | 'archer' | 'ladder' | 'playground' | 'dog';
 export type Boon = 'might' | 'swift' | 'sight';
 export type Buyable = 'peasant' | 'knight' | 'thief' | 'witch' | 'ram' | 'archer' | 'ladder';
 /** What can be put up in one place. */
-export type Build = 'tower' | 'trap' | 'gate' | 'barracks' | 'cottage' | 'hut' | 'farm' | 'quarry' | 'mill' | 'bakery';
+export type Build = 'tower' | 'trap' | 'gate' | 'barracks' | 'cottage' | 'hut' | 'farm' | 'quarry' | 'mill' | 'bakery' | 'playground';
 /** `hoods`: find the hidden king. `siege`: build a stronghold and take the other one. */
 export type GameMode = 'hoods' | 'siege';
 /** Who commands the bot of the stronghold mode. */
@@ -72,7 +72,7 @@ export interface MyUnit extends P {
 /** What a player may know about a rival unit. `role` and `hp` exist only while it is unmasked. */
 export interface Foe extends P { id: string; side: Side; mode: Mode; masked: boolean; load: Goods | null; role?: Role; hp?: number; vet?: boolean; high?: boolean }
 /** `key` is what an attack order names. `built` and `up` run from 0 to 1; `up` is null unless an upgrade is under way. */
-export interface TowerView extends P { kind: Build | 'wall'; rot: number; key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null; /** A rival ladder leans on this wall. */ ladder?: boolean; /** Own workplaces: how many work there, and how many could. */ crew?: [number, number]; /** Own workplaces: what the people there wait for. For woodcutters that is `wood`: no tree is left. */ lack?: Goods }
+export interface TowerView extends P { kind: Build | 'wall'; rot: number; key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null; /** A rival ladder leans on this wall. */ ladder?: boolean; /** Own workplaces: how many work there, and how many could. */ crew?: [number, number]; /** Own workplaces: what the people there wait for. For woodcutters that is `wood`: no tree is left. */ lack?: Goods; /** Playgrounds: how many small dachshunds are at play, and how many are in bed with their wounds. */ pups?: [number, number] }
 /** A rival footprint. Golden ones belong to a king, or to someone who pretends. */
 export interface Print extends P { a: number; king: boolean; age: number }
 
@@ -107,6 +107,8 @@ export type GameEvent =
   /** Goods changed hands with `with`. `asked` is true for the side that proposed it. */
   | { e: 'deal'; with: Side; gave: Bag; got: Bag; asked: boolean }
   | { e: 'fate'; news: FateNews; who: Side }
+  /** The dachshunds of `side` ran out to defend their ruler, were all beaten, or went back to play. */
+  | { e: 'pack'; side: Side; now: 'out' | 'down' | 'home' }
   | { e: 'refused'; by: Side; kind: 'trade' | 'pact' }
   | { e: 'pact'; a: Side; b: Side }
   /** `by` left his allies, and `n` of his soldiers went over to `heir`. */
@@ -144,6 +146,8 @@ export interface Snapshot {
   teams?: number[]; traitors?: Side[]; offers?: Offer[];
   /** Siege only: how much of each kind of goods comes in or goes out in a minute, without purchases. */
   flow?: Record<Goods, number>;
+  /** Siege only: own and allied dachshunds that are out defending their ruler. Those of rivals are among `foes`. */
+  dogs?: Foe[];
   /** Siege only: the question the advisor asks this side right now. */
   card?: Card | null;
 }
