@@ -10,6 +10,8 @@ import { C, Geo, TEAM, U, painted, unpaint, duskify, solidMat, wear } from './ge
 import { buildNature, type Woods } from './nature.ts';
 import { Fauna } from './beasts.ts';
 import { Dogs } from './dachshund.ts';
+import { Birds } from './birds.ts';
+import { Breeze, gustAt } from './breeze.ts';
 import { buildForts } from './fort.ts';
 import { Stands } from './strong.ts';
 import { Wonders } from './wonders.ts';
@@ -46,7 +48,7 @@ export class Stage {
   clock = 0;
   private sun = new THREE.DirectionalLight('#ffe0b4', 2.5); private hemi = new THREE.HemisphereLight('#cfe2ff', '#a39a72', 2.1); private skyMat!: THREE.ShaderMaterial; private post!: Post; private day = 0;
   private vis = new Float32Array(VW * VH); private visTex: THREE.DataTexture; private visGoal = new Float32Array(VW * VH);
-  private flags: { cloth: THREE.Mesh; base: THREE.Mesh; mats: THREE.MeshLambertMaterial; y: number }[] = [];
+  private flags: { cloth: THREE.Mesh; base: THREE.Mesh; mats: THREE.MeshLambertMaterial; y: number; phase: number }[] = [];
   private quality: Quality = 'medium'; woods!: Woods; private cloth!: THREE.MeshLambertMaterial[];
   sky2 = new Sky(); weather: Weather = 'sun'; private thick = 0; private haze = new THREE.Color('#dfe3e0');
   private ray = new THREE.Raycaster(); private v = new THREE.Vector3();
@@ -67,16 +69,16 @@ export class Stage {
   map: MapId = MAP; private scenery = new THREE.Group(); private paint: [number, number] = [0, 0]; stands: Stands | null = null;
   /** Draws another land. Takes a second or two, so it happens behind a curtain. */
   setMap(id: MapId) {
-    if (id === this.map) { useMap(id); return; } useMap(id); this.map = id; const q = this.quality; this.fauna.dispose(); this.dogs.dispose(); this.life.dispose(); this.wonders.clear(); this.scene.remove(this.scenery);
+    if (id === this.map) { useMap(id); return; } useMap(id); this.map = id; const q = this.quality; this.fauna.dispose(); this.birds.dispose(); this.dogs.dispose(); this.life.dispose(); this.wonders.clear(); this.scene.remove(this.scenery);
     const mats = new Set<THREE.Material>(); this.scenery.traverse((o) => { const m = o as THREE.Mesh; if (!m.geometry) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) mats.add(k); (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose(); }); for (const m of mats) m.dispose();
     unpaint(this.paint[0], this.paint[1]); this.flags = []; this.scenery = new THREE.Group(); this.vis.fill(0); this.visGoal.fill(0); this.build(); this.setQuality(q); this.fx.warm();
   }
   private build() {
     const s = this.scenery, from = painted(); this.scene.add(s); this.sea = new Sea(); const details = buildDetails(); s.add(buildTerrain(), this.sea.group, details.group, this.moths.mesh); MAX = { valley: 440, realm: 680, glen: 620, crown: 840 }[MAP]; const b = buildBuildings(); this.stands = null; if (OPEN) { this.stands = new Stands(b); s.add(this.stands.group); this.forts = CASTLES.map(() => []); } else { const forts = buildForts(); this.forts = forts.tiers; s.add(forts.group); }
-    this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); this.dogs = new Dogs(); this.life = new Life(); s.add(this.wonders.group); const n = buildNature(b.glows, details.footprints), vill = buildVillages(); this.woods = n.woods; this.lush = n.lush; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
+    this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); this.dogs = new Dogs(); this.life = new Life(); s.add(this.wonders.group); const n = buildNature(b.glows, details.footprints), vill = buildVillages(); this.woods = n.woods; this.birds = new Birds(n.woods); this.birds.show(); this.breeze = new Breeze(); s.add(this.breeze.mesh); this.lush = n.lush; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
     this.fx = new Effects(b, b.glows, this.gameTime); s.add(this.fx.group); this.buildFlags(); this.paint = [from, painted()];
   }
-  private sea!: Sea; private moths = new Butterflies(); private lush!: THREE.Group; wonders!: Wonders; fauna!: Fauna; dogs!: Dogs; life!: Life; danger: (hamlet: number) => boolean = () => false; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
+  private sea!: Sea; private moths = new Butterflies(); private lush!: THREE.Group; wonders!: Wonders; fauna!: Fauna; dogs!: Dogs; life!: Life; birds!: Birds; breeze!: Breeze; /** Do people fight in the picture? Then the background keeps still. */ brawl: () => boolean = () => false; danger: (hamlet: number) => boolean = () => false; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
   /** Shows the additions of a castle up to its level. */
   setFort(side: Side, level: number) { this.forts[side]?.forEach((t, i) => { t.visible = i < level; }); }
   private sky() {
@@ -91,7 +93,7 @@ export class Stage {
       const geo = new THREE.PlaneGeometry(2.9, 1.7, 7, 2).translate(1.5, 0, 0), mat = duskify(new THREE.MeshLambertMaterial({ color: '#d8cfc0', side: THREE.DoubleSide, flatShading: true }));
       const cloth = new THREE.Mesh(geo, mat); cloth.position.set(h.x, y + 6.4, h.z); cloth.castShadow = true;
       const base = new THREE.Mesh(new THREE.RingGeometry(CFG.captureRadius - 0.16, CFG.captureRadius + 0.16, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d8cfc0', transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false })); base.position.set(h.x, y + 0.3, h.z); base.renderOrder = 2;
-      this.scenery.add(pole, cloth, base); this.flags.push({ cloth, base, mats: mat, y: y + 6.4 });
+      this.scenery.add(pole, cloth, base); this.flags.push({ cloth, base, mats: mat, y: y + 6.4, phase: 0 });
     });
   }
   /** Dresses both sides. Scenery is repainted, people are dressed anew. */
@@ -202,10 +204,12 @@ export class Stage {
     if (changed) this.visTex.needsUpdate = true;
     this.flags.forEach((fl, i) => {
       const y = fl.cloth.userData.y ?? fl.y; fl.cloth.position.y += (y - fl.cloth.position.y) * Math.min(1, dt * 7);
-      const p = fl.cloth.geometry.attributes.position; for (let n = 0; n < p.count; n++) { const px = p.getX(n); p.setZ(n, Math.sin(px * 1.9 - U.uTime.value * 4 + i) * 0.13 * px); } p.needsUpdate = true;
+      // A gust stretches the cloth and makes it flutter fast instead of rolling.
+      const g = gustAt(fl.cloth.position.x, fl.cloth.position.z), p = fl.cloth.geometry.attributes.position; fl.phase += dt * (4 + g * 11); for (let n = 0; n < p.count; n++) { const px = p.getX(n); p.setZ(n, Math.sin(px * (1.9 + g * 0.9) - fl.phase + i) * 0.13 * (1 - g * 0.62) * px); } p.needsUpdate = true; fl.cloth.rotation.y = -Math.atan2(U.uGust.value.y, U.uGust.value.x) * g * 0.7; fl.cloth.rotation.z = -0.05 + g * 0.08; fl.cloth.scale.x = 1 + g * 0.05;
     });
     const sky = this.tune.weather ?? this.weather; this.sky2.update(dt, sky); if (this.bare) U.uFull.value = 1; const gl = U.uGloom.value; this.sun.intensity = (3.5 - this.day * 1.45) * (1 - gl * 0.3) * this.tune.sun;
     this.thick += ((sky === 'fog' ? 1 : sky === 'sun' ? 0 : 0.3) - this.thick) * Math.min(1, dt * 0.7); this.haze.copy(HAZE[0]).lerp(HAZE[1], this.day).lerp(HAZE[2], gl * 0.75);
+    const calm = this.brawl(), rich = this.quality !== 'low'; this.breeze.update(dt, c, calm, rich); this.birds.update(dt, this.folk, c, calm, rich);
     this.fx.face.copy(this.camera.quaternion); this.fx.update(dt, c.d); this.woods.update(dt); this.moths.update(dt, U.uTime.value, c); this.sea.update(dt, U.uTime.value, c); this.wonders.update(dt); this.stands?.update(dt); this.dogs.update(dt, c, this.folk); this.life.update(dt, this.folk, c, this.danger); this.fauna.update(dt, this.folk, c, U.uTime.value);
   }
   private nth = 0;

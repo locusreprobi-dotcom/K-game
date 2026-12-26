@@ -53,6 +53,8 @@ export class Sfx {
   shot(vol: number, magic: boolean) { if (magic) this.play('fire', vol * 0.24); else this.play('bow', vol * 0.17); }
   fall(vol: number) { this.play('heavy', vol * 0.26); }
   chop(vol: number) { this.play('axe', vol * 0.085); }
+  /** Birds leave a tree. */
+  flutter(vol: number) { this.play('crows', vol * 0.05, 1.25); }
   tree(vol: number) { this.play('treefall', vol * 0.22); this.play('crows', vol * 0.07); }
   /** Buildings, walls and siege works coming down. */
   crash(vol: number) { this.play('collapse', vol * 0.32); }

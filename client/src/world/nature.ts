@@ -121,6 +121,9 @@ export class Woods {
   /** The standing tree of a forest closest to somebody, leaving out those that others work at. */
   near(p: { x: number; z: number }, taken: Set<number>) { let b = -1, bd = Infinity; this.trees.forEach((q, i) => { if (q.down || q.t < 1 || taken.has(i)) return; const d = dist(q, p); if (d < bd) { bd = d; b = i; } }); return b; }
   at(i: number) { return this.trees[i] ?? null; }
+  get count() { return this.trees.length; }
+  /** The tip of a tree, and `w`, how wide its crown is. */
+  top(i: number): (THREE.Vector3 & { w: number }) | null { const q = this.trees[i]; if (!q) return null; const g = q.m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox!, v = new THREE.Vector3(0, b.max.y * 0.97, 0).applyMatrix4(q.full); return Object.assign(v, { w: (b.max.x - b.min.x) * 0.5 * q.full.getMaxScaleOnAxis() }); }
   stands(i: number) { return i >= 0 && !!this.trees[i] && !this.trees[i].down; }
   private hits = new Map<number, number>();
   /** An axe has struck: the crown trembles. */
@@ -160,7 +163,7 @@ export function buildNature(glows: Glow[], footprints: Footprint[] = []): { grou
 
   paintGround(spots.map((p) => ({ x: p.x, z: p.z, s: 1 })));
   const grassMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.014, grass: true, rooted: { ground: groundTexture, top: 0.5, keep: 0.72 } }), stoneMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true }), { rooted: { ground: groundTexture, top: 0.55, keep: 0.72 } });
-  const leafMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.014 });
+  const leafMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.014 }), cropMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.014, crop: true });
   const place = (geo: THREE.BufferGeometry, mat: THREE.Material, list: { x: number; z: number; s: number; y?: number; c?: string; rot?: number }[], shadow = true, trees = false, to = group, farDist = 1e9, low: THREE.BufferGeometry | null = null, sink = 0.12) => {
     // Split by area for culling.
     const cells = new Map<string, typeof list>();
@@ -253,20 +256,20 @@ export function buildNature(glows: Glow[], footprints: Footprint[] = []): { grou
   place(dock.build(), leafMat, scatter(620 * AREA, (x, z) => lawn(x, z, 3, 0.1), () => 0.8 + r() * 0.8), false, false, group, 170, null, 0.01);
   // Dry things for dry lands, heather for the heath, frozen blades for the snow.
   const heather = new Geo(59); for (let i = 0; i < 8; i++) { const a = i * 2.4, d = 0.1 + (i / 8) * 0.34, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.34 + (i % 3) * 0.09; heather.box(0.025, h, 0.025, '#6a5a44', x, h / 2, z, [s2(a) * 0.25, 0, -Math.cos(a) * 0.25]); heather.loft([[x * 1.1, h * 0.45, z * 1.1, 0.05], [x * 1.3, h * 0.8, z * 1.3, 0.075], [x * 1.45, h * 1.2, z * 1.45, 0.012]], 5, ['#b06fa8', '#c48abc', '#9a5f9c'][i % 3]); }
-  place(heather.build(), leafMat, scatter(1500 * AREA, (x, z) => biomeAt({ x, z }) === 'heath' && drift(x, z, 4) > -0.1 && open({ x, z }), () => 0.8 + r() * 0.8), false, false, group, 200, null, 0.04);
-  const straw = sheaf(62, 8, 0.3, 0.9).build(); place(straw, leafMat, scatter(520 * AREA, (x, z) => biomeAt({ x, z }) === 'desert' && drift(x, z, 6) > 0.05 && open({ x, z }), () => 0.7 + r() * 0.7, () => (r() > 0.5 ? '#c9a662' : '#b8955a')), false, false, group, 200, null, 0.04);
-  place(straw, leafMat, scatter(420 * AREA, (x, z) => biomeAt({ x, z }) === 'snow' && drift(x, z, 7) > 0.1 && open({ x, z }), () => 0.5 + r() * 0.5, () => (r() > 0.5 ? '#c9d8dc' : '#a8b4a8')), false, false, group, 200, null, 0.04);
+  place(heather.build(), cropMat, scatter(1500 * AREA, (x, z) => biomeAt({ x, z }) === 'heath' && drift(x, z, 4) > -0.1 && open({ x, z }), () => 0.8 + r() * 0.8), false, false, group, 200, null, 0.04);
+  const straw = sheaf(62, 8, 0.3, 0.9).build(); place(straw, cropMat, scatter(520 * AREA, (x, z) => biomeAt({ x, z }) === 'desert' && drift(x, z, 6) > 0.05 && open({ x, z }), () => 0.7 + r() * 0.7, () => (r() > 0.5 ? '#c9a662' : '#b8955a')), false, false, group, 200, null, 0.04);
+  place(straw, cropMat, scatter(420 * AREA, (x, z) => biomeAt({ x, z }) === 'snow' && drift(x, z, 7) > 0.1 && open({ x, z }), () => 0.5 + r() * 0.5, () => (r() > 0.5 ? '#c9d8dc' : '#a8b4a8')), false, false, group, 200, null, 0.04);
   const reed = new Geo(52); for (let i = 0; i < 6; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.7, h = 1.2 + r() * 0.8; reed.box(0.05, h, 0.05, '#6f8560', x, h / 2, z, [(r() - 0.5) * 0.25, 0, (r() - 0.5) * 0.25]); if (i % 2) reed.cyl(0.08, 0.08, 0.4, 5, C.timber, x, h, z); }
-  place(reed.build(), leafMat, scatter(210 * AREA, (x, z) => { const d = bank({ x, z }); return d > -0.6 && d < 0.7 && !onBridge({ x, z }, 2.5) && clearOf(footprints, { x, z }, 0.6); }, () => 0.8 + r() * 0.5));
+  place(reed.build(), cropMat, scatter(210 * AREA, (x, z) => { const d = bank({ x, z }); return d > -0.6 && d < 0.7 && !onBridge({ x, z }, 2.5) && clearOf(footprints, { x, z }, 0.6); }, () => 0.8 + r() * 0.5));
 
   // Flowers in the meadows and ripe wheat in the fields.
   const petal = (col: string, seed: number) => { const g = new Geo(seed); for (let i = 0; i < 4; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9, h = 0.35 + r() * 0.3; g.box(0.03, h, 0.03, '#7f9d4c', x, h / 2, z); g.cone(0.13, 0.14, 5, col, x, h + 0.03, z, [Math.PI, r(), 0], 0.15); g.ball(0.045, '#ffe9a8', x, h + 0.1, z); } return g.build(); };
   const beds = new Map<string, { x: number; z: number; s: number }[]>();
   for (let i = 0; i < 5800 * AREA; i++) { const x = (r() - 0.5) * (W - 8), z = (r() - 0.5) * (H - 8), p = { x, z }, l = LAND[biomeAt(p)]; if (!l.flowers.length || Math.sin(x * 0.11 + 2) * Math.cos(z * 0.13) + Math.sin((x - z) * 0.05) < 0.35 || !open(p)) continue; const c = l.flowers[Math.sin(x * 0.7 + z * 0.4) > 0.1 ? 0 : 1]; if (!beds.has(c)) beds.set(c, []); beds.get(c)!.push({ x, z, s: 0.95 + r() * 0.6 }); }
-  let n = 70; for (const [c, list] of beds) place(petal(c, n++), leafMat, list, false, false, group, 260, null, 0.04);
+  let n = 70; for (const [c, list] of beds) place(petal(c, n++), cropMat, list, false, false, group, 260, null, 0.04);
   const wheat = new Geo(80); for (let i = 0; i < 9; i++) { const x = (r() - 0.5) * 1.05, z = (r() - 0.5) * 0.5, h = 1.0 + r() * 0.35; wheat.box(0.04, h, 0.04, '#c9a04a', x, h / 2, z, [(r() - 0.5) * 0.16, 0, (r() - 0.5) * 0.16]); wheat.box(0.11, 0.34, 0.11, i % 2 ? '#f0cf72' : '#e2b954', x, h + 0.1, z); }
   const rows: { x: number; z: number; s: number; rot: number }[] = []; for (const q of FIELDS) { const s = Math.sin(q.rot), k = Math.cos(q.rot); for (let i = 0; i * 1.0 < q.w - 0.6; i++) for (let j = 0; j * 1.25 < q.d - 0.4; j++) { if (r() < 0.06) continue; const a = -q.w / 2 + 0.6 + i, b = -q.d / 2 + 0.36 + j * 1.25; rows.push({ x: q.x + a * k + b * s, z: q.z - a * s + b * k, s: 0.92 + r() * 0.24, rot: q.rot }); } }
-  place(wheat.build(), leafMat, rows, false, false, group, 420);
+  place(wheat.build(), cropMat, rows, false, false, group, 420);
 
   // Ultra only: a second, thicker layer of grass, ferns and pebbles. Looks alone; nobody can hide in it.
   const blade = sheaf(53, 10, 0.6, 0.42);

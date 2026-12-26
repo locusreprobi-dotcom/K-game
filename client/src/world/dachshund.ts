@@ -125,7 +125,7 @@ export class Dachshund {
   }
 }
 /** One of the small ones that came out to fight: a quilt in the colours of the kingdom and a kettle helmet. */
-export const defender = (side: Side, id: number) => new Dachshund(COATS[id % COATS.length], 1.05, { side, plain: false, collar: WORN[side].trim, quilt: { main: WORN[side].main, trim: WORN[side].trim }, helm: true });
+export const defender = (side: Side, id: number) => new Dachshund(COATS[id % COATS.length], 1.25, { side, plain: false, collar: WORN[side].trim, quilt: { main: WORN[side].main, trim: WORN[side].trim }, helm: true });
 
 /** One that has a mind of its own: it trots where it is told, and does its tricks there. */
 export class Pet extends Dachshund {

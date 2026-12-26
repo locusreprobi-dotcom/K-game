@@ -6,9 +6,10 @@ import { ladderGeo } from './figure.ts';
 import { WILD, wildGeo, wildPart } from './beasts.ts';
 import { crowd } from './crowd.ts';
 import { KINDS, MOVING, PATCHES, patchAt, WALK, bakeryGeo, barracksGeo, cottageGeo, farmGeo, gateGeo, hutGeo, leafGeo, millGeo, quarryGeo, rampartGeo } from './strong.ts';
+import { gustAt } from './breeze.ts';
 import { Litter, playgroundGeo } from './playground.ts';
 import { brazier, cloth, flag, masonry, slit, spire } from './parts.ts';
-import { C, Geo, ROOF, WORN, glowMat, rng, solidMat } from './geo.ts';
+import { C, Geo, ROOF, U, WORN, glowMat, rng, solidMat } from './geo.ts';
 
 /** One piece of wall lies along local z, `CFG.wall.len` long. Posts overlap, so that corners close. */
 export function wallGeo(side: Side, level: number) {
@@ -74,7 +75,7 @@ export class Piece {
   collapse() { this.fall = 0; this.litter?.dispose(); this.litter = null; }
   update(dt: number) {
     if (this.fall >= 0) { this.fall += dt; this.root.position.y -= dt * 2.6; this.root.rotation.z = this.fall * 0.5; return this.fall < 1.3; }
-    this.gate += ((this.open ? 1 : 0) - this.gate) * Math.min(1, dt * 7); this.t += dt; this.pop = Math.max(0, this.pop - dt * 2.2); this.crops.forEach((c, i) => { this.grown[i] = Math.min(1, this.grown[i] + dt / 34); const now = c.userData.h ?? 1, h = now + (this.grown[i] - now) * Math.min(1, dt * 9); c.userData.h = h; if (this.kindOf === 2) c.visible = h > 0.5; else c.scale.y = h; }); if (this.part) MOVING[this.kind]!.move(this.part, this.t, this.busy); if (this.hull) { const p = this.pop, b = Math.sin(p * Math.PI * 2) * p * 0.09; this.hull.scale.set(1 - b * 0.6, 1 + b, 1 - b * 0.6); if (this.leaf) this.leaf.position.y = this.gate * 3.1; else this.hull.position.y = -this.gate * 2.75; } this.litter?.update(dt, this.near); return true;
+    this.gate += ((this.open ? 1 : 0) - this.gate) * Math.min(1, dt * 7); this.t += dt; this.pop = Math.max(0, this.pop - dt * 2.2); this.crops.forEach((c, i) => { this.grown[i] = Math.min(1, this.grown[i] + dt / 34); const now = c.userData.h ?? 1, h = now + (this.grown[i] - now) * Math.min(1, dt * 9); c.userData.h = h; if (this.kindOf === 2) c.visible = h > 0.5; else { const p = this.root.position, g = gustAt(p.x + (i % 4) * 2 - 3, p.z + Math.floor(i / 4) * 2 - 3), s = g * (1 + Math.sin(this.t * 13 + i) * 0.3); c.scale.y = h * (1 - s * 0.16); c.position.x = s * 0.2 * U.uGust.value.x; c.position.z = s * 0.2 * U.uGust.value.y; } }); if (this.part) MOVING[this.kind]!.move(this.part, this.t, this.busy); if (this.hull) { const p = this.pop, b = Math.sin(p * Math.PI * 2) * p * 0.09; this.hull.scale.set(1 - b * 0.6, 1 + b, 1 - b * 0.6); if (this.leaf) this.leaf.position.y = this.gate * 3.1; else this.hull.position.y = -this.gate * 2.75; } this.litter?.update(dt, this.near); return true;
   }
   dispose() { crowd.people.delete(this); this.litter?.dispose(); this.litter = null; }
 }
