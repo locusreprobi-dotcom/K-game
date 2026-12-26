@@ -1,7 +1,7 @@
 import { CFG } from './config.ts';
 import { useMap, type MapId, DENS, FORESTS, H, PACKS, SHRINES, VILLAGE_R, W, WONDERS, HAMLETS, HOMES, FIELDS, SITES, bank, dist, inSite, roadDist, solid, forestAt, fromCastle, anyCastle, isHome, onBridge, HOME_FIELD, type Site } from './map.ts';
 import { HARD, blocked, cell, clear, findPath, nearestFree, newFence } from './path.ts';
-import type { Blow, Boon, Buyable, EndReason, Foe, GameEvent, Goods, Level, Offer, Mode, MyUnit, Order, P, Print, Role, Side, Snapshot, Stock, Summary, TowerView, Weather } from './types.ts';
+import type { Card, Blow, Boon, Buyable, EndReason, Foe, GameEvent, Goods, Level, Offer, Mode, MyUnit, Order, P, Print, Role, Side, Snapshot, Stock, Summary, TowerView, Weather } from './types.ts';
 
 /** People, beasts and buildings alike: everything that stands somewhere and can be struck. */
 export interface Unit extends P {
@@ -143,7 +143,7 @@ export class Sim {
     if (o.t === 'crown') return this.crown(side, o.id);
     if (o.t === 'upgrade') return this.upgrade(side, o.id);
     if (o.t === 'fort') return this.strengthen(side);
-    if (o.t === 'raze' || o.t === 'man' || o.t === 'offer' || o.t === 'pact' || o.t === 'answer' || o.t === 'betray') return;
+    if (o.t === 'raze' || o.t === 'man' || o.t === 'offer' || o.t === 'pact' || o.t === 'answer' || o.t === 'betray' || o.t === 'choose') return;
     const us = this.mine(side, o.ids);
     if (!us.length) return;
     if (o.t === 'attack') {
@@ -706,7 +706,7 @@ export class Sim {
     };
   }
   /** What only some modes have. */
-  protected more(_: Side): Pick<Snapshot, 'folk' | 'standing' | 'people' | 'free'> & { stock?: Stock; teams?: number[]; traitors?: Side[]; offers?: Offer[] } { return { folk: [], standing: [], people: 0, free: 0 }; }
+  protected more(_: Side): Pick<Snapshot, 'folk' | 'standing' | 'people' | 'free'> & { stock?: Stock; teams?: number[]; traitors?: Side[]; offers?: Offer[]; flow?: Record<Goods, number>; card?: Card | null } { return { folk: [], standing: [], people: 0, free: 0 }; }
 }
 
 export const share = (u: Unit) => round(Math.max(0, u.hp) / maxHp(u));

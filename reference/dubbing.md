@@ -52,6 +52,27 @@ Uprzejmy dworak: suchy meldunek, potem szpila. Głos `sjrOnJlddhIMamZbzwP1`.
 | `knight-mutiny-1` (rycerz) | [angrily, shouting] Dziś sojusznik, jutro my! Do broni! |
 | `knight-mutiny-2` (rycerz) | [shouting] Za honor! Ktoś tu musi go mieć! |
 
+### Dylematy
+
+Te same słowa pokazuje karta (`FATE` w `client/src/text.ts`). Nagrania są tylko po polsku.
+
+| Plik | Kwestia |
+| --- | --- |
+| `fate-merchant-1` | Kupiec sprzedaje kamień za bezcen, panie. Kamień wygląda na nasz. |
+| `fate-refugees-1` | Uchodźcy pod bramą, panie. Głodni, lecz uprzejmi. |
+| `fate-loggers-1` | Drwale żądają przerwy, panie. Drzewa ich popierają. |
+| `fate-cake-1` | Piekarz upiekł tort z twoją podobizną, panie. Podobieństwo jest niefortunne. |
+| `fate-birthday-1` | Rywal ma dziś urodziny, panie. Wypada coś wysłać. |
+| `fate-granary-1` | Rywal zostawił otwarty spichlerz, panie. To pułapka albo cud. |
+| `fate-bet-1` | Zakład, panie. Kto pierwszy zajmie kolejną wioskę, bierze drewno obu stron. |
+| `fate-auction-1` | Wóz kamienia dostanie ten, kto da więcej, panie. Przegrany też płaci. |
+| `fate-cook-1` | Kucharz grozi odejściem do rywala, panie. Zabierze przepisy. |
+| `fate-loan-1` | Rywal pyta, czy pożyczymy mu drewno, panie. Pytał z uśmiechem. |
+| `fate-goat-1` | Cudza koza zjadła nasz sztandar, panie. Skruchy nie okazuje. |
+| `fate-letter-1` | Przejęliśmy list miłosny z zamku rywala, panie. Jest okropny. |
+| `fate-debt-1` | Pora oddać pożyczone drewno, panie. Z odsetkami. |
+| `fate-bill-1` | Przyszedł rachunek za sztandar, panie. Zjadła go nasza koza. |
+
 ## Chłop
 
 Gbur, który wszystko rozumie; mówi też w wioskach. Głos `vqOgeIKbSrqoPlW9oJvu`.

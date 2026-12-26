@@ -19,6 +19,11 @@ export type Stock = Record<'food' | 'wood', number> & { stone?: number; flour?: 
 export type Bag = Partial<Record<Goods, number>>;
 /** Something one kingdom proposed to another. Only the two of them know about it. */
 export interface Offer { id: number; from: Side; to: Side; kind: 'trade' | 'pact'; give: Bag; want: Bag; /** Seconds until it is withdrawn. */ left: number }
+/** A question the advisor asks. `debt` and `bill` only ever follow an answer of somebody else. */
+export type Fate = 'merchant' | 'refugees' | 'loggers' | 'cake' | 'birthday' | 'granary' | 'bet' | 'auction' | 'cook' | 'loan' | 'goat' | 'letter' | 'debt' | 'bill';
+export interface Card { id: number; kind: Fate; /** The kingdom it is about. */ who: Side; left: number }
+/** What came of an answer, one's own or somebody else's. */
+export type FateNews = 'guests' | 'gift' | 'empty' | 'robbed' | 'loot' | 'caught' | 'captives' | 'warned' | 'thanks' | 'betOn' | 'betOff' | 'betWon' | 'betLost' | 'bidWon' | 'bidLost' | 'bidTie' | 'cook' | 'lent' | 'noLoan' | 'repaid' | 'unpaid' | 'goat' | 'paid' | 'unpaidBill' | 'letter' | 'readout' | 'quit' | 'shunned' | 'alone';
 export type Mode = 'idle' | 'walk' | 'fight' | 'work';
 /** How hard a side has it: easier, even or harder. See `CFG.handicap`. */
 export type Level = 'light' | 'even' | 'heavy';
@@ -51,6 +56,8 @@ export type Order =
   /** Propose an alliance. */
   | { t: 'pact'; to: Side }
   | { t: 'answer'; id: number; yes: boolean }
+  /** Answer the advisor: the first or the second way. */
+  | { t: 'choose'; id: number; pick: 0 | 1 }
   /** Leave the own allies. */
   | { t: 'betray' };
 
@@ -65,7 +72,7 @@ export interface MyUnit extends P {
 /** What a player may know about a rival unit. `role` and `hp` exist only while it is unmasked. */
 export interface Foe extends P { id: string; side: Side; mode: Mode; masked: boolean; load: Goods | null; role?: Role; hp?: number; vet?: boolean; high?: boolean }
 /** `key` is what an attack order names. `built` and `up` run from 0 to 1; `up` is null unless an upgrade is under way. */
-export interface TowerView extends P { kind: Build | 'wall'; rot: number; key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null; /** A rival ladder leans on this wall. */ ladder?: boolean; /** Own workplaces: how many work there, and how many could. */ crew?: [number, number] }
+export interface TowerView extends P { kind: Build | 'wall'; rot: number; key: string; id: number | null; side: Side; level: number; hp: number; built: number; up: number | null; /** A rival ladder leans on this wall. */ ladder?: boolean; /** Own workplaces: how many work there, and how many could. */ crew?: [number, number]; /** Own workplaces: what the people there wait for. For woodcutters that is `wood`: no tree is left. */ lack?: Goods }
 /** A rival footprint. Golden ones belong to a king, or to someone who pretends. */
 export interface Print extends P { a: number; king: boolean; age: number }
 
@@ -99,11 +106,12 @@ export type GameEvent =
   | { e: 'offer'; from: Side; kind: 'trade' | 'pact' }
   /** Goods changed hands with `with`. `asked` is true for the side that proposed it. */
   | { e: 'deal'; with: Side; gave: Bag; got: Bag; asked: boolean }
+  | { e: 'fate'; news: FateNews; who: Side }
   | { e: 'refused'; by: Side; kind: 'trade' | 'pact' }
   | { e: 'pact'; a: Side; b: Side }
   /** `by` left his allies, and `n` of his soldiers went over to `heir`. */
   | { e: 'betrayed'; by: Side; heir: Side; n: number; was: Side[] }
-  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' | 'barracks' | 'hands' };
+  | { e: 'denied'; why: Goods | 'limit' | 'place' | 'many' | 'barracks' | 'hands' | 'shunned' };
 
 /** A villager who works for the player on his own. */
 export interface Folk extends P { id: number; mode: Mode; hp: number; load: Goods | null }
@@ -134,6 +142,10 @@ export interface Snapshot {
   people: number; free: number;
   /** Siege only: the team of every side right now, who has ever broken an alliance, and offers from and to this side. */
   teams?: number[]; traitors?: Side[]; offers?: Offer[];
+  /** Siege only: how much of each kind of goods comes in or goes out in a minute, without purchases. */
+  flow?: Record<Goods, number>;
+  /** Siege only: the question the advisor asks this side right now. */
+  card?: Card | null;
 }
 
 export type EndReason = 'king' | 'zone' | 'hamlets' | 'goods' | 'draw' | 'left' | 'surrender';

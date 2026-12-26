@@ -72,6 +72,11 @@ test('wheat becomes flour, flour becomes bread, and soldiers cost bread', () => 
   assert.deepEqual([...loads].sort(), ['bread', 'flour', 'food']); assert.ok(bread >= S.jobs.bakery.load * 2, `only ${bread}`); s.order(0, { t: 'buy', role: 'knight' }); assert.equal(s.queue[0].length, 1); assert.ok(s.stock[0].bread! <= bread - S.hire.knight.bread!);
 });
 
+test('the owner sees his income and what a workplace waits for', () => {
+  const s = world(['king', 'peasant', 'peasant']), g = GRANARIES[0]; s.stock[0] = { food: 20, wood: 400, stone: 0, flour: 0, bread: 0 }; s.order(0, { t: 'build', what: 'mill', ids: [], x: g.x, z: g.z - 12 }); run(s, 25); const mill = (k: 0 | 1) => s.view(k).towers.find((t) => t.kind === 'mill'); assert.equal(mill(0)!.lack, 'food'); assert.equal(s.view(0).flow!.flour, 0);
+  s.stock[0].food = 300; run(s, 60); assert.equal(mill(0)!.lack, undefined); assert.ok(s.view(0).flow!.flour > 5); assert.ok(s.view(0).flow!.food < -10); assert.equal(s.view(1).flow!.flour, 0); assert.equal(mill(1), undefined);
+});
+
 test('every further hut costs more', () => {
   const s = world(), spent = () => 2000 - s.stock[0].wood; s.order(0, { t: 'build', what: 'hut', ids: [], x: -140, z: -136 }); const a = spent(); s.order(0, { t: 'build', what: 'hut', ids: [], x: -128, z: -136 }); assert.equal(a, S.cost.hut.wood); assert.equal(spent() - a, S.cost.hut.wood + S.dearer.hut!);
 });

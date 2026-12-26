@@ -27,6 +27,7 @@ function order(o: any): Order | null {
     case 'offer': { const give = bag(o.give), want = bag(o.want); return seat(o.to) && give && want && Object.keys(give).length + Object.keys(want).length ? { t: 'offer', to: o.to as 0, give, want } : null; }
     case 'pact': return seat(o.to) ? { t: 'pact', to: o.to as 0 } : null;
     case 'answer': return ids([o.id]) ? { t: 'answer', id: o.id, yes: o.yes === true } : null;
+    case 'choose': return ids([o.id]) && (o.pick === 0 || o.pick === 1) ? { t: 'choose', id: o.id, pick: o.pick } : null;
     case 'betray': return { t: 'betray' };
     case 'raze': return ids([o.id]) ? { t: 'raze', id: o.id } : null;
     case 'crown': return ids([o.id]) ? { t: 'crown', id: o.id } : null;

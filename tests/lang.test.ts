@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { EN } from '../client/src/en.ts';
 
-const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/, SCREENS = ['game', 'hud', 'screens', 'main', 'debug', 'skins', 'parley'];
+const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/, SCREENS = ['game', 'hud', 'screens', 'main', 'debug', 'skins', 'parley', 'forge'];
 const read = (f: string) => readFileSync(new URL(`../client/src/${f}.ts`, import.meta.url), 'utf8').replace(/^\s*(\/\/|\/?\*).*$/gm, '');
 const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
 
@@ -24,5 +24,5 @@ test('names in braces survive the translation', () => { for (const [pl, en] of O
 test('Polish is the default and every table is translated', async () => {
   const pl = await import('../client/src/text.ts'); assert.equal(pl.ROLE.king, 'Król');
   // Every sentence of the tables must be a key, including those without Polish letters.
-  const walk = (v: unknown): void => { if (typeof v === 'string') { if (!v.startsWith('#')) assert.ok(v in EN, v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); }; walk({ ...pl, BOON_COLOR: 0 });
+  const walk = (v: unknown): void => { if (typeof v === 'string') { if (v && !v.startsWith('#')) assert.ok(v in EN, v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); }; walk({ ...pl, BOON_COLOR: 0 });
 });

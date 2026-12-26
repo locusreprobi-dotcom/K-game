@@ -1,6 +1,6 @@
 import { table } from './lang.ts';
 import { MAP } from '../../shared/map.ts';
-import type { GameMode, Boon, EndReason, Role } from '../../shared/types.ts';
+import type { Fate, FateNews, GameMode, Boon, EndReason, Role } from '../../shared/types.ts';
 
 /** Every sentence the players read. */
 export const ROLE: Record<Role, string> = table({ king: 'Król', knight: 'Rycerz', thief: 'Szpieg', witch: 'Wiedźma', peasant: 'Chłop', tower: 'Strażnica', wall: 'Mur', trap: 'Wilczy dół', wolf: 'Dziki zwierz', troll: 'Troll', gate: 'Brama', barracks: 'Koszary', cottage: 'Chata', house: 'Dom', lair: 'Jaskinia bestii', ram: 'Taran', hut: 'Chata drwala', farm: 'Farma', quarry: 'Kamieniołom', mill: 'Młyn', bakery: 'Piekarnia', archer: 'Łucznik', ladder: 'Drabina' });
@@ -21,7 +21,30 @@ const REALM = table(['Wrzosowa Wioska', 'Jesienna Wioska', 'Śnieżna Wioska', '
 const CROWN = table(['Lipowa Wioska', 'Śnieżna Wioska', 'Palmowa Wioska', 'Jesienna Wioska', 'Dębowe Pole', 'Lodowe Pole', 'Gliniane Pole', 'Klonowe Pole']);
 export const hamlet = (i: number) => (MAP === 'realm' ? REALM : MAP === 'crown' ? CROWN : MAP === 'glen' ? [...CROWN.slice(0, 4), 'Wyspa', ...CROWN.slice(4)] : HAMLET)[i];
 const HAMLET = table(['Lipowa Wioska', 'Wyspa', 'Gliniana Wioska', 'Śnieżna Wioska', 'Bagienna Wioska', 'Lodowy Przysiółek', 'Olchowy Przysiółek']);
-export const DENIED = table({ food: 'Za mało zboża', wood: 'Za mało drewna', limit: 'Brak miejsca dla ludzi', barracks: 'Najpierw postaw koszary', stone: 'Za mało kamienia', flour: 'Za mało mąki', bread: 'Za mało chleba. Potrzebny młyn i piekarnia', hands: 'Brak wolnych ludzi. Postaw chatę', place: 'Tu nie można budować', many: 'Więcej już nie można' });
+/** Questions of the advisor, read by him word for word, and the two ways to answer. */
+export const FATE: Record<Fate, [string, string, string]> = table({
+  merchant: ['Kupiec sprzedaje kamień za bezcen, panie. Kamień wygląda na nasz.', 'Kup', 'Zatrzymaj kupca'], refugees: ['Uchodźcy pod bramą, panie. Głodni, lecz uprzejmi.', 'Wpuść', 'Odpraw'], loggers: ['Drwale żądają przerwy, panie. Drzewa ich popierają.', 'Niech odpoczną', 'Do pracy'],
+  cake: ['Piekarz upiekł tort z twoją podobizną, panie. Podobieństwo jest niefortunne.', 'Zjedz', 'Oddaj wojsku'], birthday: ['Rywal ma dziś urodziny, panie. Wypada coś wysłać.', 'Wyślij chleb', 'Wyślij pustą skrzynię'], granary: ['Rywal zostawił otwarty spichlerz, panie. To pułapka albo cud.', 'Okradnij', 'Uprzedź go'],
+  bet: ['Zakład, panie. Kto pierwszy zajmie kolejną wioskę, bierze drewno obu stron.', 'Przyjmij', 'Odmów'], auction: ['Wóz kamienia dostanie ten, kto da więcej, panie. Przegrany też płaci.', 'Licytuj wysoko', 'Licytuj nisko'], cook: ['Kucharz grozi odejściem do rywala, panie. Zabierze przepisy.', 'Daj podwyżkę', 'Droga wolna'],
+  loan: ['Rywal pyta, czy pożyczymy mu drewno, panie. Pytał z uśmiechem.', 'Pożycz', 'Odmów'], goat: ['Cudza koza zjadła nasz sztandar, panie. Skruchy nie okazuje.', 'Zatrzymaj kozę', 'Wystaw rachunek'], letter: ['Przejęliśmy list miłosny z zamku rywala, panie. Jest okropny.', 'Odeślij', 'Odczytaj na rynku'],
+  debt: ['Pora oddać pożyczone drewno, panie. Z odsetkami.', 'Oddaj', 'Zapomnij o tym'], bill: ['Przyszedł rachunek za sztandar, panie. Zjadła go nasza koza.', 'Zapłać', 'Odmów'],
+});
+/** What an answer brings besides goods, where that is no secret. */
+export const FATE_NOTE: Partial<Record<Fate, [string, string]>> = table({
+  merchant: ['', 'handel ustanie na 5 minut'], refugees: ['+6 ludzi', 'pójdą do rywala'], loggers: ['przerwa, potem szybsza praca', 'dwóch może odejść'], cake: ['władca wraca do zdrowia', 'wojsko bije mocniej'], granary: ['pół na pół', ''], bet: ['kto pierwszy', ''], auction: ['', 'jeśli rywal nie da więcej'], cook: ['', 'zyska rywal'], loan: ['zwróci więcej albo wcale', ''], letter: ['', 'wojsko bije mocniej'],
+});
+export const FATE_NEWS: Record<FateNews, string> = table({
+  guests: '{name} odprawia uchodźców. Przyszli do nas', gift: '{name} przysyła chleb na Twoje urodziny', empty: '{name} przysyła pustą skrzynię na Twoje urodziny', robbed: '{name} okrada nasz spichlerz', loot: 'Spichlerz okradziony. {name} jeszcze śpi', caught: '{name} łapie naszych złodziei i zatrzymuje ich u siebie', captives: '{name} przysyła złodziei. Zostają u nas', warned: '{name} ostrzega, że nasz spichlerz stoi otworem', thanks: '{name} dziękuje kamieniem',
+  betOn: 'Zakład stoi: {name}', betOff: '{name} boi się zakładu', betWon: 'Zakład wygrany. {name} płaci', betLost: '{name} wygrywa zakład', bidWon: 'Kamień jest nasz. {name} dał mniej', bidLost: '{name} dał więcej i bierze kamień', bidTie: '{name} dał tyle samo. Kupiec odjechał ze wszystkim',
+  cook: 'Kucharz odszedł do nas. {name} zostaje bez obiadu', lent: '{name} pożycza nam drewno', noLoan: '{name} nie pożyczy nam drewna', repaid: '{name} oddaje dług z odsetkami', unpaid: '{name} nie pamięta o żadnym długu', goat: '{name} zatrzymuje naszą kozę', paid: '{name} płaci za sztandar', unpaidBill: '{name} nie płaci za własną kozę',
+  letter: '{name} odsyła nasz list miłosny', readout: '{name} czyta na rynku nasz list: „Twe oczy są jak studnie, obie zamulone”', quit: 'Dwóch drwali odeszło', shunned: 'Kupcy omijają nas przez 5 minut', alone: 'Doradca zdecydował sam',
+});
+/** Each kind of goods: its name, where it comes from and what it is for. */
+export const GOODS: Record<'food' | 'wood' | 'stone' | 'flour' | 'bread', [string, string]> = table({
+  food: ['Zboże', 'Rośnie na farmach. Jedzą je ludzie, a młyn miele z niego mąkę.'], flour: ['Mąka', 'Powstaje w młynie. Piekarnia piecze z niej chleb.'], bread: ['Chleb', 'Powstaje w piekarni. Płacisz nim żołnierzom.'],
+  wood: ['Drewno', 'Ścinają je drwale. Potrzebne do każdej budowy.'], stone: ['Kamień', 'Pochodzi z kamieniołomu. Wzmacnia mury i baszty.'],
+});
+export const DENIED = table({ food: 'Za mało zboża', wood: 'Za mało drewna', limit: 'Brak miejsca dla ludzi', barracks: 'Najpierw postaw koszary', stone: 'Za mało kamienia', flour: 'Za mało mąki', bread: 'Za mało chleba. Potrzebny młyn i piekarnia', hands: 'Brak wolnych ludzi. Postaw chatę', shunned: 'Kupcy omijają nas z daleka', place: 'Tu nie można budować', many: 'Więcej już nie można' });
 export const BOON: Record<Boon, [string, string]> = table({ might: ['Dar siły', 'Twoi ludzie biją mocniej'], swift: ['Dar szybkości', 'Twoi ludzie biegną szybciej'], sight: ['Dar wzroku', 'Widzisz wszystkich w dolinie'] });
 export const BOON_COLOR: Record<Boon, string> = { might: '#ff8a5c', swift: '#7fe0ff', sight: '#ffe27a' };
 /** Why it is over, for the winners and for the others. */

@@ -1,4 +1,4 @@
-import type { Goods, Stock, Buyable } from './types.ts';
+import type { Bag, Fate, Goods, Stock, Buyable } from './types.ts';
 
 /** Every balance number in the game. Distances in metres, times in seconds. */
 export const CFG = {
@@ -109,7 +109,7 @@ export const CFG = {
     jobs: {
       hut: { crew: 1, sec: 6.5, load: 12, makes: 'wood', from: null, take: 0 }, farm: { crew: 2, sec: 8, load: 5, makes: 'food', from: null, take: 0 }, quarry: { crew: 2, sec: 9, load: 9, makes: 'stone', from: null, take: 0 },
       mill: { crew: 1, sec: 6, load: 6, makes: 'flour', from: 'food', take: 12 }, bakery: { crew: 1, sec: 7, load: 8, makes: 'bread', from: 'flour', take: 6 },
-    } as Record<'hut' | 'farm' | 'quarry' | 'mill' | 'bakery', { crew: number; sec: number; load: number; makes: Goods; from: 'food' | 'flour' | null; take: number }>, saw: 4.5, /** The mill leaves this much wheat for the people to eat. */ spare: 40,
+    } as Record<'hut' | 'farm' | 'quarry' | 'mill' | 'bakery', { crew: number; sec: number; load: number; makes: Goods; from: 'food' | 'flour' | null; take: number }>, saw: 4.5, /** Income is averaged over about this many seconds. */ flowOver: 40, /** The mill leaves this much wheat for the people to eat. */ spare: 40,
     /** Somebody new comes to the castle this often while there is room and food. Everybody eats one measure in `eat` seconds; when there is nothing left, people leave. */
     arrive: 9, /** Nobody new comes while this many already wait for something to do. */ waiting: 10, /** People without a place help to build: so many at once, and so much faster with each. */ hands: 2, hand: 0.25, eat: 60, starve: 12,
     /** Seconds until one felled tree of a forest comes back. A forest feeds about one hut for good, so more huts need more forests. */
@@ -134,6 +134,19 @@ export const CFG = {
     lairGift: 25,
     /** Diplomacy: an offer stands this long. Whoever betrays an ally loses his soldiers, who hesitate for `shock` seconds before the first blow. */
     offer: 45, shock: 4,
+    /**
+     * Questions of the advisor. The first comes after `first` seconds, the next ones every `every`; each stands for `stand` seconds, and never during a fight.
+     * For both answers: what it costs and what it brings at once. The rest of what they do is in `Siege.settle`.
+     */
+    fate: {
+      first: [280, 380], every: [420, 540], stand: 30, /** The debt comes due. */ due: 240, /** Merchants stay away. */ shun: 300, rest: 45, haste: [1.5, 180], cheer: 120, folk: 6,
+      cards: {
+        merchant: [{ cost: { food: 40 }, gain: { stone: 60 } }, { cost: {}, gain: { stone: 30 } }], refugees: [{ cost: { food: 50 }, gain: {} }, { cost: {}, gain: {} }], loggers: [{ cost: {}, gain: {} }, { cost: {}, gain: {} }], cake: [{ cost: { bread: 20 }, gain: {} }, { cost: { bread: 20 }, gain: {} }],
+        birthday: [{ cost: { bread: 30 }, gain: {} }, { cost: {}, gain: {} }], granary: [{ cost: {}, gain: { food: 60 } }, { cost: {}, gain: { stone: 20 } }], bet: [{ cost: { wood: 80 }, gain: { wood: 160 } }, { cost: {}, gain: {} }], auction: [{ cost: { food: 80 }, gain: { stone: 80 } }, { cost: { food: 20 }, gain: { stone: 80 } }],
+        cook: [{ cost: { bread: 30 }, gain: {} }, { cost: {}, gain: {} }], loan: [{ cost: { wood: 50 }, gain: {} }, { cost: {}, gain: {} }], goat: [{ cost: {}, gain: { food: 25 } }, { cost: {}, gain: { food: 30 } }], letter: [{ cost: {}, gain: { bread: 20 } }, { cost: {}, gain: {} }],
+        debt: [{ cost: { wood: 70 }, gain: {} }, { cost: {}, gain: {} }], bill: [{ cost: { food: 30 }, gain: {} }, { cost: {}, gain: {} }],
+      } as Record<Fate, [{ cost: Bag; gain: Bag }, { cost: Bag; gain: Bag }]>,
+    },
     /** The keep: so many archers, their damage and range. The king of a stronghold is this many times tougher. */
     archers: 4, arrow: 13, range: 34, sight: 72, kingTough: 3.2, kingToughCrowd: 1.6,
     /** Buildings are seen from this much farther away than people. */ sightHouse: 26,

@@ -50,6 +50,8 @@ export class Warlord {
       if (o.kind === 'pact') { out.push({ t: 'answer', id: o.id, yes: !liar && this.rnd() < (s.time < 60 ? 0.35 : 0.7) }); continue; }
       const spare = (Object.keys(o.want) as Goods[]).every((k) => (st[k] ?? 0) - o.want[k]! >= (k === 'food' ? 40 : 10)); out.push({ t: 'answer', id: o.id, yes: spare && sum(o.give) >= sum(o.want) * (this.foes.includes(o.from) ? (liar ? 1.8 : 1.25) : 0.9) });
     }
+    // Questions of the advisor: whatever comes to his mind, if he can pay for it.
+    if (s.card && s.card.left < CFG.siege.fate.stand - 5 && !this.heard.has(s.card.id)) { this.heard.add(s.card.id); const dear = (Object.entries(CFG.siege.fate.cards[s.card.kind][0].cost) as [Goods, number][]).some(([k, n]) => (st[k] ?? 0) < n * 1.5); out.push({ t: 'choose', id: s.card.id, pick: dear || this.rnd() < 0.5 ? 1 : 0 }); }
     if (!this.ask) this.ask = 200 + this.rnd() * 200; if (s.time < this.ask) return out; this.ask = s.time + 240 + this.rnd() * 240;
     const folk = s.out.map((_, q) => q as Side).filter((q) => q !== this.side && !s.out[q] && !this.kin.includes(q)); if (!folk.length) return out; const to = folk[Math.floor(this.rnd() * folk.length)];
     if (s.teams && allies(this.side, to, s.teams, s.out) && !s.traitors?.includes(to) && this.rnd() < 0.5) { out.push({ t: 'pact', to }); return out; }
