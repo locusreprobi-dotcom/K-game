@@ -102,6 +102,7 @@ const FAR = plant(); coarse = false;
 export class Woods {
   private trees: { x: number; z: number; forest: number; m: THREE.InstancedMesh; i: number; full: THREE.Matrix4; down: boolean; t: number; dir: number }[] = [];
   private known: number[] = FORESTS.map(() => 0); private moving = new Set<number>();
+  /** Every tree of the land, also those that nobody can fell. */ readonly all: { x: number; z: number }[] = [];
   add(x: number, z: number, m: THREE.InstancedMesh, i: number) { const forest = FORESTS.findIndex((f) => dist(f, { x, z }) < f.r + 0.1); if (forest >= 0) this.trees.push({ x, z, forest, m, i, full: new THREE.Matrix4().fromArray(m.instanceMatrix.array, i * 16), down: false, t: 1, dir: x * 7 }); }
   /** Everything small that grows or lies around in the realm. It gives way to buildings and comes back with the next match. */
   /** Patches of small things, and how far away they are still worth drawing. */
@@ -160,6 +161,7 @@ export function buildNature(glows: Glow[], footprints: Footprint[] = []): { grou
     for (let k = 0; k < 1 + Math.floor(r() * 4); k++) { const x = cx + (r() - 0.5) * 8, z = cz + (r() - 0.5) * 8; if (free(x, z, 1) && far(x, z, 3.2)) spots.push({ x, z, kind: any(l.trees) }); }
   }
   for (let i = 0; i < 1150 * AREA; i++) { const x = (r() - 0.5) * (W + 80), z = -H / 2 - 40 + r() * (H + 66); if ((Math.abs(x) > W / 2 - 2 || Math.abs(z) > H / 2 - 2) && shore(x, z) > 7.5 && bank({ x, z }) > 2 && far(x, z, 5) && Math.sin(x * 0.12) + Math.cos(z * 0.15 + x * 0.05) > -0.4) spots.push({ x, z, kind: any(LAND[biomeAt({ x, z })].trees) }); }
+  woods.all.push(...spots.map((p) => ({ x: p.x, z: p.z })));
 
   paintGround(spots.map((p) => ({ x: p.x, z: p.z, s: 1 })));
   const grassMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.014, grass: true, rooted: { ground: groundTexture, top: 0.5, keep: 0.72 } }), stoneMat = duskify(new THREE.MeshLambertMaterial({ vertexColors: true }), { rooted: { ground: groundTexture, top: 0.55, keep: 0.72 } });

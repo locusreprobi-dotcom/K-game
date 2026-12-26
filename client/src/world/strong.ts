@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GRANARIES, HOMES, HOUSES, PACKS, biomeAt } from '../../../shared/map.ts';
 import type { Blow, Goods, Mode, Role, Side } from '../../../shared/types.ts';
 import { WILD, wildGeo, wildPart } from './beasts.ts';
-import { house, type Built } from './buildings.ts';
+import { campfire, house, type Built } from './buildings.ts';
 import { crowd } from './crowd.ts';
 import { gustAt } from './breeze.ts';
 import { PLANK_AT, plankGeo } from './playground.ts';
@@ -185,7 +185,7 @@ export class Stands {
     HOUSES.forEach((h, i) => { const g = new Geo(40 + i), l = new Geo(2), own: Built = { ...out, chimneys: [], glows: [] }; house(own, g, l, h, i); out.chimneys.push(...own.chimneys); add(h.x, h.z, g.ground(0.62, 2.6).build(), l, own.chimneys, [C.stone, C.stoneDark, '#8a6a50'], i); });
     PACKS.forEach((p, i) => { const g = new Geo(1), rock = LAND[biomeAt(p)].rock; void g; const b = lairGeo(rock).build(); b.translate(p.x, height(p.x, p.z) - 0.1, p.z); add(p.x, p.z, b, null, [], [rock, C.stoneDark], 40 + i); });
     // The fire where people without work meet.
-    HOMES.forEach((p, i) => { const g = new Geo(58), l = new Geo(3), z = p.z + 3, y = height(p.x, z); g.at(p.x, y, z, 0, () => { for (let k = 0; k < 9; k++) g.lump(0.3, k % 2 ? C.stone : C.stoneLight, Math.cos(k * 0.698) * 1.05, 0.12, Math.sin(k * 0.698) * 1.05, 0.2, 1, 0.75); g.cyl(0.95, 0.95, 0.06, 10, '#2f2724', 0, 0.05, 0); for (let k = 0; k < 5; k++) g.at(0, 0.3, 0, k * 1.257, () => g.cyl(0.13, 0.13, 1.5, 6, '#5f4433', 0, 0.1, 0.25, [Math.PI / 2 - 0.5, 0, 0])); for (const a of [0.5, 2.6, 4.4]) g.at(Math.cos(a) * 2.6, 0.26, Math.sin(a) * 2.6, -a, () => g.cyl(0.26, 0.26, 1.7, 7, '#7a553c', 0, 0, 0, [Math.PI / 2, 0, 0])); }); void l; const m = new THREE.Mesh(g.build(), mat); m.castShadow = m.receiveShadow = true; this.group.add(m); out.flames.push(new THREE.Vector3(p.x, y + 0.35, z)); out.glows.push({ x: p.x, y: 0, z, r: 5.5, color: '#ff9a4a', k: 0.6 }); });
+    HOMES.forEach((p) => this.group.add(campfire(out, { x: p.x, z: p.z + 3 })));
     GRANARIES.forEach((p, i) => { const g = granaryGeo(ROOF[i], null).build(); g.translate(p.x, height(p.x, p.z), p.z); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; this.group.add(m); });
   }
   hp(i: number) { return this.all[i]?.hp ?? 1; }

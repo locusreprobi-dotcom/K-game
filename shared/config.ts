@@ -13,8 +13,8 @@ export const CFG = {
   strike: { king: 1.3, knight: 1.3, thief: 0.95, witch: 2.8, peasant: 1.4, tower: 1, wall: 1, trap: 1, wolf: 1.1, troll: 2.6, gate: 1, barracks: 1, cottage: 1, house: 1, lair: 1, ram: 2.4, hut: 1, farm: 1, quarry: 1, mill: 1, bakery: 1, archer: 1.7, ladder: 1, playground: 1, dog: 0.9 },
   wind: { king: 0.4, knight: 0.4, thief: 0.25, witch: 0.9, peasant: 0.4, tower: 0.8, wall: 0, trap: 0, wolf: 0.3, troll: 0.8, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 0.7, hut: 0, farm: 0, quarry: 0, mill: 0, bakery: 0, archer: 0.55, ladder: 0, playground: 0, dog: 0.25 },
   sweepEvery: 4, sweepRadius: 4.4, sweepPush: 2.2, fireRadius: 3.4, stab: 2,
-  hp: { king: 320, knight: 175, thief: 110, witch: 95, peasant: 55, tower: 0, wall: 0, trap: 1, wolf: 65, troll: 620, gate: 0, barracks: 700, cottage: 340, house: 320, lair: 480, ram: 420, hut: 220, farm: 200, quarry: 380, mill: 300, bakery: 320, archer: 80, ladder: 170, playground: 260, dog: 150 },
-  dmg: { king: 17, knight: 20, thief: 10, witch: 24, peasant: 5, tower: 0, wall: 0, trap: 0, wolf: 8, troll: 34, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 110, hut: 0, farm: 0, quarry: 0, mill: 0, bakery: 0, archer: 9, ladder: 0, playground: 0, dog: 8 },
+  hp: { king: 320, knight: 175, thief: 110, witch: 95, peasant: 55, tower: 0, wall: 0, trap: 1, wolf: 65, troll: 620, gate: 0, barracks: 700, cottage: 340, house: 320, lair: 480, ram: 420, hut: 220, farm: 200, quarry: 380, mill: 300, bakery: 320, archer: 80, ladder: 170, playground: 260, dog: 60 },
+  dmg: { king: 17, knight: 20, thief: 10, witch: 24, peasant: 5, tower: 0, wall: 0, trap: 0, wolf: 8, troll: 34, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 110, hut: 0, farm: 0, quarry: 0, mill: 0, bakery: 0, archer: 9, ladder: 0, playground: 0, dog: 6 },
   reach: { king: 3.3, knight: 3.3, thief: 3.1, witch: 13, peasant: 3.3, tower: 0, wall: 0, trap: 0, wolf: 3, troll: 4.4, gate: 0, barracks: 0, cottage: 0, house: 0, lair: 0, ram: 4, hut: 0, farm: 0, quarry: 0, mill: 0, bakery: 0, archer: 15, ladder: 3, playground: 0, dog: 2.8 },
   /** Idle fighters attack rivals this close, and give up this far from their post. */
   aggro: 12,
@@ -154,7 +154,7 @@ export const CFG = {
      * They bite rivals within `bite` metres of him and throw themselves in the way from `near`. One that is not beside him after `run` seconds digs a tunnel, `dig` seconds each way.
      * After `calm` quiet seconds they go home. A beaten one needs `heal` seconds in bed, new ones settle in for `fresh`, and only peace counts: nobody comes back during a siege.
      */
-    pack: { dogs: 4, bite: 16, near: 9, run: 5, dig: 0.8, calm: 12, heal: 80, fresh: 6, speed: 1.35 },
+    pack: { dogs: 4, bite: 16, near: 9, run: 5, dig: 0.8, calm: 12, heal: 300, fresh: 6, speed: 1.35 },
     /** Buildings are seen from this much farther away than people. */ sightHouse: 26,
     /**
      * How the lords wage war on normal: seconds before the first march, soldiers for it (`base`, one more every `per` seconds, `top` at most),

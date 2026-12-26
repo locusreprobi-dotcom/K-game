@@ -5,7 +5,7 @@ import { cloth, door, gable, hip, ivy, masonry, pane, slit, spire } from './part
 import { height } from './terrain.ts';
 
 export interface Glow { x: number; y: number; z: number; r: number; color: string; k: number; lamp?: number; /** Shines only in the evening. */ dusk?: boolean }
-export interface Built { group: THREE.Group; flames: THREE.Vector3[]; chimneys: THREE.Vector3[]; glows: Glow[]; wheels: THREE.Object3D[]; banners: THREE.Mesh[]; lampHeads: THREE.Mesh[]; /** Flames that are lit only in the evening. */ torches: Set<THREE.Vector3> }
+export interface Built { group: THREE.Group; flames: THREE.Vector3[]; chimneys: THREE.Vector3[]; glows: Glow[]; wheels: THREE.Object3D[]; banners: THREE.Mesh[]; lampHeads: THREE.Mesh[]; /** Flames that are lit only in the evening. */ torches: Set<THREE.Vector3>; /** Campfires. */ fires: { x: number; z: number }[] }
 
 function tower(g: Geo, r: () => number, x: number, z: number, h: number, w: number) {
   g.at(x, 0, z, 0, () => {
@@ -197,7 +197,7 @@ export function buildVillages(): { group: THREE.Group; cloth: THREE.MeshLambertM
 }
 
 export function buildBuildings(): Built {
-  const out: Built = { group: new THREE.Group(), flames: [], chimneys: [], glows: [], wheels: [], banners: [], lampHeads: [], torches: new Set() };
+  const out: Built = { group: new THREE.Group(), flames: [], chimneys: [], glows: [], wheels: [], banners: [], lampHeads: [], torches: new Set(), fires: [] };
   CASTLES.forEach((_, i) => castle(out, i));
   // Houses of the realm can fall one by one, so `Stands` keeps each as a model of its own.
   const parts = CASTLES.length; if (!OPEN) for (let part = 0; part < parts; part++) {
@@ -218,4 +218,10 @@ export function buildBuildings(): Built {
   });
   const pm = new THREE.Mesh(post.build(), solidMat()); pm.castShadow = true; out.group.add(pm);
   return out;
+}
+
+/** A ring of stones, burning logs and three trunks to sit on. */
+export function campfire(out: Built, p: { x: number; z: number }) {
+  const g = new Geo(58), y = height(p.x, p.z); g.at(p.x, y, p.z, 0, () => { for (let k = 0; k < 9; k++) g.lump(0.3, k % 2 ? C.stone : C.stoneLight, Math.cos(k * 0.698) * 1.05, 0.12, Math.sin(k * 0.698) * 1.05, 0.2, 1, 0.75); g.cyl(0.95, 0.95, 0.06, 10, '#2f2724', 0, 0.05, 0); for (let k = 0; k < 5; k++) g.at(0, 0.3, 0, k * 1.257, () => g.cyl(0.13, 0.13, 1.5, 6, '#5f4433', 0, 0.1, 0.25, [Math.PI / 2 - 0.5, 0, 0])); for (const a of [0.5, 2.6, 4.4]) g.at(Math.cos(a) * 2.6, 0.26, Math.sin(a) * 2.6, -a, () => g.cyl(0.26, 0.26, 1.7, 7, '#7a553c', 0, 0, 0, [Math.PI / 2, 0, 0])); });
+  const m = new THREE.Mesh(g.build(), solidMat()); m.castShadow = m.receiveShadow = true; out.fires.push({ x: p.x, z: p.z }); out.flames.push(new THREE.Vector3(p.x, y + 0.35, p.z)); out.glows.push({ x: p.x, y: 0, z: p.z, r: 5.5, color: '#ff9a4a', k: 0.6 }); return m;
 }
