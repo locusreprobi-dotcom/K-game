@@ -172,6 +172,9 @@ const JOKES: Record<string, Find> = {
     } }; },
 };
 
+/** Within `pad` of the walls of a house: `blocked` lets people come closer to them than a sheet in the wind may. */
+const indoors = (p: P, pad: number) => HOUSES.some((h) => { const x = p.x - h.x, z = p.z - h.z, c = Math.cos(h.rot), s = Math.sin(h.rot); return Math.abs(x * c - z * s) < h.w / 2 + pad && Math.abs(x * s + z * c) < h.d / 2 + pad; });
+
 interface Napper { e: Extra; tree: number; at: P; rot: number; state: 'nap' | 'work' | 'yawn'; t: number; zeds: Prop[] }
 interface Angler { e: Extra; at: P; rot: number; t: number; state: 'wait' | 'bite' | 'pull' | 'look' | 'throw'; line: Prop; float: Prop; stool: Prop; bucket: Prop; catch: Prop; what: THREE.Object3D[]; pole: P; n: number; boot: boolean }
 interface Crow { at: P; prop: Prop; bird: Bird; top: THREE.Vector3; sat: boolean }
@@ -212,7 +215,7 @@ export class Scenes {
     for (const p of spots) { const rot = this.water(p), e = new Extra(p, 2 + this.anglers.length), side = go(p, rot + 1.57, 0.95), pole = go(p, rot, 4.4), line = new Prop(null), float = new Prop(null), stool = new Prop(p), bucket = new Prop(side), got = new Prop(null); line.add('fline', G.line); float.add('ffloat', G.float); stool.add('fstool', G.stool); bucket.add('fbucket', G.bucket); const what = [got.add('ffish', G.fish), got.add('fboot', G.boot)]; got.here = 0; this.anglers.push({ e, at: p, rot, t: rnd(9, 16), state: 'wait', line, float, stool, bucket, catch: got, what, pole, n: 0, boot: false }); }
     FIELDS.forEach((f, i) => { if (this.crows.length > 5) return; const at = [{ x: f.x, z: f.z }, { x: f.x + 2, z: f.z }][i % 2], prop = new Prop(at, -0.1); prop.add('scare', G.scare); prop.full = 1.4; prop.root.rotation.y = 0.35 - (i % 3) * 0.3; const bird = new Bird(3, 2.4); bird.root.visible = false; bird.show(); this.crows.push({ at, prop, bird, top: new THREE.Vector3(at.x, height(at.x, at.z) - 0.1 + 3.04 * 1.4, at.z), sat: false }); });
     // Washing hangs behind the houses, where there is wind and nobody drives.
-    HAMLETS.forEach((h, k) => { for (let i = 0; i < 160; i++) { const a = i * 2.4 + k, p = go(h, a, 11.5 + i * 0.075), rot = [0.25, -0.35, 0.8, -0.9][i % 4], ends = [-2.7, -1.35, 0, 1.35, 2.7].map((m) => ({ x: p.x + Math.cos(rot) * m, z: p.z - Math.sin(rot) * m })); if (ends.every((q) => roomy(q, 0.9) && roadDist(q) > 2.4 && this.bare(q, 0.7)) && this.clearView(p)) { this.lines.push(new Washing(p, rot)); return; } } });
+    HAMLETS.forEach((h, k) => { for (let i = 0; i < 240; i++) { const a = i * 2.4 + k, p = go(h, a, 11.5 + i * 0.05), rot = [0.25, -0.35, 0.8, -0.9][i % 4], ends = [-2.7, -1.35, 0, 1.35, 2.7].map((m) => ({ x: p.x + Math.cos(rot) * m, z: p.z - Math.sin(rot) * m })); if (ends.every((q) => roomy(q, 0.9) && !indoors(q, 1.3) && roadDist(q) > 2.4 && this.bare(q, 0.7)) && this.clearView(p)) { this.lines.push(new Washing(p, rot)); return; } } });
   }
   private water(p: P) { let a = 0, b = 1e9; for (let k = 0; k < 24; k++) { const v = bank(go(p, k * 0.2618, 2.5)); if (v < b) { b = v; a = k * 0.2618; } } return a; }
   private nap(i: number) { const q = this.w.woods.at(i)!; const at = { x: q.x, z: q.z + 1.35 }; if (this.nappers.some((n) => n.tree === i)) return; const zeds = [0, 1, 2].map(() => { const z = new Prop(null); z.add('zed', G.zed); return z; }); this.nappers.push({ e: new Extra(at, i), tree: i, at, rot: 0.25, state: 'nap', t: 0, zeds }); }
