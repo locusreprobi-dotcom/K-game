@@ -4,6 +4,8 @@ import type { Blow, Role, Side } from '../../shared/types.ts';
 import { dress } from './skins.ts';
 import { Figure } from './world/figure.ts';
 import { Beast, KIND, WILD, animal } from './world/beasts.ts';
+import { COATS, Dachshund, defender, type Trick } from './world/dachshund.ts';
+import { Piece } from './world/fort.ts';
 import { crowd } from './world/crowd.ts';
 import { U, Geo, solidMat, wear } from './world/geo.ts';
 import { CASTLES, HAMLETS, HOUSES } from '../../shared/map.ts';
@@ -35,6 +37,10 @@ const VIEWS: Record<string, () => [number, number, number]> = {
   loads: () => { row([['wood', false], ['wood', true], ['food', false], ['food', true], ['stone', false], [null, false], [null, true]] as const, 2.7, ([l, b], x) => { const f = new Figure(0); f.role = 'peasant'; f.kind = Math.abs(Math.round(x)) % 4; f.load = l; f.sawn = b; f.trade = l === 'food' ? (b ? 'none' : 'scythe') : b ? 'pick' : 'axe'; f.moving = 4.4; f.own = true; f.root.position.set(x, 0, 0); f.heading = f.root.rotation.y = 0.9; f.show(); live.push(f); }); return [1.6, 16, 0.12]; },
   beasts: () => { for (const [i, b] of ([[-96, -66], [40, -84], [100, 62]] as const).entries()) { const at = { x: b[0], z: b[1] }; for (const k of ['wolf', 'troll'] as const) { const f = new Beast(k, at); f.root.position.set((i - 1) * 7 + (k === 'wolf' ? 3 : 0), 0, k === 'wolf' ? 1.5 : 0); f.heading = f.root.rotation.y = 0.5; f.show(); live.push(f); } } return [2.8, 24, 0.12]; },
   fauna: () => { row(Object.keys(KIND), 2.05, (k, x) => { const { root } = animal(k), i = Math.round(x / 2.05 + 20) % 2; root.position.set(x, 0, i ? 1.4 : -1.6); root.rotation.y = 0.8; const p = { root, side: WILD, tint: 0, ring: null, plain: true }; crowd.people.add(p); live.push({ root, hide: () => { crowd.people.delete(p); } }); }); return [1.3, 17, 0.16]; },
+  dogs: () => { row(['stand', 'sit', 'lie', 'sleep', 'belly', 'dig', 'bark', 'bow', 'sniff', 'sulk', 'shake', 'beg', 'tug', 'cower'] as Trick[], 2, (t, x) => { const i = Math.round(x / 2 + 6.5), q = new Dachshund(COATS[i % 4], 1.25, { side: WILD, plain: true, collar: '#4a9a8a' }); q.trick = t; q.root.position.set((i % 7 - 3) * 2.2, 0, i < 7 ? -1.6 : 1.4); q.face(0.8); q.show(); live.push(q); }); return [0.7, 15, 0.3]; },
+  pack: () => { row([0, 1, 2, 3, 4, 5, 6], 2.3, (i, x) => { const q = defender(0, i); q.root.position.set(x, 0, 0); q.face(1.1); q.show(); if (i === 1) q.moving = 2; if (i === 2) q.moving = 7; if (i === 3) q.mode = 'fight'; if (i === 4) q.mode = 'work'; if (i === 5) q.surface(); if (i === 6) q.fall = 0; live.push(q); }); return [0.7, 15, 0.25]; },
+  yard: () => { const p = new Piece(0, 'playground', 0, 0.08, 0, 0); p.set(0, 1, false); p.litter!.set([4, 0]); live.push({ root: p.root, update: (dt) => { p.update(dt); }, hide: () => p.dispose() }); return [0.8, 19, 0.75]; },
+  ward: () => { const p = new Piece(1, 'playground', 0, 0.08, 0, 0); p.set(0, 1, false); p.litter!.set([1, 3]); live.push({ root: p.root, update: (dt) => { p.update(dt); }, hide: () => p.dispose() }); return [0.8, 19, 0.75]; },
   trees: () => { row(TREES, 5, (g, x) => { const i = Math.round(x / 5 + 40) % 2; mesh(g, x * 0.55, 0, i ? 0 : -7); }); return [3.5, 46, 0.22]; },
   towers: () => { row([0, 1, 2, 3], 7.5, (lv, x) => { const q = shape(0, lv); mesh(q.body, x); mesh(q.light, x); }); return [5.5, 36, 0.2]; },
   forts: () => { row([0, 1], 9, (lv, x) => { for (const k of [-1, 0, 1]) mesh(wallGeo(0, lv).build(), x + k * 0, 0, k * 4).rotation.y = 0; }); mesh(trapGeo(0).build(), 0, 0, 3); mesh(chestGeo(false).build(), 0, 0, -1); mesh(chestGeo(true).build(), 0, 0.95, -1.55).rotation.x = -0.9; stand.rotation.y = 0.9; return [1.6, 21, 0.3]; },
@@ -46,7 +52,7 @@ function show(name: string) { for (const q of live) q.hide?.(); live = []; stand
 function resize() { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 /** Moves everything on by `dt` and draws one frame. */
 function frame(dt: number) { for (const q of live) q.update?.(dt); const [y, d, p] = look; cam.position.set(Math.sin(yaw) * Math.cos(p) * d, y + Math.sin(p) * d, Math.cos(yaw) * Math.cos(p) * d); cam.lookAt(0, y, 0); cam.updateMatrixWorld(); crowd.draw(cam); renderer.render(scene, cam); }
-const strike = (kind?: Blow, wind = 0.4) => { for (const q of live) if (q instanceof Figure || q instanceof Beast) q.strike(kind ?? (q.role === 'witch' ? 'magic' : q.role === 'thief' ? 'stab' : 'blade'), wind); };
+const strike = (kind?: Blow, wind = 0.4) => { for (const q of live) if (q instanceof Dachshund) q.strike('blade', wind); else if (q instanceof Figure || q instanceof Beast) q.strike(kind ?? (q.role === 'witch' ? 'magic' : q.role === 'thief' ? 'stab' : 'blade'), wind); };
 const ui = document.getElementById('ui')!, add = (t: string, f: () => void) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; ui.append(b); };
 for (const k of Object.keys(VIEWS)) add(k, () => show(k));
 add('cios', () => strike()); add('zamach', () => strike('sweep')); add('bieg', () => { for (const q of live) if (q instanceof Figure || q instanceof Beast) q.moving = q.moving ? 0 : 6; }); add('strój', () => { wear([0, 1, 2, 3].map(() => dress({ skin: Math.floor(Math.random() * 8), trim: Math.floor(Math.random() * 5), hair: Math.floor(Math.random() * 7), extra: Math.floor(Math.random() * 6), queen: Math.random() < 0.5 }))); }); add('obrót', () => { yaw += 0.6; });

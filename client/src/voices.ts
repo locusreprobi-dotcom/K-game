@@ -3,7 +3,7 @@ import { level, recorded } from './levels.ts';
 
 /** What can be said. The takes are `public/audio/voice/<who>-<cue>-<n>.ogg`, in English under `voice/en/`; a line without a file stays silent. The words are in reference/dubbing.md. After adding a file run scripts/levels.py. */
 const LINES = [
-  'news-chest', 'news-boon', 'news-vet', 'news-tower', 'news-village', 'news-lostvillage', 'news-raid', 'news-danger',
+  'news-chest', 'news-boon', 'news-vet', 'news-tower', 'news-village', 'news-lostvillage', 'news-raid', 'news-danger', 'news-pack', 'news-packdown',
   'news-fog', 'news-hungry', 'news-nowood', 'news-nofood', 'news-nostone', 'news-full', 'news-won', 'news-lost', 'news-offer', 'news-deal', 'news-refused', 'news-pact', 'news-betrayed', 'news-traitor', 'knight-mutiny',
   'fate-merchant', 'fate-refugees', 'fate-loggers', 'fate-cake', 'fate-birthday', 'fate-granary', 'fate-bet', 'fate-auction', 'fate-cook', 'fate-loan', 'fate-goat', 'fate-letter', 'fate-debt', 'fate-bill',
   'peasant-pick', 'peasant-go', 'peasant-food', 'peasant-wood', 'peasant-build', 'peasant-annoyed', 'news-timber', 'life-village', 'folk-fire', 'folk-mill', 'folk-bakery', 'folk-quarry', 'folk-hungry', 'folk-raid',
@@ -11,13 +11,13 @@ const LINES = [
   'thief-pick', 'thief-go', 'thief-attack', 'archer-pick', 'archer-go', 'archer-attack', 'archer-annoyed', 'king-pick', 'king-go', 'queen-pick', 'queen-go', 'baron-start', 'baron-took', 'baron-lost',
   'baron-hurt', 'baron-bleed', 'baron-bored', 'baron-win', 'baron-lose',
   'gromislaw-start', 'gromislaw-took', 'gromislaw-lost', 'gromislaw-hurt', 'gromislaw-bleed', 'gromislaw-bored', 'gromislaw-win', 'gromislaw-lose', 'troll-spot', 'troll-roar', 'troll-die',
-  'cry-hurt', 'cry-die', 'beast-dog', 'dachshund', 'beast-wolf', 'beast-sheep', 'beast-deer', 'beast-boar', 'beast-camel',
+  'cry-hurt', 'cry-die', 'beast-dog', 'dachshund', 'pack-bark', 'pack-yelp', 'beast-wolf', 'beast-sheep', 'beast-deer', 'beast-boar', 'beast-camel',
   'beast-rabbit',
 ] as const;
 export type Line = typeof LINES[number];
 const known = (l: string): l is Line => (LINES as readonly string[]).includes(l);
 /** Cries and beasts are the same in every language. */
-const wordless = (l: string) => /^(cry|beast)-|^dachshund|^troll-(roar|die)$/.test(l);
+const wordless = (l: string) => /^(cry|beast|pack)-|^dachshund|^troll-(roar|die)$/.test(l);
 const file = (l: Line, n: number) => `voice/${LANG === 'en' && !wordless(l) ? 'en/' : ''}${l}-${n}`;
 const takes = (l: Line) => { let n = 0; while (recorded(file(l, n + 1))) n++; return n; };
 

@@ -4,6 +4,7 @@ import type { Blow, Goods, Mode, Role, Side } from '../../../shared/types.ts';
 import { WILD, wildGeo, wildPart } from './beasts.ts';
 import { house, type Built } from './buildings.ts';
 import { crowd } from './crowd.ts';
+import { PLANK_AT, plankGeo } from './playground.ts';
 import { C, Geo, ROOF, WORN, glowMat, rng, solidMat } from './geo.ts';
 import { cloth, door, gable, hip, ivy, masonry, pane, slit } from './parts.ts';
 import { height } from './terrain.ts';
@@ -151,6 +152,7 @@ export function bakeryGeo(side: Side) {
 /** Parts that move on their own: the saw, the load of the crane, the flag of the barracks. */
 export const MOVING: Partial<Record<string, { geo: (side: Side) => Geo; at: [number, number, number]; turn: number; move: (o: THREE.Object3D, t: number, busy: boolean) => void }>> = {
   mill: { geo: sails, at: [0, 5.75, 1.72], turn: 0, move: (o, t, busy) => { const d = o.userData, k = Math.min(0.1, Math.max(0, t - (d.t ?? t))); d.t = t; d.v = (d.v ?? 0) + ((busy ? 1.15 : 0.16) - (d.v ?? 0)) * Math.min(1, k * 0.8); o.rotation.z -= d.v * k; } },
+  playground: { geo: plankGeo, at: PLANK_AT, turn: 0, move: () => { /* the pups do that */ } },
   quarry: { geo: () => { const g = new Geo(72); g.box(0.06, 2.6, 0.06, '#c0a67c', 0, 1.65, 0); g.box(0.9, 0.7, 0.8, '#b4b7c3', 0, 0, 0, undefined, 0.05); for (const q of [-0.3, 0.3]) g.box(0.06, 0.8, 0.86, '#c0a67c', q, 0, 0); return g; }, at: [-2.79, 1.95, 3.32], turn: -0.5, move: (o, t, busy) => { o.position.y = 1.75 + (busy ? Math.sin(t * 0.7) * 0.75 : -1); o.rotation.y = -0.5 + Math.sin(t * 0.5) * 0.5; o.scale.y = 1; } },
   barracks: { geo: (side) => { const g = new Geo(73), s = WORN[side], n = 5; for (let i = 0; i < n; i++) { const x = i * 0.48, z = Math.sin(i * 1.3) * 0.1, z2 = Math.sin((i + 1) * 1.3) * 0.1, h = 0.62 - i * 0.03; for (const f of [1, -1]) { const a = [x, h, z], b = [x, -h, z], c = [x + 0.48, -h + 0.03, z2], d = [x + 0.48, h - 0.03, z2]; if (f > 0) g.quad(b, c, d, a, i === 1 ? s.trim : s.main, i % 2 ? 0.94 : 1.05); else g.quad(a, d, c, b, i === 1 ? s.trim : s.main, i % 2 ? 0.94 : 1.05); } } return g; }, at: [5.1, 4.75, 3.2], turn: 0, move: (o, t) => { o.rotation.y = Math.sin(t * 1.7) * 0.22 + Math.sin(t * 3.9) * 0.08; o.scale.x = 1 + Math.sin(t * 5.2) * 0.035; } },
 };

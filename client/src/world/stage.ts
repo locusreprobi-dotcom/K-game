@@ -8,7 +8,8 @@ import { tintFigures } from './figure.ts';
 import type { Skin } from '../skins.ts';
 import { C, Geo, TEAM, U, painted, unpaint, duskify, solidMat, wear } from './geo.ts';
 import { buildNature, type Woods } from './nature.ts';
-import { Dogs, Fauna } from './beasts.ts';
+import { Fauna } from './beasts.ts';
+import { Dogs } from './dachshund.ts';
 import { buildForts } from './fort.ts';
 import { Stands } from './strong.ts';
 import { Wonders } from './wonders.ts';
@@ -205,7 +206,7 @@ export class Stage {
     });
     const sky = this.tune.weather ?? this.weather; this.sky2.update(dt, sky); if (this.bare) U.uFull.value = 1; const gl = U.uGloom.value; this.sun.intensity = (3.5 - this.day * 1.45) * (1 - gl * 0.3) * this.tune.sun;
     this.thick += ((sky === 'fog' ? 1 : sky === 'sun' ? 0 : 0.3) - this.thick) * Math.min(1, dt * 0.7); this.haze.copy(HAZE[0]).lerp(HAZE[1], this.day).lerp(HAZE[2], gl * 0.75);
-    this.fx.face.copy(this.camera.quaternion); this.fx.update(dt, c.d); this.woods.update(dt); this.moths.update(dt, U.uTime.value, c); this.sea.update(dt, U.uTime.value, c); this.wonders.update(dt); this.stands?.update(dt); this.dogs.update(dt, c, U.uTime.value); this.life.update(dt, this.folk, c, this.danger); this.fauna.update(dt, this.folk, c, U.uTime.value);
+    this.fx.face.copy(this.camera.quaternion); this.fx.update(dt, c.d); this.woods.update(dt); this.moths.update(dt, U.uTime.value, c); this.sea.update(dt, U.uTime.value, c); this.wonders.update(dt); this.stands?.update(dt); this.dogs.update(dt, c, this.folk); this.life.update(dt, this.folk, c, this.danger); this.fauna.update(dt, this.folk, c, U.uTime.value);
   }
   private nth = 0;
   render() { this.camera.updateMatrixWorld(); crowd.draw(this.camera, this.cam.d); this.woods.thin(this.camera.position); this.renderer.shadowMap.needsUpdate = this.nth++ % (this.cam.d > 260 ? 4 : 2) === 0; // from far away nobody sees a shadow lag by three frames

@@ -8,9 +8,9 @@ import { tr } from './lang.ts';
 import * as T from './text.ts';
 
 const S = CFG.siege; export type Place = Build | 'wall'; type Tab = 'work' | 'guard' | 'army';
-const KEY: Record<Place, string> = { hut: 'L', quarry: 'P', farm: 'O', mill: 'T', bakery: 'C', cottage: 'I', wall: 'N', gate: 'J', tower: 'B', trap: 'M', barracks: 'U' };
+const KEY: Record<Place, string> = { hut: 'L', quarry: 'P', farm: 'O', mill: 'T', bakery: 'C', cottage: 'I', wall: 'N', gate: 'J', tower: 'B', trap: 'M', barracks: 'U', playground: 'Z' };
 /** What stands on each page of the bar. A kind of goods between two buildings shows how the first one feeds the second. */
-const PAGES: Record<'work' | 'guard', (Place | Goods | '|')[]> = { work: ['hut', 'quarry', '|', 'farm', 'food', 'mill', 'flour', 'bakery', '|', 'cottage'], guard: ['wall', 'gate', 'tower', 'trap'] };
+const PAGES: Record<'work' | 'guard', (Place | Goods | '|')[]> = { work: ['hut', 'quarry', '|', 'farm', 'food', 'mill', 'flour', 'bakery', '|', 'cottage'], guard: ['wall', 'gate', 'tower', 'trap', '|', 'playground'] };
 const BUY: Buyable[] = ['peasant', 'thief', 'witch', 'knight', 'archer', 'ram', 'ladder'], TABS: [Tab, string][] = [['work', tr('Gospodarka')], ['guard', tr('Obrona')], ['army', tr('Wojsko')]];
 const TAB_ICON: Record<Tab, string> = { work: ICON.farm, guard: ICON.wall, army: ICON.fight };
 export const nameOf = (k: Place) => (k === 'tower' ? tr('Baszta') : T.ROLE[k]);

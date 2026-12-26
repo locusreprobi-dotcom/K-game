@@ -7,6 +7,8 @@ import { shape } from './tower.ts';
 import { Beast } from './beasts.ts';
 import { trapGeo, wallGeo } from './fort.ts';
 import { Ram, bakeryGeo, barracksGeo, cottageGeo, farmGeo, gateGeo, granaryGeo, hutGeo, millGeo, MOVING, quarryGeo, lairGeo, leafGeo } from './strong.ts';
+import { defender } from './dachshund.ts';
+import { playgroundGeo } from './playground.ts';
 import { chestGeo } from './wonders.ts';
 
 /*
@@ -43,6 +45,8 @@ function things(side: Side): Record<string, Shot> {
   { const b = new Ram(side), parts: Shot['parts'] = []; b.root.updateMatrixWorld(true); b.root.traverse((o) => { const g = o.userData.geo as THREE.BufferGeometry | undefined; if (g) parts.push({ g: g.clone().applyMatrix4(o.matrixWorld) }); }); out.ram = { parts, y: 2.1, r: 3.5, yaw: 0.75, pitch: 0.22 }; }
   { const g = new Geo(16); g.cyl(0.09, 0.11, 2.3, 7, '#8a5f3c', 0, 0, 0, [0, 0, -0.7]); g.box(1.15, 0.55, 0.5, '#9aa2b4', 0.72, 0.86, 0, [0, 0, -0.7]); g.box(0.2, 0.6, 0.56, '#c3c9d8', 1.14, 0.5, 0, [0, 0, -0.7]); g.box(0.2, 0.6, 0.56, '#c3c9d8', 0.3, 1.2, 0, [0, 0, -0.7]); for (const [x, y, q] of [[-0.9, 0.75, 0.24], [-0.45, 1.05, 0.16], [-1.05, 0.25, 0.15]] as const) g.lump(q, '#a89d98', x, y, 0.1, 0.2, 0); out.raze = one(g, 0.15, 1.35, 0.2, 0.05); }
   for (const k of ['wolf', 'troll'] as const) { const b = new Beast(k, { x: 0, z: 0 }); b.root.updateMatrixWorld(true); const parts: Shot['parts'] = []; b.root.traverse((o) => { const g = o.userData.geo as THREE.BufferGeometry | undefined; if (g) parts.push({ g: g.clone().applyMatrix4(o.matrixWorld) }); }); out[k] = k === 'wolf' ? { parts, y: 1.75, r: 1.35, yaw: 0.55, pitch: 0.1 } : { parts, y: 4.6, r: 2.7, yaw: 0.35, pitch: 0.08 }; }
+  out.playground = one(playgroundGeo(side), 1.1, 4.6, 0.42, 0.55);
+  { const b = defender(side, 0), parts: Shot['parts'] = []; b.update(0); b.root.scale.setScalar(1); b.root.updateMatrixWorld(true); b.root.traverse((o) => { const g = o.userData.geo as THREE.BufferGeometry | undefined; if (g) parts.push({ g: g.clone().applyMatrix4(o.matrixWorld) }); }); out.dog = { parts, y: 0.82, r: 0.86, yaw: 0.62, pitch: 0.1 }; }
   { const g = new Geo(6); g.cyl(1, 1, 0.16, 6, s.trim, 0, 0, 0, [Math.PI / 2, 0, 0]); g.cone(1, 0.95, 6, s.trim, 0, -0.98, 0, [Math.PI, 0, 0]); g.cyl(0.84, 0.84, 0.24, 6, s.main, 0, 0.02, 0.02, [Math.PI / 2, 0, 0]); g.cyl(0.46, 0.42, 0.22, 10, '#ffcf4d', 0, -0.12, 0.3); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; g.cone(0.13, 0.42, 4, '#ffdf7a', Math.sin(a) * 0.42, 0.14, 0.3 + Math.cos(a) * 0.42); } out.shield = one(g, -0.2, 1.22, 0.25, 0.1); }
   { const g = new Geo(7); for (const [x, y, z] of [[-0.45, 0, 0.75], [0.35, 0, 0.1], [-0.35, 0, -0.65]]) { g.box(0.42, 0.12, 0.6, '#ffc93c', x, y, z); g.ball(0.21, '#ffd95e', x, y, z + 0.33, 1, 0.35); g.ball(0.19, '#ffb928', x, y, z - 0.33, 1, 0.4); } g.cyl(0.42, 0.38, 0.24, 10, '#ffcf4d', 0.5, 1.12, -0.5); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; g.cone(0.11, 0.36, 4, '#ffe48c', 0.5 + Math.sin(a) * 0.4, 1.38, -0.5 + Math.cos(a) * 0.4); } out.crown = one(g, 0.45, 1.3, 0.35, 0.7); }
   { const g = new Geo(8); g.ball(0.62, '#ffd23f', 0, 0, 0, 2, 1, 0.03); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; g.cone(0.17, 0.5, 4, '#ffb020', Math.sin(a) * 0.98, Math.cos(a) * 0.98, 0, [0, 0, -a]); } out.sun = one(g, 0, 1.3, 0, 0); }
@@ -76,6 +80,6 @@ const made = new Map<string, string>(); let sheet: HTMLStyleElement | null = nul
 export function drawIcons(r: THREE.WebGLRenderer, mine: Side) {
   const css: string[] = [], rule = (sel: string, k: string, url: string) => css.push(`${sel}.ic.${k}{background-image:url(${url})}`), get = (key: string, q: () => Shot) => { let u = made.get(key); if (!u) made.set(key, (u = shoot(r, q()))); return u; };
   for (const side of WORN.keys()) { if (WORN[side] === PLAIN) continue; const s = WORN[side], all = people(s); for (const k of Object.keys(all)) { const u = get(`${s.name}${k}`, () => all[k]); if (side === mine) rule('', k, u); if (side === mine) rule('.ours ', k, u); rule(`.${CORNER[side]} `, k, u); } }
-  const s = WORN[mine], t = things(mine); for (const k of Object.keys(t)) rule('', k, get(['tower', 'up', 'shield', 'wall', 'trap', 'fort', 'might', 'gate', 'barracks', 'cottage', 'ram', 'hut', 'farm', 'quarry', 'mill', 'bakery'].includes(k) ? `${s.name}${k}` : k, () => t[k])); for (const side of WORN.keys()) if (side !== mine && WORN[side] !== PLAIN) rule(`.${CORNER[side]} `, 'tower', get(`${WORN[side].name}tower`, () => things(side as Side).tower));
+  const s = WORN[mine], t = things(mine); for (const k of Object.keys(t)) rule('', k, get(['tower', 'up', 'shield', 'wall', 'trap', 'fort', 'might', 'gate', 'barracks', 'cottage', 'ram', 'hut', 'farm', 'quarry', 'mill', 'bakery', 'playground', 'dog'].includes(k) ? `${s.name}${k}` : k, () => t[k])); for (const side of WORN.keys()) if (side !== mine && WORN[side] !== PLAIN) for (const k of ['tower', 'dog']) rule(`.${CORNER[side]} `, k, get(`${WORN[side].name}${k}`, () => things(side as Side)[k]));
   if (!sheet) document.head.append((sheet = document.createElement('style'))); sheet.textContent = css.join('\n');
 }

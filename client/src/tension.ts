@@ -1,7 +1,7 @@
 import { dist } from '../../shared/map.ts';
 import type { P, Role, Snapshot } from '../../shared/types.ts';
 
-const soldier = (r?: Role) => r === undefined || (r !== 'peasant' && r !== 'wolf' && r !== 'troll');
+const soldier = (r?: Role) => r === undefined || (r !== 'peasant' && r !== 'wolf' && r !== 'troll' && r !== 'dog');
 /**
  * Decides how tense the music is: 0 calm, 1 trouble ahead, 2 battle.
  * A battle is three against three for a few seconds, or people striking the own king. Beasts, a stray arrow or a rival
