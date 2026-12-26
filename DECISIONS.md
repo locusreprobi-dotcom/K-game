@@ -88,7 +88,13 @@ Even against even, 40 matches: blue 55%, red 45%, within the noise of this sampl
 - **The land is an island** (`world/coast.ts`, `world/beyond.ts`). The country that used to go on behind the cliffs was drawn more simply than the map, and it showed.
 - **Out of sight means darker, not paler.** A pale fog of war washed out the whole picture.
 - **Music rests.** A piece plays for a minute or two, fades, and leaves the wind and the birds alone for a while.
-- **Dachshunds take no part in the rules.** They follow the king only in the stronghold mode; in the hooded one they stay at the castle, or they would give him away.
+- **The two dachshunds of a castle take no part in the rules.** They follow the king only in the stronghold mode; in the hooded one they stay at the castle, or they would give him away.
+- **The small dachshunds of a playground do, and only in the stronghold mode.** Whoever strikes the ruler calls them out, and until the last one is beaten every blow meant for him lands on a dog. In the hooded mode they would point at the king.
+- **A ruler with dachshunds can always be killed.** Every blow hurts either him or a dog that stands next to him, dogs that are far away or stuck dig a tunnel to him or stop counting, and a beaten one comes back only after five quiet minutes (`CFG.siege.pack`). A stronger pack was tried: a fifth of the matches between equal bots no longer ended.
+- **The background is only a picture** (`world/scenes.ts`, `birds.ts`, `breeze.ts`, `traces.ts`). It knows what the page has already received, sends nothing, blocks no clicks and no roads, and keeps still while people fight in view. One scene at a time, minutes apart: a joke that repeats is noise.
+- **No scene uses a hooded figure or points at one.** The knight who runs from a hen is always an own one with nothing to do, and he is only drawn elsewhere: his place in the rules does not move.
+- **Battle traces have no colours of a kingdom** and come only from blows the player was told about.
+- **Windows light up one by one** (`litAt`, `lights`): each has its own moment at dusk. In the stronghold mode, which has no last hour, the light goes round every fifteen minutes and never gets as dark as in the valley.
 
 ## Three and four players
 

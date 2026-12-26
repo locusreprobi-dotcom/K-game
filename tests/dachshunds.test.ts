@@ -94,5 +94,5 @@ test('rivals learn about dachshunds only what they see', () => {
       for (const e of v.events) if (e.e === 'pack') { assert.equal(side, 1, 'nobody else saw the ruler'); assert.deepEqual(Object.keys(e).sort(), ['e', 'now', 'side']); told++; } for (const t of v.towers) if (t.pups) { const key = `${side}${t.x}`; if (s.sees(side, t, CFG.siege.sightHouse)) last.set(key, s.n); assert.ok(s.n - (last.get(key) ?? -99) < 4, 'buildings are looked up every third step'); }
     }
   }); assert.ok(us.length && seen > 0 && told > 0);
-  const f = world(true, ['king'], ['even', 'even', 'even', 'even'], [0, 1, 1, 0]); raid(f, 'knight', 2); run(f, 3); assert.equal(f.view(3).dogs!.length, D.dogs); assert.equal(f.view(3).foes.some((q) => q.role === 'dog' && q.side === 0), false);
+  const f = world(true, ['king'], ['even', 'even', 'even', 'even'], [0, 1, 1, 0]); raid(f, 'knight', 2); run(f, 3); const own = dogs(f).filter((d) => d.side === 0); assert.ok(own.length > 0); assert.equal(f.view(3).dogs!.length, own.length, 'an ally is told of every living one'); assert.equal(f.view(3).foes.some((q) => q.role === 'dog' && q.side === 0), false);
 });

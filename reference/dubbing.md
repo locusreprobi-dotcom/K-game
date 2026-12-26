@@ -22,6 +22,10 @@ Uprzejmy dworak: suchy meldunek, potem szpila. Głos `sjrOnJlddhIMamZbzwP1`.
 | `news-raid-1` | Atakują naszą wioskę, panie. Można pomóc albo wysłać kondolencje. |
 | `news-danger-1` | [urgently] Król krwawi, panie! Następcy już pytają o szczegóły. |
 | `news-danger-2` | [urgently] Biją króla! [dryly] Straż obiecała się tym zainteresować. |
+| `news-pack-1` | [urgently] Biją króla! [proudly] Jamniki już biegną. Biegną, jak umieją. |
+| `news-pack-2` | [urgently] Zamach, panie! [dryly] Straż śpi, ale jamniki nie. |
+| `news-packdown-1` | [gravely] Jamniki pokonane, panie. Teraz już naprawdę proszę uważać. |
+| `news-packdown-2` | Psy się wycofały. [dryly] Z godnością, na krótkich nóżkach. |
 | `news-fog-1` | Mgła się zbliża, panie. Z nią nie da się negocjować. |
 | `news-hungry-1` | Spichlerz pusty, panie. Szczury wyprowadziły się pierwsze. |
 | `news-hungry-2` | Lud głoduje. Proszą o chleb albo o nowego króla. |
@@ -264,3 +268,12 @@ Drugi władca bota w Twierdzy. Huczy, sapie i nigdy nie przyznał się do poraż
 | `gromislaw-bored-2` | [booming] Cisza przed burzą! Burza to ja! [hurriedly] Zaraz wracam! |
 | `gromislaw-win-1` | [roaring] Zwycięstwo! [relieved, quieter] Nareszcie prawdziwe! |
 | `gromislaw-lose-1` | [flustered] Remis! [insistently] Zapisać: remis! |
+
+## Małe jamniki z placu zabaw
+
+To nie są kwestie, tylko krótkie efekty (ElevenLabs, Sound Effects). Nagranie jest potrzebne tylko raz, dla obu języków. Dopóki plików nie ma, gra używa zwykłego szczekania psa.
+
+| Plik | Opis dla generatora |
+| --- | --- |
+| `pack-bark-1`, `pack-bark-2`, `pack-bark-3` | Small dachshund puppy, one or two furious high-pitched barks, close, dry, no reverb, under 1 second |
+| `pack-yelp-1`, `pack-yelp-2` | Small dachshund puppy, one short surprised yelp, not in pain, cartoonish, close, dry, under 1 second |
