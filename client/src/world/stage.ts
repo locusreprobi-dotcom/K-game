@@ -1,34 +1,44 @@
 import * as THREE from 'three';
 import { CFG } from '../../../shared/config.ts';
-import { H, HAMLETS, W } from '../../../shared/map.ts';
+import { CASTLES, H, HAMLETS, MAP, OPEN, W, useMap, type MapId } from '../../../shared/map.ts';
 import type { HamletView, P, Side, Weather } from '../../../shared/types.ts';
 import { buildBuildings, buildVillages } from './buildings.ts';
 import { Effects } from './effects.ts';
 import { tintFigures } from './figure.ts';
-import { C, Geo, TEAM, U, duskify, solidMat, wear } from './geo.ts';
+import type { Skin } from '../skins.ts';
+import { C, Geo, TEAM, U, painted, unpaint, duskify, solidMat, wear } from './geo.ts';
 import { buildNature, type Woods } from './nature.ts';
-import { Fauna } from './beasts.ts';
+import { Dogs, Fauna } from './beasts.ts';
 import { buildForts } from './fort.ts';
+import { Stands } from './strong.ts';
 import { Wonders } from './wonders.ts';
 import { crowd } from './crowd.ts';
 import { drawIcons } from './portraits.ts';
 import { Post } from './post.ts';
 import { Sky } from './weather.ts';
+import { Sea } from './beyond.ts';
+import { Life } from './life.ts';
+import { Butterflies, buildDetails } from './details.ts';
 import { buildTerrain, height, standY } from './terrain.ts';
 
 const HAZE = ['#dbe6ea', '#a892b8', '#aab4c0'].map((c) => new THREE.Color(c));
 const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-export type Quality = 'low' | 'medium' | 'high';
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 const VW = 128, VH = 96;
 /** Zoom where the view starts to settle on the whole valley, and the widest zoom. */
-const WIDE = 200, MAX = 310;
+const WIDE = 260; let MAX = 440;
 
 const wide = (d: number) => Math.max(0, (d - WIDE) / (MAX - WIDE));
 
+/** What the debug window can change. `null` leaves it to the match. */
+export interface Tune { day: number | null; weather: Weather | null; sun: number; sky: number; turn: number; height: number; shadow: number; clouds: number; haze: number; blur: number; light: number; colour: number }
+export const DEFAULTS: Readonly<Tune> = { day: null, weather: null, sun: 1, sky: 1, turn: 299, height: 40, shadow: 0.8, clouds: 1, haze: 1, blur: 1, light: 1, colour: 1 };
+/** Where the light comes from. */
+const SUN = new THREE.Vector3(-165, 160, 93), UP = new THREE.Vector3(0, 1, 0);
 /** Renderer, light, camera and everything in the valley that is not a player. */
 export class Stage {
-  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(30, 1, 3, 900);
-  fx: Effects;
+  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(30, 1, 3, 1500);
+  fx!: Effects;
   /** Camera goal and smoothed state. */
   goal = { x: 0, z: 0, d: 120 }; cam = { x: 0, z: 0, d: 120 };
   orbit: number | null = null;
@@ -49,17 +59,28 @@ export class Stage {
     s.add(this.hemi);
     this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.12; s.add(this.sun, this.sun.target);
     const fill = new THREE.DirectionalLight('#a9c4ff', 0.35); fill.position.set(60, 40, -50); s.add(fill);
-    s.add(this.sky(), buildTerrain()); this.sun.shadow.radius = 3; this.sun.shadow.intensity = 0.62;
-    const b = buildBuildings(); const forts = buildForts(); this.forts = forts.tiers; this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); s.add(forts.group, this.wonders.group); const n = buildNature(b.glows), vill = buildVillages(); this.woods = n.woods; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
-    this.fx = new Effects(b, b.glows, gameTime); s.add(this.fx.group);
-    s.add(crowd.group); this.buildFlags(); this.post = new Post(this.renderer, s, this.camera); this.setQuality('medium'); this.setTime(0); this.fx.warm();
+    s.add(this.sky()); this.sun.shadow.radius = 3; this.sun.shadow.intensity = 0.8; s.add(crowd.group); this.gameTime = gameTime;
+    this.build(); this.post = new Post(this.renderer, s, this.camera, this.sun); this.setQuality('medium'); this.setTime(0); this.fx.warm();
   }
-  wonders!: Wonders; private fauna!: Fauna; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
+  private gameTime: () => number; /** The land that is drawn now, and everything that belongs to it. */
+  map: MapId = MAP; private scenery = new THREE.Group(); private paint: [number, number] = [0, 0]; stands: Stands | null = null;
+  /** Draws another land. Takes a second or two, so it happens behind a curtain. */
+  setMap(id: MapId) {
+    if (id === this.map) { useMap(id); return; } useMap(id); this.map = id; const q = this.quality; this.fauna.dispose(); this.dogs.dispose(); this.life.dispose(); this.wonders.clear(); this.scene.remove(this.scenery);
+    const mats = new Set<THREE.Material>(); this.scenery.traverse((o) => { const m = o as THREE.Mesh; if (!m.geometry) return; m.geometry.dispose(); for (const k of Array.isArray(m.material) ? m.material : [m.material]) mats.add(k); (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose(); }); for (const m of mats) m.dispose();
+    unpaint(this.paint[0], this.paint[1]); this.flags = []; this.scenery = new THREE.Group(); this.vis.fill(0); this.visGoal.fill(0); this.build(); this.setQuality(q); this.fx.warm();
+  }
+  private build() {
+    const s = this.scenery, from = painted(); this.scene.add(s); this.sea = new Sea(); const details = buildDetails(); s.add(buildTerrain(), this.sea.group, details.group, this.moths.mesh); MAX = { valley: 440, realm: 680, glen: 620, crown: 840 }[MAP]; const b = buildBuildings(); this.stands = null; if (OPEN) { this.stands = new Stands(b); s.add(this.stands.group); this.forts = CASTLES.map(() => []); } else { const forts = buildForts(); this.forts = forts.tiers; s.add(forts.group); }
+    this.wonders = new Wonders(b.glows); this.fauna = new Fauna(); this.dogs = new Dogs(); this.life = new Life(); s.add(this.wonders.group); const n = buildNature(b.glows, details.footprints), vill = buildVillages(); this.woods = n.woods; this.lush = n.lush; this.cloth = vill.cloth; s.add(b.group, n.group, vill.group);
+    this.fx = new Effects(b, b.glows, this.gameTime); s.add(this.fx.group); this.buildFlags(); this.paint = [from, painted()];
+  }
+  private sea!: Sea; private moths = new Butterflies(); private lush!: THREE.Group; wonders!: Wonders; fauna!: Fauna; dogs!: Dogs; life!: Life; danger: (hamlet: number) => boolean = () => false; private forts!: THREE.Group[][]; folk: Iterable<P> = [];
   /** Shows the additions of a castle up to its level. */
-  setFort(side: Side, level: number) { this.forts[side].forEach((t, i) => { t.visible = i < level; }); }
+  setFort(side: Side, level: number) { this.forts[side]?.forEach((t, i) => { t.visible = i < level; }); }
   private sky() {
     this.skyMat = new THREE.ShaderMaterial({ uniforms: { uDusk: U.uDusk }, side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying float h; void main() { h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float h; uniform float uDusk; void main() { vec3 a = mix(vec3(0.98, 0.80, 0.56), vec3(0.62, 0.38, 0.46), uDusk), b = mix(vec3(0.62, 0.74, 0.86), vec3(0.45, 0.30, 0.56), uDusk), c = mix(vec3(0.26, 0.46, 0.74), vec3(0.13, 0.09, 0.27), uDusk); gl_FragColor = vec4(h < 0.12 ? mix(a, b, smoothstep(-0.05, 0.12, h)) : mix(b, c, smoothstep(0.12, 0.6, h)), 1.0); }' });
-    const m = new THREE.Mesh(new THREE.SphereGeometry(600, 24, 12), this.skyMat);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1350, 24, 12), this.skyMat); m.renderOrder = -20; m.onBeforeRender = (_r, _s, cam) => { m.position.set(cam.position.x, 0, cam.position.z); };
     m.frustumCulled = false; return m;
   }
   private buildFlags() {
@@ -69,17 +90,32 @@ export class Stage {
       const geo = new THREE.PlaneGeometry(2.9, 1.7, 7, 2).translate(1.5, 0, 0), mat = duskify(new THREE.MeshLambertMaterial({ color: '#d8cfc0', side: THREE.DoubleSide, flatShading: true }));
       const cloth = new THREE.Mesh(geo, mat); cloth.position.set(h.x, y + 6.4, h.z); cloth.castShadow = true;
       const base = new THREE.Mesh(new THREE.RingGeometry(CFG.captureRadius - 0.16, CFG.captureRadius + 0.16, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#d8cfc0', transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false })); base.position.set(h.x, y + 0.3, h.z); base.renderOrder = 2;
-      this.scene.add(pole, cloth, base); this.flags.push({ cloth, base, mats: mat, y: y + 6.4 });
+      this.scenery.add(pole, cloth, base); this.flags.push({ cloth, base, mats: mat, y: y + 6.4 });
     });
   }
   /** Dresses both sides. Scenery is repainted, people are dressed anew. */
-  wear(a: number, b: number, mine: Side = 0) { wear(a, b); tintFigures(); drawIcons(this.renderer, mine); }
+  wear(skins: Skin[], mine: Side = 0) { wear(skins); tintFigures(); drawIcons(this.renderer, mine); }
   private jolt = 0; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   shake(v: number) { if (!this.calm) this.jolt = Math.min(1, Math.max(this.jolt, v)); }
+  /**
+   * The shadow box follows the camera in whole texels of the map, measured along the light, so edges stand still while the view moves.
+   * Its size changes in steps, and the light keeps one direction: every change of either would make all edges crawl.
+   */
+  private lx = new THREE.Vector3(); private ly = new THREE.Vector3(); private spot = new THREE.Vector3(); private boxed = 0;
+  private placeSun(x: number, z: number, d: number) {
+    const cam = this.sun.shadow.camera, want = Math.min(190, 20 + d * 0.62); let r = this.boxed;
+    if (want > r || want < r * 0.68) { r = this.boxed = Math.min(190, 24 * 1.22 ** Math.ceil(Math.log(want / 24) / Math.log(1.22))); cam.left = cam.bottom = -r; cam.right = cam.top = r; cam.near = 10; cam.far = 520; cam.updateProjectionMatrix(); }
+    this.lx.crossVectors(UP, SUN).normalize(); this.ly.crossVectors(SUN, this.lx).normalize(); this.spot.set(x, 0, z); const texel = (r * 2) / this.sun.shadow.mapSize.x, a = this.spot.dot(this.lx), b = this.spot.dot(this.ly);
+    this.spot.addScaledVector(this.lx, Math.round(a / texel) * texel - a).addScaledVector(this.ly, Math.round(b / texel) * texel - b); this.sun.target.position.copy(this.spot); this.sun.position.copy(this.spot).add(SUN);
+  }
+  tune: Tune = { ...DEFAULTS }; get time() { return this.day; } readonly size2 = new THREE.Vector2();
+  applyTune() { const t = this.tune, a = (t.turn * Math.PI) / 180, h = (t.height * Math.PI) / 180; SUN.set(Math.sin(a) * Math.cos(h), Math.sin(h), Math.cos(a) * Math.cos(h)).multiplyScalar(248); this.sun.shadow.intensity = t.shadow; U.uCloud.value = t.clouds; this.post.light.value = t.light; this.post.colour.value = t.colour; this.post.soften = t.blur; this.setTime(this.day); }
+  /** Shows the whole land in full colour. */
+  bare = false;
   /** Moves the sun: 0 is a golden afternoon, 1 is dusk. */
   setTime(k: number) {
-    this.day = k; const mix = (a: string, b: string) => new THREE.Color(a).lerp(new THREE.Color(b), k);
-    U.uDusk.value = k; this.sun.color.copy(mix('#ffe0b4', '#ffb08c')); this.hemi.color.copy(mix('#cfe2ff', '#b9b2ee')); this.hemi.groundColor.copy(mix('#a39a72', '#6b6488')); this.hemi.intensity = 2.05 - k * 0.1;
+    k = this.tune.day ?? k; this.day = k; const mix = (a: string, b: string) => new THREE.Color(a).lerp(new THREE.Color(b), k);
+    U.uDusk.value = k; this.sun.color.copy(mix('#ffe0b2', '#ff9f78')); this.hemi.color.copy(mix('#c3d4f2', '#a7a6ee')); this.hemi.groundColor.copy(mix('#a39a72', '#6b6488')); this.hemi.intensity = (1.62 - k * 0.32) * this.tune.sky;
     const f = this.scene.fog as THREE.Fog; f.color.copy(mix('#d9cfbb', '#7a6a9c'));
   }
   setHamlets(hs: HamletView[] | null) {
@@ -101,20 +137,21 @@ export class Stage {
     }
   }
 
-  /** Steps down on its own when frames take too long: first sharpness, then contact shadows. */
-  private slow = 0; private frames = 0; private spent = 0; private step = 0;
+  /** Steps down on its own when frames take too long: first sharpness, then contact shadows. Later it tries to step back up, once per level. */
+  private slow = 0; private calmFor = 0; private floor = 0; private frames = 0; private spent = 0; private step = 0;
   private pace(dt: number) {
     if (document.hidden || dt > 0.09 && this.clock < 4) return; this.frames++; this.spent += dt; if (this.spent < 1.5) return; const ms = (this.spent / this.frames) * 1000; this.frames = 0; this.spent = 0;
-    this.slow = ms > 23 ? this.slow + 1 : 0; if (this.slow >= 2 && this.step < 4 && this.clock > 5) { this.step++; this.slow = 0; this.resize(); }
+    this.slow = ms > 23 ? this.slow + 1 : 0; this.calmFor = ms < 17.6 ? this.calmFor + 1 : 0;
+    if (this.slow >= 2 && this.step < 4 && this.clock > 5) { this.step++; this.slow = this.calmFor = 0; this.resize(); } else if (this.calmFor >= 10 && this.step > this.floor) { this.step--; this.floor = this.step + 1; this.calmFor = 0; this.resize(); }
   }
-  setQuality(q: Quality) { this.step = 0;
-    this.quality = q; if (this.post) this.post.fine = q === 'high'; const size = { low: 0, medium: 2048, high: 4096 }[q];
+  setQuality(q: Quality) { this.step = this.floor = this.slow = this.calmFor = 0;
+    this.quality = q; const size = { low: 0, medium: 2048, high: 4096, ultra: 4096 }[q]; U.uPlain.value = q === 'low' ? 1 : 0; if (this.lush) this.lush.visible = q === 'ultra';
     this.sun.castShadow = size > 0; if (size) { this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
     this.fx?.mists.forEach((m) => { m.visible = q !== 'low'; }); this.resize();
   }
   resize() {
-    const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, { low: 0.8, medium: 1, high: 2 }[this.quality]) * [1, 0.85, 0.72, 0.62, 0.55][this.step]);
-    this.renderer.setSize(w, h, false); if (this.post) { this.post.fine = this.quality === 'high' && this.step < 1; this.post.plain = this.step > 1; } this.post?.size(w, h, this.renderer.getPixelRatio()); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, { low: 0.8, medium: 1, high: 2, ultra: 2 }[this.quality]) * [1, 0.85, 0.72, 0.62, 0.55][this.step]);
+    this.renderer.setSize(w, h, false); this.post?.size(w, h, this.renderer.getPixelRatio(), this.quality === 'ultra' && this.step < 3 ? 'ultra' : this.step > 2 ? 'plain' : (this.quality === 'high' || this.quality === 'ultra') && this.step < 2 ? 'fine' : 'basic'); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
   look(x: number, z: number, d?: number, now = false) { this.goal.x = x; this.goal.z = z; if (d) this.goal.d = d; if (now) Object.assign(this.cam, this.goal); }
@@ -144,7 +181,7 @@ export class Stage {
     let pitch = 0.6 + 0.3 * far, yaw = 0, x = c.x, z = c.z;
     if (this.orbit !== null) { yaw = Math.sin(this.orbit) * 0.45; pitch = 0.42; }
     // Seen from far away the whole map should fit.
-    x *= 1 - wide(c.d) * 0.92; z = z * (1 - wide(c.d) * 0.92) + wide(c.d) * 6;
+    x *= 1 - wide(c.d) * 0.92; z = z * (1 - wide(c.d) * 0.92) + wide(c.d) * (OPEN ? 4 : 12);
     this.camera.position.set(x + Math.sin(yaw) * Math.cos(pitch) * c.d, 1 + Math.sin(pitch) * c.d, z + Math.cos(yaw) * Math.cos(pitch) * c.d); this.camera.lookAt(x, 1, z); this.camera.updateMatrixWorld();
     return { x, z };
   }
@@ -156,10 +193,8 @@ export class Stage {
     c.x += (g.x - c.x) * k; c.z += (g.z - c.z) * k; c.d += (g.d - c.d) * k;
     if (this.orbit !== null) this.orbit += dt * 0.025;
     const { x, z } = this.aim(); this.jolt = Math.max(0, this.jolt - dt * 3.5); if (this.jolt) { const a = this.jolt * this.jolt * c.d * 0.0055, t = U.uTime.value; this.camera.position.x += Math.sin(t * 71) * a; this.camera.position.y += Math.sin(t * 83 + 1) * a; this.camera.updateMatrixWorld(); }
-    const f = this.scene.fog as THREE.Fog; f.near = c.d + 70; f.far = c.d + 330;
-    // The shadow box follows the camera and snaps to texels to avoid shimmer.
-    const r = Math.min(150, 20 + c.d * 0.66), s = this.sun.shadow.camera; if (Math.abs(s.right - r) > 1) { s.left = s.bottom = -r; s.right = s.top = r; s.near = 10; s.far = 420; s.updateProjectionMatrix(); }
-    const snap = (r * 2) / 256, tx = Math.round(x / snap) * snap, tz = Math.round((z - 4) / snap) * snap; this.sun.target.position.set(tx, 0, tz); this.sun.position.set(tx - 110, 118 - this.day * 34, tz + 62); this.sun.target.updateMatrixWorld();
+    const f = this.scene.fog as THREE.Fog; f.near = c.d + 80; f.far = c.d + 400;
+    this.placeSun(x, z - 4, c.d); this.sun.target.updateMatrixWorld();
 
     const data = this.visTex.image.data as Uint8Array, q = Math.min(1, dt * 4); let changed = false;
     for (let i = 0; i < data.length; i++) { const v = this.vis[i] + (this.visGoal[i] - this.vis[i]) * q; this.vis[i] = v; const b = (v * 255) | 0; if (b !== data[i]) { data[i] = b; changed = true; } }
@@ -168,10 +203,11 @@ export class Stage {
       const y = fl.cloth.userData.y ?? fl.y; fl.cloth.position.y += (y - fl.cloth.position.y) * Math.min(1, dt * 7);
       const p = fl.cloth.geometry.attributes.position; for (let n = 0; n < p.count; n++) { const px = p.getX(n); p.setZ(n, Math.sin(px * 1.9 - U.uTime.value * 4 + i) * 0.13 * px); } p.needsUpdate = true;
     });
-    this.sky2.update(dt, this.weather); const gl = U.uGloom.value; this.sun.intensity = (2.75 - this.day * 0.85) * (1 - gl * 0.3);
-    this.thick += ((this.weather === 'fog' ? 1 : this.weather === 'sun' ? 0 : 0.3) - this.thick) * Math.min(1, dt * 0.7); this.haze.copy(HAZE[0]).lerp(HAZE[1], this.day).lerp(HAZE[2], gl * 0.75);
-    this.fx.update(dt, c.d); this.woods.update(dt); this.wonders.update(dt); this.fauna.update(dt, this.folk, c);
+    const sky = this.tune.weather ?? this.weather; this.sky2.update(dt, sky); if (this.bare) U.uFull.value = 1; const gl = U.uGloom.value; this.sun.intensity = (3.5 - this.day * 1.45) * (1 - gl * 0.3) * this.tune.sun;
+    this.thick += ((sky === 'fog' ? 1 : sky === 'sun' ? 0 : 0.3) - this.thick) * Math.min(1, dt * 0.7); this.haze.copy(HAZE[0]).lerp(HAZE[1], this.day).lerp(HAZE[2], gl * 0.75);
+    this.fx.face.copy(this.camera.quaternion); this.fx.update(dt, c.d); this.woods.update(dt); this.moths.update(dt, U.uTime.value, c); this.sea.update(dt, U.uTime.value, c); this.wonders.update(dt); this.stands?.update(dt); this.dogs.update(dt, c, U.uTime.value); this.life.update(dt, this.folk, c, this.danger); this.fauna.update(dt, this.folk, c, U.uTime.value);
   }
-  private odd = false;
-  render() { this.camera.updateMatrixWorld(); crowd.draw(this.camera); this.odd = !this.odd; this.renderer.shadowMap.needsUpdate = this.odd; if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render({ dusk: this.day, focus: this.cam.d, haze: this.haze, thick: this.thick, gloom: U.uGloom.value }); }
+  private nth = 0;
+  render() { this.camera.updateMatrixWorld(); crowd.draw(this.camera, this.cam.d); this.woods.thin(this.camera.position); this.renderer.shadowMap.needsUpdate = this.nth++ % (this.cam.d > 260 ? 4 : 2) === 0; // from far away nobody sees a shadow lag by three frames
+    if (this.quality === 'low') this.renderer.render(this.scene, this.camera); else this.post.render({ dusk: this.day, focus: this.cam.d, haze: this.haze, thick: this.thick * this.tune.haze, gloom: U.uGloom.value, time: U.uTime.value }); }
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Skin } from '../skins.ts';
 import type { Blow, Goods, Mode, Role, Side } from '../../../shared/types.ts';
-import { crowd } from './crowd.ts';
+import { WILD, crowd } from './crowd.ts';
 import { C, Geo, TEAM, WORN, duskify } from './geo.ts';
 
 /*
@@ -26,156 +26,409 @@ function band(g: Geo, s: Skin) {
   }
 }
 export function cloak(s: Skin) {
-  const g = new Geo(1), n = 12, c = s.cloak;
-  body(g, [[0.12, 0.92, 0.88, 0.09], [0.3, 0.88, 0.84, 0.08], [0.95, 0.72, 0.68, 0.06], [1.45, 0.58, 0.52, 0.04], [1.85, 0.6, 0.48, 0.02], [2.2, 0.27, 0.25, 0]], [s.trim, c], n);
-  skin(g, ring(n, 1.5, 0.77, 0.65, 0.06), ring(n, 1.6, 0.75, 0.63, 0.05), s.trim); skin(g, ring(n, 1.6, 0.75, 0.63, 0.05), ring(n, 2.02, 0.5, 0.42, 0.02), s.main, 1.02); skin(g, ring(n, 2.02, 0.5, 0.42, 0.02), ring(n, 2.26, 0.26, 0.24, 0), s.main, 1.1);
-  for (const k of [-1, 1]) { g.box(0.3, 0.72, 0.34, c, k * 0.6, 1.32, 0.16, [-0.35, 0, k * 0.18]); g.box(0.34, 0.1, 0.38, s.trim, k * 0.66, 1.02, 0.27, [-0.35, 0, k * 0.18]); }
-  g.box(0.06, 1.25, 0.05, s.dark, 0, 0.84, 0.72, [0.23, 0, 0]); g.ball(0.11, s.trim, 0, 1.98, 0.47); band(g, s); return g.build();
+  const g = new Geo(1), n = 16, c = s.cloak;
+  body(g, [[0.08, 0.93, 0.89, 0.1], [0.13, 0.95, 0.91, 0.1], [0.27, 0.91, 0.87, 0.1], [0.6, 0.8, 0.76, 0.085], [1.0, 0.7, 0.65, 0.06], [1.45, 0.6, 0.53, 0.04], [1.85, 0.59, 0.47, 0.02], [2.2, 0.27, 0.25, 0]], [s.trim, s.trim, c], n);
+  // Shoulder cape in two layers, sewn with a trim.
+  skin(g, ring(n, 1.42, 0.83, 0.71, 0.07), ring(n, 1.51, 0.81, 0.69, 0.07), s.trim); skin(g, ring(n, 1.51, 0.81, 0.69, 0.07), ring(n, 1.8, 0.7, 0.58, 0.04), s.main, 0.96); skin(g, ring(n, 1.8, 0.7, 0.58, 0.04), ring(n, 2.06, 0.47, 0.4, 0.02), s.main, 1.05); skin(g, ring(n, 2.06, 0.47, 0.4, 0.02), ring(n, 2.28, 0.27, 0.25, 0), s.main, 1.1);
+  // Wide sleeves folded in front, hands hidden inside.
+  for (const k of [-1, 1]) { g.loft([[k * 0.56, 1.72, 0.05, 0.17, 0.16], [k * 0.66, 1.38, 0.2, 0.19, 0.18], [k * 0.48, 1.18, 0.5, 0.19, 0.18], [k * 0.16, 1.14, 0.7, 0.18, 0.17], [k * 0.02, 1.13, 0.71, 0.19, 0.18]], 8, c); g.loft([[k * 0.08, 1.135, 0.71, 0.2, 0.19], [k * 0.015, 1.13, 0.715, 0.205, 0.195]], 8, s.trim); }
+  g.box(0.05, 0.9, 0.05, s.dark, 0, 0.62, 0.8, [0.18, 0, 0]); g.ball(0.1, s.trim, 0, 2.02, 0.45, 1); g.ball(0.05, s.main, 0, 2.02, 0.54); for (const k of [-1, 1]) g.box(0.035, 0.42, 0.035, s.trim, k * 0.06, 1.8, 0.56, [-0.35, 0, k * 0.1]); band(g, s); return g.build();
 }
 /** Origin at the neck, opening towards +z. */
 export function hood(s: Skin) {
-  const g = new Geo(2), c = s.cloak;
-  const arch = (w: number, top: number, bot: number, z: number, lean = 0): Ring => [[0, top, z + lean], [w * 0.62, top * 0.72, z + lean * 0.7], [w, top * 0.3, z], [w * 0.94, bot * 0.35, z - 0.02], [w * 0.55, bot, z - 0.05], [-w * 0.55, bot, z - 0.05], [-w * 0.94, bot * 0.35, z - 0.02], [-w, top * 0.3, z], [-w * 0.62, top * 0.72, z + lean * 0.7]];
-  const up = (r: Ring, y: number) => r.map(([x, b, z]) => [x, b + y, z]);
-  const y = 0.32, rim = up(arch(0.44, 0.62, -0.42, 0.4, 0.16), y), rim2 = up(arch(0.485, 0.67, -0.45, 0.34, 0.14), y), mid = up(arch(0.52, 0.66, -0.46, 0.02), y), back = up(arch(0.42, 0.5, -0.4, -0.34), y), inner = up(arch(0.36, 0.5, -0.36, 0.27, 0.08), y);
-  const tip = [0, y + 0.52, -0.82], S = (a: Ring, b: Ring, col: string, k = 1) => { for (let i = 0; i < a.length; i++) { const j = (i + 1) % a.length; g.quad(a[i], b[i], b[j], a[j], col, k * (i % 2 ? 0.94 : 1.06)); } };
-  S(rim, rim2, s.trim, 1.1); S(rim2, mid, c, 1.22); S(mid, back, c, 1.08);
-  for (let i = 0; i < back.length; i++) g.tri(back[i], tip, back[(i + 1) % back.length], c, i % 2 ? 0.9 : 1);
-  S(inner, rim, '#15131f'); for (let i = 1; i < inner.length - 1; i++) g.tri(inner[0], inner[i + 1], inner[i], '#07060c');
-  for (const k of [-1, 1]) g.ball(0.045, '#ffe9b0', k * 0.13, 0.36, 0.3); return g.build();
+  const g = new Geo(2), c = s.cloak, n = 14, y = 0.3;
+  /** Pointed at the top, narrow at the chin. */
+  const arch = (w: number, top: number, bot: number, z: number, lean: number): Ring => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, sn = Math.sin(a), cs = Math.cos(a), t = Math.max(0, cs); return [sn * w * (cs < 0 ? 1 - cs * cs * 0.18 : 1 - t * t * 0.16), y + (cs > 0 ? cs * top + t ** 6 * 0.08 : cs * bot), z + t * lean]; });
+  const rim = arch(0.42, 0.6, 0.42, 0.38, 0.2), lip = arch(0.475, 0.665, 0.455, 0.33, 0.19), mid = arch(0.525, 0.67, 0.47, 0.03, 0.02), rear = arch(0.47, 0.56, 0.44, -0.28, -0.06), back = arch(0.26, 0.33, 0.3, -0.52, -0.14), inner = arch(0.345, 0.48, 0.36, 0.24, 0.1), tip = [0, y + 0.3, -0.98];
+  const S = (a: Ring, b: Ring, col: string, k = 1) => { for (let i = 0; i < n; i++) { const j = (i + 1) % n; g.quad(a[i], a[j], b[j], b[i], col, k * (i % 2 ? 0.95 : 1.05)); } };
+  S(rim, lip, s.trim, 1.08); S(lip, mid, c, 1.2); S(mid, rear, c, 1.1); S(rear, back, c, 0.98); for (let i = 0; i < n; i++) g.tri(back[i], back[(i + 1) % n], tip, c, i % 2 ? 0.86 : 0.96); g.ball(0.055, s.trim, 0, y + 0.29, -1.0);
+  S(inner, rim, '#15131f'); for (let i = 1; i < n - 1; i++) g.tri(inner[0], inner[i + 1], inner[i], '#07060c');
+  for (const k of [-1, 1]) g.ball(0.042, '#ffe9b0', k * 0.12, 0.34, 0.3, 0, 0.7); return g.build();
 }
 export const logs = () => { const g = new Geo(9); for (const [x, y] of [[-0.2, 0], [0.2, 0], [0, 0.32]]) { g.cyl(0.19, 0.19, 1.9, 7, '#7a553c', x, y, 0, [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) g.cyl(0.15, 0.15, 0.04, 7, '#dcb98a', x, y, s * 0.96, [Math.PI / 2, 0, 0]); } return g.build(); };
+/** Two poles and rungs, standing upright; the foot is the origin. */
+export function ladderGeo(h: number) { const g = new Geo(12); for (const k of [-1, 1]) g.loft([[k * 0.36, 0, 0, 0.07], [k * 0.31, h, 0, 0.055]], 6, '#8a6343', undefined, 0.1); for (let y = 0.35; y < h - 0.1; y += 0.46) g.cyl(0.045, 0.045, 0.72, 5, '#b08a5c', 0, y, 0, [0, 0, Math.PI / 2]); return g; }
+const flour = () => new Geo(9).lump(0.56, '#f4efe4', 0, 0, 0, 0.1, 1, 0.95, 0.04, true).cyl(0.16, 0.24, 0.24, 6, '#d9cdb4', 0, 0.55, 0).box(0.1, 0.1, 0.9, '#8a6a42', -0.18, 0.5, 0.45, [0.3, 0, 0]).build();
 const sack = () => new Geo(9).lump(0.56, '#d8b36a', 0, 0, 0, 0.1, 1, 0.95, 0.06, true).cyl(0.16, 0.24, 0.24, 6, '#b98f4c', 0, 0.55, 0).box(0.1, 0.1, 0.9, '#8a6a42', -0.18, 0.5, 0.45, [0.3, 0, 0]).build();
-type Who = 'king' | 'knight' | 'thief' | 'witch' | 'peasant';
-/** Boot and trouser leg; under a cloak only the dark boot shows. */
-function leg(role: Who | null) {
-  const g = new Geo(3), [boot, cloth] = { king: ['#4a2f2a', '#efe6d6'], knight: ['#8b92a6', '#a9b0c2'], thief: ['#2a2530', '#37323e'], witch: ['#2a2036', '#3a2a4a'], peasant: ['#5a4030', '#8a7154'], none: ['#2a2028', '#2a2028'] }[role ?? 'none'];
-  g.box(0.26, 0.2, 0.46, boot, 0, 0.1, 0.08); if (role) { g.cyl(0.15, 0.14, 0.42, 7, boot, 0, 0.38, 0); g.cyl(0.18, 0.15, 0.5, 7, cloth, 0, 0.78, 0); } return g.build();
+const blocks = () => { const g = new Geo(9); g.box(0.85, 0.6, 0.6, '#b4b7c3', 0, 0, 0, undefined, 0.06).box(0.6, 0.5, 0.5, '#8f93a2', 0.08, 0.52, 0, [0, 0.3, 0], 0.06).box(1, 0.1, 0.1, '#8a6a42', 0, -0.36, 0.2); return g.build(); };
+type Who = 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'archer';
+/** Boot and trouser leg; under a cloak only the dark boot shows. The shin hangs from the knee, the thigh from the hip. */
+const HIP = 1.02, KNEE = 0.54;
+function leg(role: Who | null, thigh: boolean) {
+  const g = new Geo(3), [boot, cloth] = { king: ['#4a2f2a', '#d9cfbf'], knight: ['#7d8498', '#959cb0'], thief: ['#2a2530', '#3a3541'], witch: ['#2a2036', '#3a2a4a'], peasant: ['#5a4030', '#7d6a50'], archer: ['#4a3426', '#6d6248'], none: ['#2a2028', '#2a2028'] }[role ?? 'none'];
+  if (thigh) { g.at(0, -HIP, 0, 0, () => { g.loft([[0, 0.46, 0.01, 0.1, 0.1], [0, 0.54, 0.02, 0.145, 0.155], [0, 0.8, 0.02, 0.17, 0.18], [0, 1.08, 0, 0.2, 0.2]], 8, cloth); if (role === 'knight') g.loft([[0, 0.62, 0.05, 0.155, 0.15], [0, 0.95, 0.05, 0.19, 0.18]], 8, '#8b92a6'); }); return g.build(); }
+  g.at(0, -KNEE, 0, 0, () => {
+    g.loft([[0, 0.1, -0.14, 0.1, 0.09], [0, 0.1, 0.06, 0.13, 0.11], [0, 0.075, 0.24, 0.125, 0.075], [0, 0.06, 0.35, 0.07, 0.04]], 7, boot); g.box(0.24, 0.04, 0.5, '#1d181c', 0, 0.02, 0.08);
+    g.loft([[0, 0.12, -0.01, 0.125, 0.13], [0, 0.34, -0.02, 0.14, 0.15], [0, 0.54, 0, 0.155, 0.16], [0, 0.6, 0.01, 0.1, 0.1]], 8, boot); if (!role) return;
+    if (role === 'knight') { g.ball(0.13, '#aab1c4', 0, 0.58, 0.1, 1); g.box(0.05, 0.34, 0.05, '#b9c0d2', 0, 0.34, 0.14, [0.03, 0, 0]); } else { g.cyl(0.17, 0.175, 0.09, 8, role === 'king' ? '#e8e0d0' : boot, 0, 0.5, 0); if (role === 'thief' || role === 'peasant') for (const y of [0.24, 0.38]) g.cyl(0.15, 0.15, 0.035, 8, role === 'thief' ? '#6a5038' : '#c0a67c', 0, y, -0.01); }
+  }); return g.build();
 }
 
-const HAIR: Record<Who, string> = { king: '#8c7a66', knight: '#5a3d2b', thief: '#2a2430', witch: '#b9b4c8', peasant: '#b0793f' };
-/** Costume without the right arm. Feet at zero, neck at 2.12. */
-export function costume(role: Who, s: Skin) {
-  const g = new Geo(7), hair = HAIR[role], Y = 2.12, sleeve = (c: string, cuff: string, w = 0.15) => { g.cyl(w, w * 1.05, 0.55, 7, c, -0.6, 1.62, 0.02, [0.1, 0, -0.32]); g.cyl(w * 0.95, w * 0.85, 0.42, 7, cuff, -0.68, 1.22, 0.14, [-0.55, 0, -0.05]); g.ball(0.115, C.skin, -0.69, 1.03, 0.27); };
-  if (role === 'king') {
-    body(g, [[0.3, 0.62, 0.58, 0.07], [0.42, 0.6, 0.56, 0.06], [1.2, 0.42, 0.37, 0.03], [1.75, 0.53, 0.4, 0.02], [2.12, 0.22, 0.2, 0]], [s.trim, s.main]);
-    // Cape with an ermine collar.
-    for (let i = 0; i < 7; i++) { const a = Math.PI + (i - 3) * 0.33, b = a + 0.33, p = (t: number, r: number, y: number) => [Math.sin(t) * r, y, Math.cos(t) * r]; g.quad(p(b, 0.98, 0.14), p(a, 0.98, 0.14), p(a, 0.5, 1.95), p(b, 0.5, 1.95), s.dark, i % 2 ? 0.9 : 1.1); g.quad(p(a, 0.9, 0.16), p(b, 0.9, 0.16), p(b, 0.46, 1.93), p(a, 0.46, 1.93), s.trim, 0.8); g.quad(p(b, 1, 0.12), p(a, 1, 0.12), p(a, 0.95, 0.34), p(b, 0.95, 0.34), '#f3efe6'); }
-    skin(g, ring(12, 1.72, 0.72, 0.6, 0.05), ring(12, 2.1, 0.36, 0.33, 0.03), '#f3efe6'); for (let i = 0; i < 9; i++) { const a = i * 0.7; g.box(0.05, 0.12, 0.05, '#2a2530', Math.sin(a) * 0.62, 1.84, Math.cos(a) * 0.52); }
-    g.cyl(0.46, 0.46, 0.13, 12, s.trim, 0, 1.2, 0); g.ball(0.1, '#d8323c', 0, 1.2, 0.44); g.box(0.12, 1.2, 0.05, s.trim, 0, 0.8, 0.5, [0.2, 0, 0]); sleeve(s.main, '#f3efe6', 0.17);
+const HAIR: Record<Who, string> = { king: '#80705f', knight: '#5a3d2b', thief: '#2e2730', witch: '#a9a5b8', peasant: '#96673a', archer: '#6b4a30' };
+/** Head with a chin, a nose and real eyelids. The neck is the origin. */
+function face(g: Geo, role: Who, v = 0, dyed?: string, lady = false) {
+  const hair = role === 'peasant' ? [HAIR.peasant, '#5a3a2a', '#7a7268', '#b5602e'][v]   : dyed ?? HAIR[role], pale = role === 'witch' ? '#cfae98' : role === 'peasant' ? [C.skin, '#e2b594', '#c98f6c', '#ecc3a2'][v] : C.skin, shade = '#b98768';
+  g.loft([[0, -0.12, 0, 0.17, 0.17], [0, 0.1, 0.01, 0.15, 0.15]], 8, shade); g.loft([[0, 0.03, 0.1, 0.09, 0.08], [0, 0.1, 0.06, 0.19, 0.21], [0, 0.24, 0.03, 0.275, 0.29], [0, 0.42, 0.01, 0.3, 0.31], [0, 0.58, -0.01, 0.27, 0.28], [0, 0.7, -0.03, 0.13, 0.15]], 10, pale, undefined, 0.03);
+  g.loft(lady ? [[0, 0.42, 0.29, 0.025, 0.02], [0, 0.33, 0.335, 0.03, 0.03], [0, 0.28, 0.33, 0.04, 0.03], [0, 0.26, 0.29, 0.02]] : [[0, 0.45, 0.3, 0.035, 0.03], [0, 0.34, 0.37, 0.045, 0.05], [0, 0.27, 0.35, 0.06, 0.045], [0, 0.25, 0.3, 0.03]], 5, role === 'witch' ? pale : '#cf9a78');
+  for (const k of [-1, 1]) { g.box(0.085, 0.06, 0.03, '#f4eee6', k * 0.12, 0.4, 0.3, [0, k * 0.3, 0]); g.box(0.045, 0.06, 0.035, role === 'witch' ? '#3a7a6a' : '#2a2026', k * 0.115, 0.4, 0.306, [0, k * 0.3, 0]); g.box(0.105, 0.025, 0.05, shade, k * 0.12, 0.44, 0.3, [0, k * 0.3, 0]); g.box(0.115, lady ? 0.02 : 0.035, 0.05, hair, k * 0.125, lady ? 0.5 : 0.485, 0.3, [0, k * 0.3, role === 'witch' || role === 'thief' ? k * 0.12 : k * 0.02]); g.loft([[k * 0.27, 0.42, 0.02, 0.03, 0.03], [k * 0.33, 0.36, 0, 0.025, 0.07], [k * 0.29, 0.28, 0.02, 0.02, 0.03]], 5, pale); }
+  g.box(0.1, 0.022, 0.03, '#8d5345', 0, 0.165, 0.27); for (const k of [-1, 1]) g.box(0.045, 0.02, 0.03, '#8d5345', k * 0.065, 0.177, 0.262, [0, k * 0.3, k * 0.5]); if (lady) for (const k of [-1, 1]) { g.box(0.12, 0.03, 0.05, '#2a2026', k * 0.128, 0.436, 0.318, [0, k * 0.35, k * -0.16]); g.ball(0.05, '#e79a8c', k * 0.17, 0.27, 0.235, 0, 0.7); } if (lady) g.box(0.105, 0.036, 0.03, '#c8434e', 0, 0.167, 0.276); return hair;
+}
+/** The little thing that all people of a player wear, if he likes. */
+function trinket(g: Geo, s: Skin, role: Who) {
+  const e = s.extra ?? 0, hat = role === 'witch' ? 0.2 : 0, flower = (x: number, y: number, z: number, r: number, c: string) => { for (let i = 0; i < 5; i++) { const a = i * 1.257; g.ball(r * 0.62, c, x + Math.sin(a) * r * 0.75, y + Math.cos(a) * r * 0.75, z, 0, 0.9); } g.ball(r * 0.5, '#ffd23f', x, y, z + r * 0.45, 0); };
+  if (e === 1) flower(0.31, 0.62 + hat, 0.27, 0.14, '#ff9ec7'); else if (e === 2) for (let i = 0; i < 9; i++) { const a = i * 0.698, r = 0.4 + hat * 0.15; if (i % 3 === 2) g.box(0.16, 0.1, 0.05, '#6fa04c', Math.sin(a) * r, 0.6 + hat, Math.cos(a) * r - 0.02, [0, a, 0.3]); else g.at(Math.sin(a) * r, 0.6 + hat, Math.cos(a) * r - 0.02, a, () => flower(0, 0, 0, 0.085, ['#ff9ec7', '#fff6e4', '#9cc8ff'][i % 3])); }
+  else if (e === 3) { const y = 0.72 + hat; for (const k of [-1, 1]) { g.loft([[0.3, y, 0.2, 0.05, 0.05], [0.3 + k * 0.13, y + 0.06, 0.23, 0.05, 0.12], [0.3 + k * 0.22, y + 0.04, 0.22, 0.03, 0.1]], 6, '#ff6fa8'); g.loft([[0.3, y, 0.22, 0.05, 0.03], [0.3 + k * 0.08, y - 0.2, 0.26, 0.05, 0.02]], 5, '#e8558f'); } g.ball(0.07, '#ffd0e2', 0.3, y, 0.27, 1); }
+  else if (e === 4) { g.cyl(0.29, 0.36, 0.17, 12, s.trim, 0, 0, 0.01, undefined, 0.08); g.cyl(0.36, 0.34, 0.12, 12, s.main, 0, -0.1, 0.01, undefined, 0.08); g.loft([[0.16, -0.06, 0.33, 0.1, 0.05], [0.2, -0.36, 0.44, 0.11, 0.04], [0.22, -0.66, 0.46, 0.11, 0.03]], 6, s.main); g.box(0.22, 0.09, 0.09, s.trim, 0.22, -0.62, 0.46); }
+  else if (e === 5) for (const k of [-1, 1]) { const y = role === 'witch' ? 0.95 : role === 'king' ? 0.86 : 0.88; g.cone(0.15, 0.32, 4, s.hair ?? '#3a3038', k * 0.24, y, 0.02, [0.1, 0.785, k * -0.32]); g.cone(0.085, 0.2, 4, '#f3a6b8', k * 0.235, y - 0.03, 0.085, [0.1, 0.785, k * -0.32]); }
+}
+/** Costume without the arms. Feet at zero, neck at 2.12. */
+/** Four kinds of common people: a bearded man in straw, a woman in a kerchief, a man in a felt cap, a youth. */
+export const LOOKS = 4;
+export function costume(role: Who, s: Skin, what: 'both' | 'body' | 'head' = 'both', v = 0) {
+  const g = new Geo(7), Y = what === 'head' ? 0 : 2.12, steel = '#a4abbd', bright = '#c3c9d8';
+  if (what === 'head') { /* only what sits on the neck */ } else if (role === 'king' && s.queen) {
+    // A gown with a wide skirt, open in front over a pale underskirt, a laced bodice and puffed shoulders.
+    body(g, [[0.06, 0.98, 0.94, 0.1], [0.16, 0.95, 0.91, 0.1], [0.55, 0.76, 0.72, 0.08], [0.95, 0.52, 0.48, 0.05], [1.24, 0.33, 0.29, 0.01], [1.55, 0.42, 0.36, 0], [1.76, 0.41, 0.32, 0], [1.93, 0.27, 0.22, 0], [2.0, 0.14, 0.14, 0], [2.14, 0.13, 0.13, 0]], [s.trim, s.main, s.main, s.main, s.main, s.main, C.skin], 16);
+    for (let i = 0; i < 4; i++) { const a = -0.42 + i * 0.21, b = a + 0.21, p = (t: number, r: number, y: number) => [Math.sin(t) * r, y, Math.cos(t) * r * 0.96 + 0.02]; const rows = [[0.07, 1.0], [0.55, 0.8], [0.95, 0.56], [1.22, 0.36]]; for (let q = 1; q < rows.length; q++) g.quad(p(a, rows[q - 1][1], rows[q - 1][0]), p(b, rows[q - 1][1], rows[q - 1][0]), p(b, rows[q][1], rows[q][0]), p(a, rows[q][1], rows[q][0]), '#f3ead8', i % 2 ? 0.95 : 1.04); }
+    for (const k of [-1, 1]) g.loft([[k * 0.44, 0.08, 0.94, 0.045], [k * 0.34, 0.56, 0.75, 0.04], [k * 0.23, 0.96, 0.52, 0.035], [k * 0.13, 1.23, 0.34, 0.03]], 5, s.trim);
+    for (let i = 0; i < 12; i++) { const a = i * 0.5236 + 0.26; if (Math.cos(a) > 0.88) continue; g.at(Math.sin(a) * 0.86, 0.36, Math.cos(a) * 0.82, a, () => g.box(0.12, 0.12, 0.03, s.trim, 0, 0, 0, [-0.35, 0, 0.785])); }
+    g.cyl(0.35, 0.37, 0.09, 14, C.gold, 0, 1.24, 0); g.ball(0.07, '#b8323c', 0, 1.24, 0.34, 1); for (let i = 0; i < 3; i++) for (const k of [-1, 1]) g.box(0.16, 0.025, 0.02, s.trim, 0, 1.36 + i * 0.1, 0.35 + i * 0.03, [-0.15, 0, k * 0.55]);
+    for (const k of [-1, 1]) g.lump(0.22, s.main, k * 0.5, 1.82, 0, 0.05, 1, 0.9); g.loft([[-0.36, 1.86, 0.12, 0.05], [-0.18, 1.74, 0.31, 0.05], [0, 1.7, 0.36, 0.05], [0.18, 1.74, 0.31, 0.05], [0.36, 1.86, 0.12, 0.05]], 6, '#f7f1e6'); for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.24; g.ball(0.035, '#f4f1ee', Math.sin(a) * 0.25, 1.95 - Math.cos(a) * 0.06, 0.05 + Math.cos(a) * 0.2, 0); } g.ball(0.055, s.main, 0, 1.86, 0.3, 1);
+    // A light train from the shoulders.
+    const p = (t: number, r: number, y: number) => [Math.sin(t) * r, y, Math.cos(t) * r * 0.95 - 0.04], rows = [[0.05, 1.22], [0.34, 1.08], [1.0, 0.74], [1.6, 0.54], [1.95, 0.42]]; for (let i = 0; i < 8; i++) { const a = Math.PI + (i - 4) * 0.27, b = a + 0.27, f = i % 2 ? 0.96 : 1.05; for (let k = 1; k < rows.length; k++) { const [y0, r0] = rows[k - 1], [y1, r1] = rows[k]; g.quad(p(b, r0, y0), p(a, r0, y0), p(a, r1, y1), p(b, r1, y1), k === 1 ? '#efe8da' : s.dark, f); g.quad(p(a, r0 * 0.95, y0 + 0.02), p(b, r0 * 0.95, y0 + 0.02), p(b, r1 * 0.95, y1), p(a, r1 * 0.95, y1), s.trim, 0.7 * f); } }
+  } else if (role === 'king') {
+    body(g, [[0.26, 0.66, 0.62, 0.09], [0.4, 0.63, 0.59, 0.08], [0.8, 0.52, 0.47, 0.06], [1.2, 0.42, 0.36, 0.03], [1.55, 0.5, 0.38, 0.01], [1.8, 0.5, 0.37, 0.01], [2.14, 0.2, 0.19, 0]], [s.trim, s.main], 14);
+    // A long cape, open in front, lined with the trim, and an ermine collar.
+    const p = (t: number, r: number, y: number) => [Math.sin(t) * r, y, Math.cos(t) * r * 0.95 - 0.04], rows = [[0.1, 1.06], [0.34, 1.0], [1.0, 0.74], [1.6, 0.6], [2.0, 0.44]]; for (let i = 0; i < 12; i++) { const a = Math.PI + (i - 6) * 0.3, b = a + 0.3, f = i % 2 ? 0.96 : 1.05; for (let k = 1; k < rows.length; k++) { const [y0, r0] = rows[k - 1], [y1, r1] = rows[k], fold = (r: number, o: number) => r * (1 + (((i + o) % 2) * 2 - 1) * 0.045 * (1.2 - y0 * 0.4)); g.quad(p(b, fold(r0, 1), y0), p(a, fold(r0, 0), y0), p(a, fold(r1, 0), y1), p(b, fold(r1, 1), y1), k === 1 ? '#efe8da' : s.dark, f); g.quad(p(a, r0 * 0.93, y0 + 0.02), p(b, r0 * 0.93, y0 + 0.02), p(b, r1 * 0.93, y1), p(a, r1 * 0.93, y1), s.trim, 0.7 * f); } }
+    skin(g, ring(14, 1.7, 0.7, 0.58, 0.05), ring(14, 1.95, 0.55, 0.47, 0.04), '#efe8da'); skin(g, ring(14, 1.95, 0.55, 0.47, 0.04), ring(14, 2.18, 0.28, 0.27, 0.02), '#f7f1e6'); for (let i = 0; i < 14; i++) { const a = i * 0.449; g.box(0.035, 0.1, 0.05, '#2a2530', Math.sin(a) * (0.6 - (i % 2) * 0.08), 1.84 + (i % 2) * 0.12, Math.cos(a) * (0.51 - (i % 2) * 0.07), [-0.5, 0, 0]); }
+    for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.2; g.ball(0.05, C.gold, Math.sin(a) * 0.52, 1.72 - Math.cos(a) * 0.14, 0.36 + Math.cos(a) * 0.12, 0); } g.ball(0.1, '#b8323c', 0, 1.52, 0.46, 1);
+    g.cyl(0.46, 0.46, 0.12, 14, '#5a3a2a', 0, 1.18, 0); g.box(0.2, 0.17, 0.06, C.gold, 0, 1.18, 0.41); g.box(0.16, 0.8, 0.04, s.trim, 0, 0.72, 0.53, [-0.24, 0, 0]); for (const y of [0.5, 0.75, 1]) g.box(0.08, 0.08, 0.04, s.main, 0, y, 0.6 - (y - 0.5) * 0.26, [-0.24, 0, 0.785]);
   } else if (role === 'knight') {
-    body(g, [[0.72, 0.5, 0.42, 0.04], [1.15, 0.42, 0.35, 0], [1.55, 0.54, 0.42, 0], [1.88, 0.5, 0.36, 0], [2.14, 0.24, 0.22, 0]], ['#8f96aa', C.steel, '#bcc3d4', '#a9b0c2'], 10);
-    // Tabard in team colours, front and back.
-    for (const k of [1, -1]) { g.box(0.62, 1.05, 0.07, s.main, 0, 1.46, k * 0.41, [k * -0.06, 0, 0]); g.box(0.6, 0.62, 0.07, s.main, 0, 0.7, k * 0.47, [k * -0.08, 0, 0]); g.box(0.62, 0.08, 0.08, s.trim, 0, 0.42, k * 0.49, [k * -0.08, 0, 0]); g.box(0.12, 1.0, 0.09, s.trim, 0, 1.46, k * 0.415, [k * -0.06, 0, 0]); }
-    g.cyl(0.47, 0.47, 0.13, 10, '#5a3d2b', 0, 1.1, 0); g.box(0.2, 0.17, 0.08, C.gold, 0, 1.1, 0.46);
-    for (const k of [-1, 1]) { g.lump(0.29, '#c8cedd', k * 0.6, 1.9, 0, 0.03, 1, 0.8); g.cyl(0.27, 0.31, 0.08, 9, s.trim, k * 0.62, 1.78, 0, [0, 0, k * 0.3]); } sleeve('#9aa1b5', C.steel, 0.16);
-    // Shield with a chevron.
-    g.at(-0.84, 1.28, 0.3, -0.5, () => { g.cyl(0.52, 0.52, 0.1, 6, s.trim, 0, 0, 0, [Math.PI / 2, 0, 0]); g.cyl(0.44, 0.44, 0.13, 6, s.main, 0, 0, 0.01, [Math.PI / 2, 0, 0]); for (const k of [-1, 1]) g.box(0.4, 0.12, 0.05, s.trim, k * 0.15, 0.02, 0.09, [0, 0, k * -0.75]); g.ball(0.09, C.gold, 0, 0.14, 0.1); });
+    body(g, [[0.7, 0.5, 0.42, 0.05], [0.95, 0.45, 0.38, 0.03], [1.15, 0.41, 0.33, 0], [1.5, 0.52, 0.41, 0], [1.8, 0.51, 0.38, 0], [2.0, 0.34, 0.28, 0], [2.18, 0.2, 0.2, 0]], ['#7f869a', '#8b92a6', steel, bright, steel, '#8b92a6'], 12);
+    // Surcoat in team colours over the plate, split at the sides.
+    for (const k of [1, -1]) { const q = (x: number, y: number, z: number) => [x * k, y, z * k], rows = [[0.38, 0.33, 0.56], [0.8, 0.31, 0.5], [1.14, 0.29, 0.39], [1.5, 0.31, 0.46], [1.86, 0.24, 0.4]]; for (let i = 1; i < rows.length; i++) { const [y0, w0, z0] = rows[i - 1], [y1, w1, z1] = rows[i]; g.quad(q(-w0, y0, z0 - 0.05), q(0, y0, z0 + 0.02), q(0, y1, z1 + 0.02), q(-w1, y1, z1 - 0.05), s.main, 1.02); g.quad(q(0, y0, z0 + 0.02), q(w0, y0, z0 - 0.05), q(w1, y1, z1 - 0.05), q(0, y1, z1 + 0.02), s.main, 0.93); if (i === 1) { g.quad(q(-w0, y0 - 0.07, z0 - 0.04), q(0, y0 - 0.07, z0 + 0.03), q(0, y0, z0 + 0.03), q(-w0, y0, z0 - 0.04), s.trim); g.quad(q(0, y0 - 0.07, z0 + 0.03), q(w0, y0 - 0.07, z0 - 0.04), q(w0, y0, z0 - 0.04), q(0, y0, z0 + 0.03), s.trim, 0.93); } } g.box(0.1, 0.42, 0.04, s.trim, 0, 1.52, k * 0.48); g.box(0.32, 0.1, 0.04, s.trim, 0, 1.58, k * 0.475); }
+    g.cyl(0.45, 0.45, 0.11, 12, '#4f362a', 0, 1.12, 0); g.box(0.17, 0.15, 0.06, C.gold, 0, 1.12, 0.45); g.box(0.16, 0.22, 0.14, '#5f4433', -0.38, 1.0, 0.24, [0, -0.7, 0]); g.box(0.09, 0.85, 0.06, '#4a342a', -0.5, 0.78, -0.12, [0.45, 0, 0.12]);
+    for (const k of [-1, 1]) { g.lump(0.27, bright, k * 0.58, 1.9, 0, 0.02, 1, 0.82, 0.05); g.cyl(0.25, 0.29, 0.07, 10, s.trim, k * 0.61, 1.8, 0, [0, 0, k * 0.35]); g.cyl(0.22, 0.25, 0.1, 10, steel, k * 0.635, 1.71, 0, [0, 0, k * 0.35]); }
   } else if (role === 'thief') {
-    body(g, [[0.78, 0.46, 0.4, 0.07], [1.2, 0.36, 0.31, 0.02], [1.72, 0.48, 0.36, 0], [2.12, 0.21, 0.2, 0]], ['#4a4250', '#4f4756', '#443c4a'], 10);
-    for (const k of [-1, 1]) g.box(0.1, 1.05, 0.05, '#7a5a3c', 0, 1.55, k * 0.37, [k * -0.06, 0, k * 0.6]); g.cyl(0.4, 0.4, 0.12, 10, '#7a5a3c', 0, 1.18, 0); for (const x of [-0.24, 0.02, 0.28]) g.box(0.17, 0.2, 0.12, '#8d6a46', x, 1.08, 0.36);
-    // Short cape over one shoulder, and a wide scarf.
-    for (let i = 0; i < 5; i++) { const a = 2.5 + i * 0.36, b = a + 0.36, p = (t: number, r: number, y: number) => [Math.sin(t) * r, y, Math.cos(t) * r * 0.9]; const lo = 0.75 + Math.abs(i - 2) * 0.12; for (const f of [0, 1]) { const q = [p(b, 0.72, lo), p(a, 0.72, lo), p(a, 0.42, 1.98), p(b, 0.42, 1.98)]; if (f) q.reverse(); g.quad(q[0], q[1], q[2], q[3], s.main, i % 2 ? 0.88 : 1.05); } }
-    g.cyl(0.3, 0.4, 0.3, 9, s.main, 0, 2.08, 0.02, [0.08, 0, 0], 0.1); g.box(0.2, 0.62, 0.08, s.main, 0.24, 1.72, 0.41, [0.1, 0, -0.15]); g.box(0.2, 0.08, 0.09, s.trim, 0.29, 1.45, 0.45, [0.1, 0, -0.15]); sleeve('#4a4250', '#2a2530', 0.13);
-    g.box(0.07, 0.6, 0.04, '#ced5e4', -0.76, 0.86, 0.46, [0.9, 0, 0]); g.box(0.2, 0.06, 0.08, C.gold, -0.76, 1.03, 0.25, [0.9, 0, 0]);
+    body(g, [[0.7, 0.5, 0.44, 0.09], [0.95, 0.43, 0.37, 0.06], [1.2, 0.35, 0.3, 0.02], [1.55, 0.45, 0.35, 0], [1.8, 0.46, 0.34, 0], [2.14, 0.19, 0.18, 0]], ['#3c3743', '#443e4b', '#4a4452', '#46404e'], 12);
+    // Bandolier with knives, a belt of pouches, and a ragged half cape.
+    g.box(0.09, 1.0, 0.04, '#6b4d34', 0, 1.56, 0.385, [-0.06, 0, 0.62]); g.box(0.09, 1.0, 0.04, '#6b4d34', 0, 1.56, -0.37, [0.06, 0, -0.62]); for (let i = 0; i < 3; i++) { const t = (i - 1) * 0.2; g.box(0.05, 0.17, 0.03, '#b9c1d2', t * 1.05 - 0.02, 1.52 + t * 1.3 * -1, 0.42, [0, 0, -0.95]); g.box(0.05, 0.1, 0.04, '#2a2228', t * 1.05 + 0.08, 1.59 - t * 1.3, 0.43, [0, 0, -0.95]); }
+    g.cyl(0.39, 0.4, 0.1, 12, '#6b4d34', 0, 1.17, 0); g.box(0.13, 0.13, 0.05, C.gold, 0, 1.17, 0.36); for (const [x, z, a] of [[-0.25, 0.29, -0.6], [0.26, 0.28, 0.6], [0.4, -0.02, 1.57]]) g.at(x, 1.05, z, a, () => { g.box(0.17, 0.18, 0.1, '#7d5d40'); g.box(0.18, 0.07, 0.11, '#6b4d34', 0, 0.07, 0.005); });
+    for (let i = 0; i < 8; i++) { const a = 2.15 + i * 0.27, b = a + 0.27, p = (t: number, r: number, y: number) => [Math.sin(t) * r, y, Math.cos(t) * r * 0.9], lo = 0.7 + ((i * 3) % 4) * 0.09, lo2 = 0.7 + ((i * 3 + 3) % 4) * 0.09, k = i % 2 ? 0.9 : 1.04; g.quad(p(b, 0.7, lo2), p(a, 0.7, lo), p(a, 0.56, 1.4), p(b, 0.56, 1.4), s.main, k); g.quad(p(b, 0.56, 1.4), p(a, 0.56, 1.4), p(a, 0.4, 2.02), p(b, 0.4, 2.02), s.main, k * 1.05); }
+    skin(g, ring(12, 1.9, 0.46, 0.4, 0.06), ring(12, 2.08, 0.4, 0.36, 0.05), s.main, 0.95); skin(g, ring(12, 2.08, 0.4, 0.36, 0.05), ring(12, 2.26, 0.27, 0.27, 0.02), s.main, 1.05); g.loft([[0.2, 1.98, 0.36, 0.09, 0.05], [0.27, 1.7, 0.42, 0.11, 0.04], [0.3, 1.42, 0.42, 0.12, 0.03]], 6, s.main); g.box(0.24, 0.07, 0.08, s.trim, 0.3, 1.44, 0.42);
   } else if (role === 'witch') {
-    body(g, [[0.1, 0.86, 0.82, 0.12], [0.24, 0.82, 0.78, 0.11], [0.85, 0.56, 0.52, 0.07], [1.28, 0.36, 0.31, 0.02], [1.75, 0.46, 0.35, 0], [2.12, 0.2, 0.19, 0]], [s.trim, '#4d3b78', '#57438a', '#614c98', '#57438a']);
-    g.cyl(0.4, 0.42, 0.2, 11, s.main, 0, 1.27, 0); g.box(0.2, 0.75, 0.06, s.main, 0.16, 0.88, 0.46, [-0.28, 0, 0.1]); for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.3; g.at(Math.sin(a) * 0.72, 0.5, Math.cos(a) * 0.68, a, () => g.box(0.12, 0.12, 0.04, s.trim, 0, 0, 0, [-0.35, 0, 0.785])); }
-    skin(g, ring(11, 1.72, 0.62, 0.52, 0.07), ring(11, 2.1, 0.3, 0.28, 0.02), s.main); g.ball(0.1, C.cyan, 0, 1.9, 0.45); g.cyl(0.13, 0.17, 0.5, 7, '#57438a', -0.58, 1.64, 0.02, [0.1, 0, -0.3]); g.cyl(0.13, 0.28, 0.46, 8, '#4d3b78', -0.66, 1.26, 0.12, [-0.45, 0, -0.05]); g.ball(0.11, C.skin, -0.68, 1.02, 0.25);
+    const v = ['#43346a', '#4b3b74', '#54427f', '#4b3b74', '#54427f'];
+    body(g, [[0.06, 0.9, 0.86, 0.13], [0.2, 0.87, 0.83, 0.13], [0.5, 0.7, 0.66, 0.1], [0.9, 0.53, 0.49, 0.07], [1.28, 0.35, 0.3, 0.02], [1.6, 0.43, 0.34, 0], [1.82, 0.43, 0.33, 0], [2.14, 0.18, 0.17, 0]], [s.trim, ...v], 16);
+    // Overskirt parted in front, a sash, bottles at the belt and stars on the hem.
+    for (let i = 0; i < 10; i++) { const a = 0.55 + i * 0.518, b = a + 0.518, p = (t: number, r: number, y: number) => [Math.sin(t) * r, y, Math.cos(t) * r * 0.95], lo = 0.44 + (i % 2) * 0.1, lo2 = 0.44 + ((i + 1) % 2) * 0.1; g.quad(p(a, 0.8, lo), p(b, 0.8, lo2), p(b, 0.4, 1.27), p(a, 0.4, 1.27), s.dark, i % 2 ? 0.95 : 1.08); }
+    g.cyl(0.385, 0.41, 0.17, 14, s.main, 0, 1.27, 0); g.loft([[0.16, 1.24, 0.36, 0.08, 0.04], [0.2, 0.9, 0.5, 0.09, 0.03], [0.22, 0.62, 0.64, 0.1, 0.02]], 5, s.main); for (const [x, c] of [[-0.3, '#5ac8a0'], [-0.18, '#d06a8a']] as const) { g.ball(0.075, c, x, 1.08, 0.4, 1); g.cyl(0.03, 0.03, 0.08, 5, '#d8cba8', x, 1.17, 0.39); }
+    for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.35; g.at(Math.sin(a) * 0.8, 0.36, Math.cos(a) * 0.76, a, () => g.box(0.1, 0.1, 0.03, s.trim, 0, 0, 0, [-0.4, 0, 0.785])); }
+    skin(g, ring(14, 1.68, 0.62, 0.52, 0.08), ring(14, 1.92, 0.5, 0.43, 0.05), s.main); skin(g, ring(14, 1.92, 0.5, 0.43, 0.05), ring(14, 2.18, 0.26, 0.25, 0.02), s.main, 1.08); g.ball(0.085, C.cyan, 0, 1.92, 0.46, 1); g.cyl(0.11, 0.11, 0.04, 8, C.gold, 0, 1.92, 0.43, [1.4, 0, 0]);
+  } else if (role === 'archer') {
+    // Leather jerkin over a tunic in team colours, a quiver on the back and a horn at the belt.
+    body(g, [[0.62, 0.52, 0.46, 0.08], [0.9, 0.46, 0.4, 0.05], [1.18, 0.38, 0.33, 0.02], [1.55, 0.47, 0.37, 0], [1.8, 0.47, 0.35, 0], [2.14, 0.19, 0.18, 0]], [s.main, s.main, '#7d5c3e', '#8a6645', '#7d5c3e'], 12);
+    for (const k of [-1, 1]) g.box(0.07, 0.8, 0.04, '#5f4330', k * 0.12, 1.55, 0.39, [-0.05, 0, k * -0.12]); g.cyl(0.42, 0.42, 0.11, 12, '#4a3222', 0, 1.15, 0); g.box(0.14, 0.14, 0.05, C.gold, 0, 1.15, 0.4); g.box(0.09, 1.05, 0.04, '#5f4330', 0, 1.6, 0.4, [-0.06, 0, -0.62]); g.loft([[0.34, 1.0, 0.24, 0.03], [0.42, 0.9, 0.3, 0.05], [0.44, 0.78, 0.22, 0.07]], 6, '#e6dcc4');
+    g.at(-0.14, 1.72, -0.42, 0, () => { g.loft([[0.16, -0.5, 0, 0.1], [0, 0, 0, 0.13], [-0.12, 0.36, 0, 0.14]], 8, '#6b4a30'); for (let i = 0; i < 6; i++) { const x = -0.13 + (i % 3) * 0.08 - 0.06, z = (i > 2 ? 0.06 : -0.05); g.cyl(0.014, 0.014, 0.5, 4, '#c9a878', x - 0.04, 0.56, z, [0, 0, 0.32]); g.box(0.07, 0.16, 0.015, i % 2 ? s.trim : '#f4efe4', x - 0.1, 0.76, z, [0, 0, 0.32]); } });
+    skin(g, ring(12, 1.86, 0.44, 0.38, 0.05), ring(12, 2.24, 0.25, 0.25, 0.02), s.main, 0.96);
   } else {
-    body(g, [[0.72, 0.52, 0.46, 0.07], [1.18, 0.42, 0.37, 0.03], [1.72, 0.52, 0.41, 0.02], [2.1, 0.22, 0.2, 0]], ['#e9dcc0', '#f1e6cd', '#f1e6cd'], 11);
-    // Waistcoat in team colours, open at the front, with an apron.
-    for (const k of [-1, 1]) { g.box(0.3, 0.86, 0.1, s.main, k * 0.3, 1.52, 0.37, [-0.05, k * 0.4, 0]); g.box(0.14, 0.86, 0.6, s.main, k * 0.49, 1.5, 0); g.box(0.05, 0.86, 0.12, s.trim, k * 0.16, 1.52, 0.42, [-0.05, k * 0.4, 0]); } g.box(0.84, 0.86, 0.1, s.main, 0, 1.52, -0.39);
-    g.cyl(0.45, 0.45, 0.12, 11, '#6f4c34', 0, 1.14, 0); g.box(0.5, 0.52, 0.06, '#c9a878', 0, 0.84, 0.46, [-0.1, 0, 0]); g.box(0.2, 0.17, 0.05, s.dark, 0.08, 0.82, 0.5, [-0.1, 0, 0.1]); g.cyl(0.26, 0.33, 0.14, 9, s.main, 0, 2.06, 0.02); sleeve('#f1e6cd', C.skin, 0.15);
+    const linen = [['#d8cbae', '#dfd3b8', '#e6dbc2'], ['#9a8468', '#a8906f', '#efe3cc'], ['#b9a988', '#c4b594', '#cbbd9c'], ['#d9cdb0', '#e3d7bb', '#f0e6cf']][v];
+    if (v === 1) body(g, [[0.2, 0.74, 0.7, 0.1], [0.5, 0.66, 0.62, 0.09], [0.9, 0.52, 0.47, 0.06], [1.18, 0.38, 0.33, 0.02], [1.55, 0.46, 0.38, 0.01], [1.8, 0.44, 0.34, 0.01], [2.14, 0.18, 0.17, 0]], [s.trim, linen[0], linen[1], linen[1], linen[2], linen[2]], 14);
+    else body(g, [[0.68, 0.53, 0.47, 0.09], [0.9, 0.47, 0.41, 0.06], [1.18, 0.42, 0.36, 0.02], [1.55, 0.5, 0.39, 0.01], [1.8, 0.49, 0.37, 0.01], [2.14, 0.2, 0.19, 0]], linen, 12);
+    // Waistcoat in team colours, open in front, with patches, a belt, a rope and an apron.
+    for (let i = 0; i < 12; i++) { const a = 0.36 + i * 0.4633, b = a + 0.4633, p = (t: number, r: number, y: number, d = 0.8) => [Math.sin(t) * r, y, Math.cos(t) * r * d], k = i % 2 ? 0.94 : 1.04; g.quad(p(a, 0.47, 1.16, 0.88), p(b, 0.47, 1.16, 0.88), p(b, 0.55, 1.56), p(a, 0.55, 1.56), s.main, k); g.quad(p(a, 0.55, 1.56), p(b, 0.55, 1.56), p(b, 0.44, 1.94), p(a, 0.44, 1.94), s.main, k * 1.05); }
+    for (const k of [-1, 1]) g.loft([[k * 0.17, 1.17, 0.41, 0.03], [k * 0.2, 1.56, 0.445, 0.03], [k * 0.17, 1.94, 0.36, 0.03]], 5, s.trim); for (const y of [1.3, 1.5, 1.7]) g.ball(0.028, '#8a6a42', 0, y, 0.4 + (y === 1.5 ? 0.01 : 0)); g.box(0.16, 0.15, 0.03, s.dark, 0.34, 1.38, 0.32, [0, 0.75, 0.1]);
+    g.cyl(0.445, 0.45, 0.1, 12, '#5f4330', 0, 1.14, 0); g.box(0.14, 0.13, 0.05, '#b08a4a', 0, 1.14, 0.41); g.loft([[0, 1.08, 0.42, 0.24, 0.03], [0, 0.8, 0.49, 0.27, 0.03], [0, 0.6, 0.53, 0.25, 0.03]], 6, '#b3966c'); g.box(0.17, 0.15, 0.03, '#8d7350', 0.07, 0.78, 0.53, [-0.12, 0, 0.1]); g.cyl(0.13, 0.13, 0.06, 9, '#c2a676', -0.44, 0.98, 0.1, [0, 0, 1.57]);
+    skin(g, ring(10, 1.98, 0.35, 0.31, 0.05), ring(10, 2.17, 0.23, 0.23, 0.02), s.trim, 0.95); g.tri([-0.1, 2.02, 0.34], [0.1, 2.02, 0.34], [0, 1.82, 0.4], s.trim);
   }
-  g.at(0, Y, 0, 0, () => {
-    g.lump(0.36, C.skin, 0, 0.34, 0.02, 0.05, 1, 1.12, 0.03); g.cyl(0.16, 0.18, 0.2, 6, C.skin, 0, 0.02, 0); g.cone(0.075, 0.2, 4, '#c98f6d', 0, 0.32, 0.38, [0.35, 0, 0]);
-    for (const k of [-1, 1]) { g.box(0.095, 0.105, 0.04, '#ffffff', k * 0.13, 0.4, 0.34); g.box(0.055, 0.085, 0.05, '#1d1a24', k * 0.125, 0.4, 0.35); g.box(0.15, 0.045, 0.06, hair, k * 0.13, 0.51, 0.35, [0, 0, k * -0.16]); g.ball(0.07, C.skin, k * 0.36, 0.33, 0); g.ball(0.05, '#e59a80', k * 0.21, 0.27, 0.32); }
-    g.box(0.16, 0.03, 0.03, '#8d5345', 0, 0.17, 0.335); if (role !== 'knight') g.lump(0.385, hair, 0, 0.42, -0.07, 0.07, 1, 1.02);
-    if (role === 'king') { g.lump(0.24, hair, 0, 0.06, 0.24, 0.12, 1, 1.1); g.cyl(0.41, 0.38, 0.2, 10, C.gold, 0, 0.72, -0.02); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; g.cone(0.095, 0.3, 4, '#ffd766', Math.sin(a) * 0.38, 0.94, Math.cos(a) * 0.38 - 0.02); g.ball(0.05, i % 2 ? s.main : '#ffffff', Math.sin(a) * 0.42, 0.72, Math.cos(a) * 0.42 - 0.02); } g.lump(0.3, s.main, 0, 0.82, -0.02, 0.05, 1, 0.7); }
-    else if (role === 'knight') { g.cyl(0.4, 0.42, 0.56, 9, '#c8cedd', 0, 0.5, -0.02); g.cone(0.41, 0.3, 9, '#d6dbe8', 0, 0.92, -0.02); g.box(0.62, 0.11, 0.12, '#15131f', 0, 0.42, 0.37); g.box(0.09, 0.62, 0.1, C.gold, 0, 0.44, 0.41); g.cyl(0.43, 0.43, 0.07, 9, C.gold, 0, 0.7, -0.02); for (let i = 0; i < 5; i++) g.lump(0.19 - i * 0.02, s.main, 0, 1.12 - i * 0.12 * i * 0.35, -0.02 - i * 0.2, 0.08, 1, 1.05); }
-    else if (role === 'witch') { g.cyl(0.8, 0.84, 0.07, 12, s.dark, 0, 0.68, -0.02); g.cone(0.44, 0.9, 9, s.main, 0, 1.12, -0.06, [-0.12, 0, 0]); g.cone(0.18, 0.55, 7, s.main, 0, 1.62, -0.3, [-0.8, 0, 0]); g.cyl(0.46, 0.47, 0.14, 9, s.trim, 0, 0.78, -0.02); g.box(0.2, 0.2, 0.06, C.gold, 0, 0.78, 0.44); for (const k of [-1, 1]) g.box(0.13, 0.7, 0.16, hair, k * 0.34, 0.12, 0.05, [0, 0, k * 0.08]); }
-    else if (role === 'thief') { g.box(0.66, 0.17, 0.1, '#15131f', 0, 0.41, 0.325); for (const k of [-1, 1]) g.box(0.085, 0.06, 0.05, '#f1ead8', k * 0.13, 0.41, 0.365); g.cyl(0.3, 0.42, 0.24, 9, s.dark, 0, 0.7, -0.05, [-0.1, 0, 0]); g.cone(0.12, 0.7, 4, s.trim, 0.32, 0.92, -0.2, [-0.7, 0, -0.35]); g.cyl(0.5, 0.52, 0.06, 10, s.dark, 0, 0.62, 0.02, [0.06, 0, 0]); }
-    else { g.cyl(0.8, 0.86, 0.07, 12, '#e6c474', 0, 0.66, -0.02); g.cyl(0.36, 0.44, 0.32, 10, '#d9b566', 0, 0.82, -0.02); g.cyl(0.45, 0.45, 0.1, 10, s.main, 0, 0.72, -0.02); g.box(0.05, 0.3, 0.03, '#86a552', 0.4, 0.92, 0.1, [0, 0, -0.3]); }
+  if (what !== 'body') g.at(0, Y, 0, 0, () => {
+    const queen = role === 'king' && !!s.queen, hair = face(g, role, v, queen ? s.hair ?? '#8a4b26' : s.hair, queen); trinket(g, s, role); if (role !== 'knight') g.loft([[0, 0.16, -0.1, 0.2, 0.17], [0, 0.32, -0.08, 0.32, 0.26], [0, 0.52, -0.06, 0.335, 0.29], [0, 0.68, -0.04, 0.27, 0.27], [0, 0.77, -0.04, 0.1, 0.12]], 10, hair, undefined, 0.1);
+    if (queen) {
+      // Long hair over the shoulders, a braid around the head and a tall slender crown.
+      for (const k of [-1, 1]) g.loft([[k * 0.2, 0.62, 0.12, 0.1, 0.12], [k * 0.31, 0.38, 0.1, 0.08, 0.12], [k * 0.33, 0.05, 0.08, 0.09, 0.11], [k * 0.3, -0.3, 0.16, 0.08, 0.09], [k * 0.27, -0.62, 0.22, 0.03]], 7, hair, undefined, 0.1); g.loft([[0, 0.5, -0.22, 0.29, 0.13], [0, 0.1, -0.3, 0.3, 0.13], [0, -0.4, -0.36, 0.25, 0.1], [0, -0.85, -0.44, 0.14, 0.06], [0, -1.02, -0.46, 0.03]], 8, hair, undefined, 0.1);
+      for (let i = 0; i < 12; i++) { const a = i * 0.5236; g.ball(0.075, hair, Math.sin(a) * 0.315, 0.6 + Math.cos(a) * 0.03, Math.cos(a) * 0.315 - 0.02, 0, 0.8); }
+      g.cyl(0.285, 0.275, 0.09, 14, C.gold, 0, 0.73, -0.02); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283, tall = i === 0 ? 0.36 : i % 2 ? 0.17 : 0.25; g.at(Math.sin(a) * 0.28, 0.77, Math.cos(a) * 0.28 - 0.02, a, () => { g.cone(0.055, tall, 4, '#e8bb58', 0, tall / 2, 0, [0.12, 0.785, 0]); g.ball(i ? 0.03 : 0.05, i % 2 ? '#f4f1ee' : s.main, 0, tall + 0.02, 0.03, 1); }); } g.ball(0.045, '#b8323c', 0, 0.74, 0.27, 1); for (const k of [-1, 1]) g.ball(0.035, C.gold, k * 0.34, 0.24, 0.05);
+    } else if (role === 'king') {
+      // Combed beard and moustache under a low crown with a velvet cap.
+      g.loft([[0, 0.2, 0.17, 0.22, 0.13], [0, 0.06, 0.2, 0.23, 0.15], [0, -0.1, 0.24, 0.15, 0.11], [0, -0.26, 0.26, 0.04, 0.04]], 8, hair, undefined, 0.12); for (const k of [-1, 1]) { g.loft([[0, 0.21, 0.33, 0.035], [k * 0.1, 0.2, 0.33, 0.04], [k * 0.21, 0.15, 0.27, 0.012]], 5, '#92816e'); g.loft([[k * 0.25, 0.42, 0.12, 0.05, 0.08], [k * 0.23, 0.2, 0.16, 0.06, 0.09]], 5, hair); }
+      g.cyl(0.36, 0.345, 0.15, 12, C.gold, 0, 0.66, -0.02); g.cyl(0.372, 0.372, 0.035, 12, '#e8bb58', 0, 0.59, -0.02); g.lump(0.31, s.main, 0, 0.76, -0.02, 0.05, 1, 0.75); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, x = Math.sin(a), z = Math.cos(a); g.at(x * 0.355, 0.72, z * 0.355 - 0.02, a, () => { g.cone(0.085, 0.23, 4, '#e0b04c', 0, 0.09, 0, [0, 0.785, 0]); g.ball(0.032, '#f7e2a4', 0, 0.22, 0); g.ball(0.035, i % 2 ? '#b8323c' : '#e9f1f7', 0, -0.06, 0.02); }); } g.box(0.05, 0.14, 0.05, C.gold, 0, 1.04, -0.02); g.box(0.12, 0.045, 0.05, C.gold, 0, 1.06, -0.02);
+    } else if (role === 'knight') {
+      g.loft([[0, 0.06, -0.02, 0.3, 0.29], [0, 0.3, 0, 0.35, 0.36], [0, 0.55, -0.01, 0.35, 0.36], [0, 0.76, -0.03, 0.25, 0.27], [0, 0.88, -0.04, 0.07, 0.09]], 12, bright, undefined, 0.04); g.loft([[0, 0.02, 0.2, 0.17, 0.13], [0, 0.22, 0.24, 0.22, 0.17], [0, 0.34, 0.25, 0.22, 0.14]], 8, steel);
+      g.box(0.5, 0.055, 0.1, '#15131f', 0, 0.41, 0.33); g.box(0.055, 0.5, 0.07, C.gold, 0, 0.5, 0.36, [-0.06, 0, 0]); for (const k of [-1, 1]) { g.ball(0.06, C.gold, k * 0.35, 0.42, 0.02, 1); for (const y of [0.16, 0.23]) g.box(0.03, 0.03, 0.05, '#15131f', k * 0.1, y, 0.4); } g.cyl(0.32, 0.34, 0.06, 12, '#8b92a6', 0, 0.03, -0.02);
+      g.loft([[0, 0.84, 0.1, 0.05, 0.07], [0, 1.04, 0.02, 0.08, 0.13], [0, 1.1, -0.2, 0.09, 0.15], [0, 0.94, -0.42, 0.08, 0.13], [0, 0.66, -0.56, 0.05, 0.09], [0, 0.4, -0.6, 0.015, 0.02]], 7, s.main, undefined, 0.12);
+    } else if (role === 'witch') {
+      for (const k of [-1, 1]) g.loft([[k * 0.24, 0.5, 0.1, 0.08, 0.12], [k * 0.3, 0.2, 0.12, 0.08, 0.1], [k * 0.29, -0.14, 0.2, 0.07, 0.08], [k * 0.25, -0.42, 0.26, 0.02]], 6, hair, undefined, 0.12); g.loft([[0, 0.4, -0.25, 0.25, 0.1], [0, 0, -0.3, 0.26, 0.1], [0, -0.45, -0.4, 0.14, 0.06]], 7, hair, undefined, 0.12);
+      // A bent hat with a wavy brim.
+      const n = 16, brim = (r: number, y: number): Ring => Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283; return [Math.sin(a) * r, y + Math.sin(a * 2 + 0.6) * r * 0.1, Math.cos(a) * r * 0.96 - 0.02]; }); skin(g, brim(0.36, 0.62), brim(0.82, 0.58), s.dark, 0.8); skin(g, brim(0.82, 0.58), brim(0.85, 0.62), s.trim); skin(g, brim(0.85, 0.62), brim(0.36, 0.7), s.dark, 1.1);
+      g.loft([[0, 0.64, -0.02, 0.37, 0.36], [0, 0.9, -0.03, 0.27, 0.27], [0.03, 1.2, -0.09, 0.18, 0.18], [0.1, 1.44, -0.22, 0.115, 0.11], [0.2, 1.52, -0.42, 0.06, 0.06], [0.26, 1.44, -0.58, 0.012]], 10, s.main, undefined, 0.07); g.cyl(0.345, 0.375, 0.13, 12, s.trim, 0, 0.74, -0.02); g.box(0.16, 0.16, 0.05, C.gold, 0, 0.74, 0.35, [-0.1, 0, 0]); g.box(0.08, 0.08, 0.06, s.dark, 0, 0.74, 0.355, [-0.1, 0, 0]);
+    } else if (role === 'archer') {
+      g.loft([[0, 0.12, 0.2, 0.15, 0.08], [0, 0.03, 0.17, 0.12, 0.07]], 7, '#5a3d28', undefined, 0.1);
+      // A pointed hood that frames the face.
+      g.loft([[0, -0.05, -0.08, 0.3, 0.27], [0, 0.3, -0.12, 0.37, 0.3], [0, 0.62, -0.1, 0.35, 0.32], [0, 0.82, -0.16, 0.2, 0.22], [0, 0.88, -0.42, 0.09, 0.1], [0, 0.74, -0.66, 0.02]], 10, s.main, undefined, 0.07); for (const k of [-1, 1]) g.loft([[k * 0.24, 0.08, 0.2, 0.06, 0.09], [k * 0.31, 0.38, 0.17, 0.06, 0.1], [k * 0.2, 0.68, 0.16, 0.07, 0.09]], 6, s.dark); g.loft([[-0.18, 0.7, 0.17, 0.05], [0, 0.75, 0.2, 0.06], [0.18, 0.7, 0.17, 0.05]], 6, s.dark);
+    } else if (role === 'thief') {
+      g.loft([[-0.27, 0.4, 0.2, 0.02, 0.05], [-0.14, 0.4, 0.31, 0.02, 0.07], [0, 0.4, 0.345, 0.02, 0.06], [0.14, 0.4, 0.31, 0.02, 0.07], [0.27, 0.4, 0.2, 0.02, 0.05]], 4, '#1b1820'); for (const k of [-1, 1]) g.box(0.07, 0.04, 0.03, '#f1ead8', k * 0.12, 0.4, 0.345, [0, k * 0.3, k * 0.1]); g.box(0.09, 0.05, 0.03, hair, 0, 0.09, 0.27);
+      // Hunter's cap with a long feather.
+      g.loft([[0, 0.55, -0.02, 0.38, 0.4], [0, 0.7, -0.05, 0.33, 0.35], [0, 0.86, -0.1, 0.2, 0.26], [0, 0.92, -0.16, 0.05, 0.12]], 10, s.dark, undefined, 0.06); g.loft([[0, 0.6, 0.3, 0.32, 0.04], [0, 0.55, 0.52, 0.2, 0.03], [0, 0.5, 0.68, 0.03, 0.02]], 7, s.dark); g.cyl(0.375, 0.39, 0.07, 12, s.trim, 0, 0.62, -0.03); g.loft([[0.33, 0.66, 0, 0.03, 0.02], [0.4, 0.92, -0.14, 0.075, 0.02], [0.4, 1.12, -0.36, 0.08, 0.02], [0.34, 1.16, -0.6, 0.01]], 6, s.trim);
+    } else if (v === 1) {
+      // A kerchief knotted under the chin, and a braid.
+      g.loft([[0, 0.02, -0.1, 0.24, 0.2], [0, 0.3, -0.1, 0.36, 0.3], [0, 0.58, -0.05, 0.365, 0.33], [0, 0.76, -0.06, 0.24, 0.26], [0, 0.82, -0.08, 0.05, 0.06]], 11, s.main, undefined, 0.05); g.loft([[0, 0.62, 0.22, 0.27, 0.07], [0, 0.7, 0.14, 0.26, 0.1]], 8, s.trim); for (const k of [-1, 1]) g.loft([[k * 0.3, 0.45, 0.12, 0.05, 0.08], [k * 0.25, 0.18, 0.18, 0.05, 0.07], [k * 0.05, 0.02, 0.24, 0.04, 0.04]], 6, s.main); g.tri([-0.24, 0.12, -0.28], [0.24, 0.12, -0.28], [0, -0.26, -0.36], s.main); g.loft([[0.16, 0.05, -0.2, 0.07], [0.27, -0.2, 0.08, 0.07], [0.29, -0.46, 0.2, 0.06], [0.29, -0.6, 0.23, 0.02]], 6, hair, undefined, 0.2);
+    } else if (v === 2) {
+      // Felt cap with a turned-up brim, and a big moustache.
+      g.loft([[0, 0.54, -0.03, 0.37, 0.38], [0, 0.66, -0.03, 0.4, 0.41], [0, 0.7, -0.03, 0.34, 0.35], [0, 0.92, -0.08, 0.25, 0.27], [0.06, 1.02, -0.16, 0.08, 0.1]], 10, s.dark, undefined, 0.05); g.cyl(0.395, 0.385, 0.09, 12, s.main, 0, 0.62, -0.03); for (const k of [-1, 1]) g.loft([[0, 0.215, 0.33, 0.04], [k * 0.12, 0.19, 0.32, 0.05], [k * 0.24, 0.1, 0.25, 0.015]], 6, hair); g.loft([[0, 0.1, 0.21, 0.12, 0.07], [0, 0.02, 0.19, 0.08, 0.05]], 6, '#a59c90');
+    } else if (v === 3) {
+      // Ruffled hair under a headband.
+      for (const [x, y, z, q] of [[0, 0.78, 0.02, 0.2], [-0.18, 0.72, 0.1, 0.16], [0.17, 0.73, 0.12, 0.17], [0.02, 0.7, 0.24, 0.13], [-0.24, 0.56, -0.12, 0.16], [0.25, 0.56, -0.1, 0.16], [0, 0.6, -0.26, 0.2]]) g.lump(q, hair, x, y, z, 0.16, 1, 0.9); g.cyl(0.335, 0.335, 0.07, 12, s.main, 0, 0.56, -0.01, [0.08, 0, 0]);
+    } else {
+      g.loft([[0, 0.16, 0.2, 0.17, 0.09], [0, 0.07, 0.19, 0.16, 0.1], [0, 0, 0.16, 0.07, 0.06]], 7, '#8a5f38', undefined, 0.12); const n = 14, brim = (r: number, y: number): Ring => Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283; return [Math.sin(a) * r, y - Math.abs(Math.sin(a)) * r * 0.07 + Math.sin(a * 3) * 0.02, Math.cos(a) * r - 0.02]; });
+      skin(g, brim(0.34, 0.6), brim(0.76, 0.58), '#b39050', 0.85); skin(g, brim(0.76, 0.58), brim(0.77, 0.62), '#a07e42'); skin(g, brim(0.77, 0.62), brim(0.36, 0.67), '#d0ae68'); g.loft([[0, 0.6, -0.02, 0.38, 0.38], [0, 0.8, -0.02, 0.34, 0.34], [0, 0.95, -0.02, 0.24, 0.24], [0, 0.99, -0.02, 0.08, 0.08]], 11, '#c9a65f', undefined, 0.07); g.cyl(0.375, 0.385, 0.08, 12, s.main, 0, 0.69, -0.02); g.loft([[0.12, 0.17, 0.3, 0.012], [0.3, 0.13, 0.46, 0.01]], 4, '#d9c06a');
+    }
   });
   return g.build();
 }
-/** Right arm with its tool. The shoulder is the origin. */
-export function arm(role: Who, s: Skin) {
-  const g = new Geo(8), c = { king: s.main, knight: '#9aa1b5', thief: '#4a4250', witch: '#57438a', peasant: '#f1e6cd' }[role];
-  g.cyl(0.155, 0.16, 0.55, 7, c, 0.05, -0.26, 0.02, [0.1, 0, 0.18]); g.cyl(0.14, 0.13, 0.44, 7, role === 'peasant' ? C.skin : role === 'knight' ? C.steel : c, 0.12, -0.62, 0.16, [-0.7, 0, 0]); g.ball(0.12, role === 'knight' ? C.steel : C.skin, 0.13, -0.8, 0.33);
-  g.at(0.13, -0.8, 0.36, 0, () => {
-    if (role === 'king') { g.box(0.09, 2, 0.09, C.gold, 0, 0.1, 0); g.ball(0.2, '#ffd766', 0, 1.18, 0, 1); g.ball(0.11, s.main, 0, 1.42, 0); }
-    else if (role === 'knight') { g.box(0.16, 1.75, 0.05, '#dfe5f0', 0, 0.95, 0.1, [0.12, 0, 0]); g.box(0.05, 1.7, 0.07, '#ffffff', 0, 0.95, 0.1, [0.12, 0, 0]); g.box(0.56, 0.1, 0.14, C.gold, 0, 0.08, 0); g.box(0.1, 0.3, 0.1, C.timber, 0, -0.1, 0); g.ball(0.09, s.main, 0, -0.28, 0); }
-    else if (role === 'thief') { g.box(0.08, 0.72, 0.04, '#dfe5f0', 0, 0.4, 0.06, [0.15, 0, 0]); g.box(0.24, 0.07, 0.09, C.gold, 0, 0.02, 0); }
-    else if (role === 'witch') { g.box(0.09, 2.5, 0.09, C.timber, 0, 0.35, 0); for (const k of [-1, 1]) g.box(0.06, 0.42, 0.06, C.timber, k * 0.16, 1.62, 0, [0, 0, k * -0.35]); g.ball(0.21, C.cyan, 0, 1.78, 0, 1); }
-    else { g.box(0.09, 2.4, 0.09, C.timber, 0, 0.3, 0); g.box(0.52, 0.08, 0.08, '#8a90a0', 0, 1.5, 0); for (const k of [-1, 0, 1]) g.box(0.06, 0.5, 0.06, '#c2c9d8', k * 0.23, 1.76, 0); }
+/** Bent arm with a hand, from the shoulder. `k` is 1 for the right one, -1 for the left. */
+export type Part = 'both' | 'up' | 'low';
+const ELBOW = [0.09, -0.42, 0.01] as const;
+function limb(g: Geo, role: Who, s: Skin, k: number, part: Part = 'both') {
+  const [c, low] = { king: s.queen ? [s.main, C.skin] : [s.main, '#efe8da'], knight: ['#8b92a6', '#aab1c4'], thief: ['#4a4452', '#2f2a36'], witch: ['#54427f', '#4b3b74'], peasant: ['#e6dbc2', C.skin], archer: [s.main, '#6b4a30'] }[role], w = role === 'king' ? 0.165 : role === 'thief' ? 0.125 : 0.145;
+  if (part !== 'low') { g.loft([[k * -0.03, 0.06, 0, w * 0.9, w], [k * 0.04, -0.18, 0, w * 1.05, w * 1.1], [k * 0.09, -0.44, 0.01, w * 0.85, w * 0.9]], 8, c); if (role === 'peasant') g.cyl(w * 1.08, w * 1.1, 0.1, 8, '#d3c6a8', k * 0.085, -0.4, 0.01); if (part === 'up') g.lump(w * 0.86, role === 'peasant' ? low : c, k * 0.09, -0.43, 0.01, 0, 1); } if (part === 'up') return;
+  if (role === 'witch') g.loft([[k * 0.085, -0.4, 0, w * 0.9, w * 0.9], [k * 0.11, -0.6, 0.14, w * 1.3, w * 1.3], [k * 0.12, -0.72, 0.27, w * 1.8, w * 1.7]], 9, low); else g.loft([[k * 0.09, -0.4, 0, w * 0.88, w * 0.92], [k * 0.12, -0.62, 0.15, w * 0.82, w * 0.84], [k * 0.13, -0.77, 0.3, w * 0.66, w * 0.68]], 8, low);
+  if (role === 'knight') { g.ball(0.13, '#c3c9d8', k * 0.1, -0.44, -0.02, 1); g.loft([[k * 0.125, -0.66, 0.2, 0.125, 0.125], [k * 0.13, -0.77, 0.31, 0.15, 0.15]], 8, '#c3c9d8'); } else if (role === 'king') g.loft([[k * 0.125, -0.68, 0.22, 0.155, 0.155], [k * 0.13, -0.77, 0.31, 0.16, 0.16]], 8, s.trim); else if (role === 'thief') for (const t of [0.35, 0.7]) g.cyl(0.115, 0.115, 0.03, 8, '#6b4d34', k * (0.09 + 0.04 * t), -0.42 - 0.34 * t, 0.02 + 0.28 * t, [-0.75, 0, 0]);
+  const hand = role === 'knight' ? '#8b92a6' : role === 'thief' ? '#2f2a36' : C.skin; g.loft([[k * 0.13, -0.74, 0.27, 0.07, 0.07], [k * 0.13, -0.8, 0.35, 0.095, 0.1], [k * 0.13, -0.84, 0.43, 0.06, 0.07]], 7, hand); g.loft([[k * 0.05, -0.76, 0.33, 0.035], [k * 0.04, -0.78, 0.43, 0.025]], 5, hand);
+}
+/** A blade that narrows to a point, with a dark fuller. */
+function blade(g: Geo, len: number, w: number, x: number, y: number, z: number) { const q = (u: number, h: number, d: number) => [x + u, y + h, z + d], tip = q(0, len, 0); for (const d of [1, -1]) for (const u of [1, -1]) { const a = q(u * w, 0, 0), b = q(u * w * 0.78, len * 0.82, 0), c = q(0, 0, d * w * 0.32), e = q(0, len * 0.82, d * w * 0.26), k = d * u > 0 ? 1.08 : 0.86; if (d * u > 0) { g.quad(c, a, b, e, '#c6cddc', k); g.tri(e, b, tip, '#dfe5ee', k); } else { g.quad(a, c, e, b, '#c6cddc', k); g.tri(b, e, tip, '#dfe5ee', k); } } }
+/** Where the hand holds the tool, seen from the shoulder. */
+const GRIP = [0.13, -0.8, 0.36] as const;
+/** Right arm with its tool, or just one of them. The shoulder is the origin; a tool alone starts at the grip. */
+export function arm(role: Who, s: Skin, what: 'both' | 'limb' | 'tool' | 'up' | 'low' = 'both') {
+  const g = new Geo(8); if (what === 'up') { limb(g, role, s, 1, 'up'); return g.build(); } if (what === 'low') { g.at(-ELBOW[0], -ELBOW[1], -ELBOW[2], 0, () => limb(g, role, s, 1, 'low')); return g.build(); } if (what !== 'tool') limb(g, role, s, 1); if (what === 'limb') return g.build(); const [gx, gy, gz] = what === 'tool' ? [0, 0, 0] : GRIP;
+  g.at(gx, gy, gz, 0, () => {
+    if (role === 'king') { g.loft([[0, -0.85, 0, 0.03], [0, -0.75, 0, 0.055], [0, 0.95, 0, 0.045]], 7, C.gold); for (const y of [-0.3, 0.3, 0.85]) g.cyl(0.075, 0.075, 0.07, 8, '#e8bb58', 0, y, 0); g.ball(0.15, s.main, 0, 1.14, 0, 1); for (let i = 0; i < 4; i++) g.at(0, 1.14, 0, i * 1.571, () => g.loft([[0, -0.2, 0, 0.03], [0, -0.05, 0.19, 0.03], [0, 0.1, 0.17, 0.028], [0, 0.22, 0, 0.03]], 5, C.gold)); g.box(0.06, 0.2, 0.06, '#f0cb70', 0, 1.42, 0); g.box(0.16, 0.055, 0.06, '#f0cb70', 0, 1.44, 0); }
+    else if (role === 'knight') { blade(g, 1.72, 0.085, 0, 0.12, 0); g.loft([[-0.27, 0.13, 0, 0.03, 0.05], [0, 0.08, 0, 0.045, 0.06], [0.27, 0.13, 0, 0.03, 0.05]], 6, C.gold); g.cyl(0.04, 0.045, 0.3, 7, '#4a342a', 0, -0.09, 0); g.ball(0.075, C.gold, 0, -0.27, 0, 1); }
+    else if (role === 'thief') { blade(g, 0.72, 0.055, 0, 0.09, 0.02); g.box(0.2, 0.045, 0.07, C.gold, 0, 0.08, 0.02); g.cyl(0.035, 0.035, 0.2, 6, '#2a2228', 0, -0.03, 0.01); g.ball(0.045, C.gold, 0, -0.14, 0.01); }
+    else if (role === 'witch') { const b = '#5a4334'; g.loft([[0.02, -0.86, 0, 0.03], [-0.02, -0.3, 0.02, 0.05], [0.03, 0.4, -0.01, 0.045], [-0.02, 1.0, 0.02, 0.05], [0, 1.42, 0, 0.065]], 7, b, undefined, 0.14); for (let i = 0; i < 4; i++) g.at(0, 1.42, 0, i * 1.571 + 0.4, () => g.loft([[0, -0.03, 0, 0.045], [0, 0.14, 0.17, 0.035], [0, 0.36, 0.17, 0.026], [0, 0.52, 0.05, 0.008]], 5, b, undefined, 0.14)); g.ball(0.145, C.cyan, 0, 1.68, 0, 1, 1.25); g.ball(0.05, '#d06a8a', 0.1, 1.2, 0.04); }
+    else if (role === 'archer') { g.cyl(0.016, 0.016, 1.1, 5, '#d2b184', 0, 0, 0.35, [Math.PI / 2, 0, 0]); g.cone(0.04, 0.14, 4, '#c3c9d8', 0, 0, 0.96, [Math.PI / 2, 0, 0]); for (const a of [0, 1.57]) g.box(0.13, 0.015, 0.2, s.trim, 0, 0, -0.14, [0, 0, a]); }
+    else { g.loft([[0, -0.86, 0, 0.035], [0, 0.4, 0.02, 0.045], [0, 1.3, 0, 0.04]], 7, '#7a593f', undefined, 0.12); g.cyl(0.055, 0.05, 0.14, 7, '#6d7384', 0, 1.3, 0); g.loft([[-0.2, 1.42, 0, 0.028], [0, 1.36, 0, 0.035], [0.2, 1.42, 0, 0.028]], 5, '#8a90a0'); for (const k of [-1, 0, 1]) g.loft([[k * 0.2, 1.4, 0, 0.028], [k * 0.21, 1.62, 0.05, 0.024], [k * 0.2, 1.9, 0.02, 0.005]], 5, '#a9b0c0'); }
+  });
+  return g.build();
+}
+/** Left arm: a shield, a second dagger, or an open hand. */
+export function off(role: Who, s: Skin, part: Part = 'both') {
+  const g = new Geo(9); if (part === 'up') { limb(g, role, s, -1, 'up'); return g.build(); }
+  g.at(part === 'low' ? ELBOW[0] : 0, part === 'low' ? -ELBOW[1] : 0, part === 'low' ? -ELBOW[2] : 0, 0, () => {
+  limb(g, role, s, -1, part);
+  if (role === 'thief') g.at(-0.13, -0.8, 0.36, 0, () => { blade(g, 0.6, 0.05, 0, -0.68, 0.02); g.box(0.18, 0.045, 0.07, C.gold, 0, -0.09, 0.02); g.cyl(0.033, 0.033, 0.2, 6, '#2a2228', 0, 0.02, 0.01); });
+  // A long bow with its string.
+  if (role === 'archer') g.at(-0.13, -0.8, 0.42, 0, () => { g.loft([[0, -1.02, -0.3, 0.02], [0, -0.78, -0.12, 0.034], [0, -0.35, 0.05, 0.045], [0, 0, 0.09, 0.05], [0, 0.35, 0.05, 0.045], [0, 0.78, -0.12, 0.034], [0, 1.02, -0.3, 0.02]], 6, '#7a4f2e'); g.cyl(0.055, 0.055, 0.24, 7, '#4a3222', 0, 0, 0.09); g.box(0.012, 2.04, 0.012, '#efe6d2', 0, 0, -0.3); });
+  // A heater shield: bent boards, a rim, and the chevron of the house.
+  if (role === 'knight') g.at(-0.24, -0.62, 0.36, -0.42, () => {
+    const rows = [[0.5, 0.4], [0.2, 0.42], [-0.15, 0.36], [-0.42, 0.22], [-0.62, 0.02]], z = (x: number) => 0.1 - x * x * 0.62; const sheet = (grow: number, dz: number, col: string) => { for (let i = 1; i < rows.length; i++) for (const k of [-1, 1]) { const [y0, w0] = rows[i], [y1, w1] = rows[i - 1], G = (y: number) => y + (y > 0.4 ? grow : y < -0.5 ? -grow * 1.4 : 0), a = [k * (w0 + grow), G(y0), z(w0 + grow) + dz], b = [k * (w1 + grow), G(y1), z(w1 + grow) + dz], c = [0, G(y1), z(0) + dz], d = [0, G(y0), z(0) + dz]; if (k > 0) g.quad(d, a, b, c, col, 1.03); else g.quad(a, d, c, b, col, 0.94); } };
+    sheet(0.055, 0, s.trim); sheet(0, 0.035, s.main); sheet(0.03, -0.045, '#5f4433'); for (const k of [-1, 1]) g.box(0.4, 0.1, 0.03, s.trim, k * 0.15, 0.02, 0.125, [0, k * 0.3, k * -0.62]); g.ball(0.07, C.gold, 0, 0.24, 0.15, 1); for (const [x, y] of [[-0.33, 0.42], [0.33, 0.42], [0, -0.5]]) g.ball(0.028, '#f0cb70', x, y, z(x) + 0.06);
+  });
   });
   return g.build();
 }
 
-const cache = new Map<string, THREE.BufferGeometry>(), rims = [0, 1].map((s) => new THREE.Color(TEAM[s]));
+/** What working people hold. The grip is the origin and the shaft runs along y, as with the pitchfork. */
+export type Tool = 'fork' | 'axe' | 'saw' | 'scythe' | 'pick' | 'hammer' | 'broom' | 'none';
+const tools: Record<Tool, (g: Geo) => void> = {
+  none: () => {}, fork: () => {},
+  axe: (g) => { g.loft([[0, -0.5, 0, 0.045], [0, 0.1, 0.015, 0.04], [0, 0.92, 0, 0.045]], 7, '#8a6343'); g.box(0.09, 0.24, 0.2, '#6d7384', 0, 0.86, 0.02); g.loft([[0, 0.86, 0.1, 0.035, 0.1], [0, 0.86, 0.24, 0.03, 0.15], [0, 0.87, 0.36, 0.008, 0.24]], 6, '#c3c9d8'); g.box(0.07, 0.16, 0.1, '#8a90a2', 0, 0.86, -0.1); },
+  saw: (g) => { g.box(0.045, 0.16, 0.22, '#8a6343', 0, 0, 0); g.box(0.02, 0.2, 1.25, '#c3c9d8', 0, -0.03, 0.72); for (let i = 0; i < 9; i++) g.box(0.022, 0.07, 0.07, '#9aa0b0', 0, -0.14, 0.18 + i * 0.13, [0.785, 0, 0]); },
+  scythe: (g) => { g.loft([[0, -0.95, 0.05, 0.04], [0, 0, 0, 0.042], [0, 1.25, 0.12, 0.04]], 7, '#8a6343'); g.box(0.07, 0.07, 0.26, '#6a4c3e', 0, 0.35, 0.12); const p = [[0, 1.25, 0.1], [-0.42, 1.31, 0.16], [-0.82, 1.24, 0.2], [-1.12, 1.06, 0.22]]; for (let i = 0; i < 3; i++) { const w = [0.17, 0.15, 0.1][i], w2 = [0.15, 0.1, 0.01][i], a = p[i], b = p[i + 1]; for (const q of [1, -1]) { const A = [a[0], a[1], a[2]], B = [b[0], b[1], b[2]], D = [a[0], a[1] - w, a[2]], E = [b[0], b[1] - w2, b[2]]; if (q > 0) g.quad(D, E, B, A, '#d2d8e4', 1.05); else g.quad(A, B, E, D, '#aeb5c5', 1); } } },
+  pick: (g) => { g.loft([[0, -0.5, 0, 0.045], [0, 0.95, 0, 0.045]], 7, '#8a6343'); g.box(0.12, 0.15, 0.16, '#5f6678', 0, 0.93, 0); g.loft([[0, 0.94, 0.05, 0.05], [0, 0.92, 0.34, 0.045], [0, 0.78, 0.62, 0.008]], 6, '#a9b0c0'); g.loft([[0, 0.94, -0.05, 0.05], [0, 0.92, -0.34, 0.045], [0, 0.78, -0.6, 0.008]], 6, '#a9b0c0'); },
+  hammer: (g) => { g.cyl(0.035, 0.04, 0.7, 7, '#8a6343', 0, 0.2, 0); g.box(0.15, 0.15, 0.34, '#7d8498', 0, 0.56, 0.02, undefined, 0.04); },
+  broom: (g) => { g.cyl(0.035, 0.035, 2, 6, '#a07a50', 0, 0.35, 0); for (let i = 0; i < 9; i++) { const a = i * 0.7; g.loft([[Math.sin(a) * 0.05, 1.2, Math.cos(a) * 0.05, 0.03], [Math.sin(a) * 0.2, 1.8, Math.cos(a) * 0.12, 0.035]], 4, i % 2 ? '#c9a24a' : '#b08c40'); } g.cyl(0.09, 0.07, 0.12, 7, '#8a5a34', 0, 1.24, 0); },
+};
+/** Sawn boards, and a basket with whatever has been picked. */
+const boards = () => { const g = new Geo(9); for (let i = 0; i < 5; i++) g.box(0.3, 0.09, 2.3, ['#d8b283', '#c99f6c', '#e0bd90'][i % 3], (i % 2) * 0.2 - 0.1, Math.floor(i / 2) * 0.1 - 0.05 + (i === 4 ? 0.02 : 0), (i % 3) * 0.06, [0, (i % 2) * 0.03, 0]); return g.build(); };
+const loaves = () => { const g = new Geo(9); g.cyl(0.5, 0.38, 0.34, 10, '#b98f4c', 0, 0, 0, undefined, 0.04); g.cyl(0.53, 0.53, 0.08, 10, '#d0a860', 0, 0.17, 0); for (let i = 0; i < 7; i++) { const a = i * 1.05, d = i < 6 ? 0.28 : 0; g.lump(0.2, ['#d0893c', '#c47a30', '#dd9c4e'][i % 3], Math.cos(a) * d, i < 6 ? 0.26 : 0.42, Math.sin(a) * d, 0.05, 1, 0.75); } return g.build(); };
+const basket = () => { const g = new Geo(9); g.cyl(0.46, 0.34, 0.42, 10, '#b98f4c', 0, 0, 0, undefined, 0.04); g.cyl(0.49, 0.49, 0.08, 10, '#d0a860', 0, 0.21, 0); for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 0.1 + (i / 9) * 0.26; g.ball(0.13, ['#d0402f', '#e08a35', '#8fb45a'][i % 3], Math.cos(a) * d, 0.26 + (i < 4 ? 0.08 : 0), Math.sin(a) * d, 1); } return g.build(); };
+
+const cache = new Map<string, THREE.BufferGeometry>(), rims = TEAM.map((c) => new THREE.Color(c));
 const geo = (k: string, f: () => THREE.BufferGeometry) => { let g = cache.get(k); if (!g) cache.set(k, (g = f())); return g; };
-const mats: THREE.Material[] = [0, 1].map((s) => duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { rim: rims[s] })); mats.push(duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+const mats: THREE.Material[] = rims.map((_, s) => duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { rim: rims[s], alive: true })); mats[WILD] = duskify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { alive: true });
 /** Drawn only where scenery is in the way, so that nobody is lost behind a tree. */
-const ghosts = [0, 1, 2].map((s) => new THREE.MeshBasicMaterial({ color: TEAM[s] ?? '#e8c890', blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0.32, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false }));
+const ghosts = [0, 1, 2, 3, WILD].reduce<THREE.MeshBasicMaterial[]>((all, s) => { all[s] = ( new THREE.MeshBasicMaterial({ color: TEAM[s] ?? '#e8c890', blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0.32, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false })); return all; }, []);
 crowd.setup(mats, ghosts);
 /** Call after the skins change. */
-export function tintFigures() { for (const s of [0, 1]) { rims[s].set(TEAM[s]).multiplyScalar(0.8); ghosts[s].color.set(TEAM[s]).multiplyScalar(0.8); } crowd.clear(); }
+export function tintFigures() { for (let s = 0; s < 4; s++) { rims[s].set(TEAM[s]).multiplyScalar(0.8); ghosts[s].color.set(TEAM[s]).multiplyScalar(0.8); } crowd.clear(); }
+
+/**
+ * A pose is a row of numbers: right arm x, y, z, wrist; left arm x, y, z; and the body: twist, lean, roll, lunge, crouch.
+ * A blow runs from wherever the body is to the wind-up, snaps to the strike, holds it for a moment and comes back.
+ */
+type Pose = readonly number[];
+const REST: Pose = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+interface Move { up: Pose; hit: Pose; spin?: boolean }
+const CHOP: Move = { up: [-2.7, 0, 0.25, 1.7, -0.8, 0.3, 0, -0.35, -0.2, 0.05, -0.2, 0], hit: [-0.7, 0, -0.15, 2.6, -0.2, 0, -0.3, 0.35, 0.36, -0.05, 0.6, 0.12] };
+const SLASH: Move = { up: [-0.25, 0.7, 1.3, 2.3, -0.9, 0.3, 0, -0.75, -0.05, 0.08, -0.15, 0.06], hit: [-0.2, -2.1, 1.25, 2.6, 0.3, 0, -0.4, 0.8, 0.2, -0.1, 0.55, 0.1] };
+const BACK: Move = { up: [-0.3, -2.2, 1.2, 2.2, -0.5, 0.2, -0.2, 0.75, 0, -0.06, -0.1, 0.06], hit: [-0.2, 0.35, 1.45, 2.7, -0.7, 0.4, -0.2, -0.6, 0.16, 0.1, 0.5, 0.08] };
+const THRUST: Move = { up: [0.55, 0, 0.12, 1.05, -1, 0.2, 0, -0.65, 0.02, 0, -0.3, 0.1], hit: [-1.4, 0, -0.1, 2.95, 0.3, 0, -0.3, 0.55, 0.26, 0, 0.85, 0.16] };
+const TWIN: Move = { up: [0.5, 0, 0.35, 1.1, 0.5, 0, -0.35, 0, -0.08, 0, -0.35, 0.22], hit: [-1.5, 0, -0.18, 3, -1.35, 0, 0.18, 0.25, 0.32, 0, 1, 0.2] };
+const CAST: Move = { up: [-2.55, 0, 0.1, 2.5, -2.3, 0, -0.45, 0, -0.18, 0, -0.1, -0.06], hit: [-1.15, 0, 0, 2.15, -1.45, 0, -0.1, 0.12, 0.3, 0, 0.2, 0.1] };
+const DRAW: Move = { up: [-1.62, 0.55, 0.2, 2.1, -1.5, 0.12, 0.1, 0.75, -0.04, 0, -0.12, 0.06], hit: [-1.2, 1.1, 0.75, 2.2, -1.56, 0.1, 0.06, 0.8, -0.1, 0, -0.05, 0.05] };
+const SWEEP: Move = { up: [-0.1, 0.5, 1.35, 2.5, -0.7, 0, -0.5, -1.1, 0.06, 0, -0.1, 0.24], hit: [-0.1, -0.3, 1.5, 2.9, -0.4, 0, -1.2, 0, 0.12, 0, 0.25, 0.16], spin: true };
+const MOVES: Record<Who, Move[]> = { king: [CHOP, SLASH, BACK], knight: [CHOP, SLASH, BACK, THRUST], thief: [THRUST, SLASH, BACK], witch: [CAST], peasant: [THRUST, CHOP, THRUST, SLASH], archer: [DRAW] };
+/** How each one waits for an opening between two blows. */
+const READY: Record<Who, Pose> = {
+  king: [-0.75, 0, 0.2, 1.05, -0.35, 0, -0.3, -0.25, 0.04, 0, 0, 0.07], knight: [-0.85, 0, 0.25, 1.3, -0.85, 0.35, 0.05, -0.3, 0.06, 0, 0, 0.1], thief: [-0.9, 0, 0.3, 2.1, -0.9, 0, -0.35, -0.2, 0.14, 0, 0, 0.18],
+  witch: [-0.5, 0, 0.15, 0.4, -0.9, 0, -0.5, -0.15, 0, 0, 0, 0.02], peasant: [-0.7, 0, 0.2, 1.9, -0.95, 0, 0.35, -0.35, 0.08, 0, 0, 0.1], archer: [-0.7, 0.2, 0.1, 1.4, -1.1, 0.1, 0.05, 0.5, 0, 0, 0, 0.05],
+};
+const SNAP = 0.09, HOLD = 0.07, BACK_TO = 0.34;
+
+/** Everyday work. Each is a loop of poses; the tool meets its target at `beat`. */
+export type Task = 'chop' | 'saw' | 'scythe' | 'pickup' | 'reach' | 'mine' | 'build' | 'sweep' | 'warm' | 'sit' | 'talk';
+interface Loop { sec: number; beat: number | null; tool: Tool | null; keys: [at: number, pose: Pose, snap?: boolean][] }
+const LOOPS: Record<Task, Loop> = {
+  chop: { sec: 1.25, beat: 0.5, tool: 'axe', keys: [[0.06, [-1.25, 0.1, -0.3, 2.5, -1.2, 0, 0.35, 0.45, 0.2, -0.04, 0.2, 0.13, 0.35, 0.3]], [0.4, [-1.55, 0.25, 0.85, 1.05, -1.55, -0.6, 0.35, -0.95, -0.08, 0.07, -0.14, 0.05, -0.55, -0.35]], [0.5, [-1.25, 0.1, -0.35, 2.55, -1.2, 0, 0.35, 0.55, 0.24, -0.05, 0.24, 0.15, 0.4, 0.3], true], [0.62, [-1.2, 0.1, -0.3, 2.45, -1.15, 0, 0.35, 0.5, 0.22, -0.05, 0.22, 0.14, 0.35, 0.3]]] },
+  saw: { sec: 0.85, beat: 0.3, tool: 'saw', keys: [[0, [0.35, 0, 0.05, 0.1, -1.05, 0, 0.1, -0.3, 0.42, 0, 0.04, 0.14, -0.95, 0.25]], [0.42, [-1, 0, 0, 0.2, -1.05, 0, 0.1, 0.12, 0.5, 0, 0.12, 0.17, 0.4, 0.25]]] },
+  scythe: { sec: 1.7, beat: 0.42, tool: 'scythe', keys: [[0.02, [-0.65, 0, 0.2, 2.52, -0.95, 0, 0.1, 0.95, 0.26, -0.05, -0.05, 0.14, 0.2, 0]], [0.24, [-0.6, 0, 0.35, 2.56, -0.9, 0, 0, 1.05, 0.28, -0.07, -0.08, 0.17, 0.15, 0]], [0.55, [-0.7, 0, -0.1, 2.52, -0.8, 0, -0.3, -0.85, 0.3, 0.06, 0.14, 0.18, 0.3, 0.2], true], [0.66, [-0.7, 0, -0.1, 2.45, -0.8, 0, -0.3, -0.8, 0.24, 0.05, 0.12, 0.13, 0.25, 0.15]]] },
+  pickup: { sec: 2.1, beat: 0.4, tool: 'none', keys: [[0, [-0.7, 0, 0, 0, -0.95, 0, 0.25, 0, 0.12, 0, 0, 0.04, -0.3, -0.35]], [0.3, [-1, 0, -0.1, 0, -0.7, 0, 0.25, 0.2, 0.92, 0, 0.12, 0.4, 0.45, -0.2]], [0.42, [-0.9, 0, -0.15, 0, -0.7, 0, 0.25, 0.16, 0.84, 0, 0.1, 0.42, 0.2, -0.2]], [0.72, [-0.95, 0, -0.75, 0, -0.95, 0, 0.3, -0.35, 0.12, 0, 0, 0.05, -0.55, -0.35]]] },
+  reach: { sec: 2.2, beat: 0.36, tool: 'none', keys: [[0, [-0.7, 0, 0, 0, -0.95, 0, 0.25, 0, 0.05, 0, 0, 0.02, -0.3, -0.35]], [0.28, [-2.75, 0, -0.05, 0, -0.95, 0, 0.25, 0.15, -0.16, 0, 0.06, -0.02, 0.45, -0.35]], [0.4, [-2.65, 0, -0.1, 0, -0.95, 0, 0.25, 0.1, -0.12, 0, 0.05, 0, 0.1, -0.35]], [0.72, [-0.95, 0, -0.75, 0, -0.95, 0, 0.3, -0.3, 0.14, 0, 0, 0.04, -0.55, -0.35]]] },
+  mine: { sec: 1.45, beat: 0.52, tool: 'pick', keys: [[0.06, [-0.95, 0, -0.2, 2.3, -0.9, 0, 0.35, 0.08, 0.46, 0, 0.18, 0.2, 0.3, 0.3]], [0.42, [-2.75, 0, -0.1, 1.2, -2.55, 0, 0.25, -0.12, -0.2, 0.03, -0.14, 0.02, -0.4, -0.25]], [0.52, [-1, 0, -0.2, 2.35, -0.95, 0, 0.35, 0.1, 0.52, 0, 0.2, 0.24, 0.4, 0.3], true], [0.68, [-0.95, 0, -0.2, 2.25, -0.9, 0, 0.35, 0.08, 0.46, 0, 0.18, 0.21, 0.3, 0.3]]] },
+  build: { sec: 0.8, beat: 0.5, tool: 'hammer', keys: [[0, [-1.15, 0, 0, 1.7, -1.1, 0, 0.1, 0.1, 0.12, 0, 0.06, 0.05, 0, 0.15]], [0.36, [-1.85, 0, 0.12, 0.9, -1.1, 0, 0.1, -0.15, 0, 0, 0, 0.03, -0.95, 0.15]], [0.5, [-1.25, 0, 0, 1.85, -1.1, 0, 0.1, 0.12, 0.15, 0, 0.09, 0.06, 0.2, 0.15], true]] },
+  sweep: { sec: 1.3, beat: null, tool: 'broom', keys: [[0, [-0.7, 0, 0.15, 2.42, -1, 0, 0.1, 0.4, 0.2, 0, 0, 0.05, 0.1, 0]], [0.45, [-0.75, 0, -0.1, 2.42, -0.95, 0, -0.1, -0.4, 0.24, 0, 0.05, 0.07, 0.2, 0.1]]] },
+  warm: { sec: 3.4, beat: null, tool: null, keys: [[0, [-1.2, 0, -0.18, 0, -1.2, 0, 0.18, 0, 0.13, 0, 0, 0.03, 0.1, 0.1]], [0.5, [-1.3, 0, -0.26, 0, -1.12, 0, 0.26, 0.05, 0.15, 0.02, 0, 0.04, 0.02, 0.15]]] },
+  sit: { sec: 5, beat: null, tool: null, keys: [[0, [-0.85, 0, -0.12, 0, -0.85, 0, 0.12, 0, 0.22, 0, -0.1, 0.56, -0.1, -0.1]], [0.5, [-0.88, 0, -0.12, 0, -0.82, 0, 0.12, 0.03, 0.27, 0.01, -0.1, 0.57, -0.1, -0.15]]] },
+  talk: { sec: 4.3, beat: null, tool: null, keys: [[0, [-0.1, 0, 0.05, 0, -0.1, 0, -0.05, 0, 0.02, 0, 0, 0, -0.1, -0.1]], [0.16, [-1, 0.2, 0.15, 0, -0.15, 0, -0.05, 0.12, 0.05, 0.02, 0, 0, -0.5, -0.2]], [0.26, [-0.8, -0.2, -0.05, 0, -0.2, 0, -0.05, 0.08, 0.06, 0, 0, 0, -0.75, -0.3]], [0.36, [-1.1, 0.25, 0.2, 0, -0.9, -0.2, -0.2, 0.1, 0.03, 0.02, 0, 0, -0.4, -0.5]], [0.5, [-0.1, 0, 0.05, 0, -0.1, 0, -0.05, -0.06, 0, -0.02, 0, 0, -0.1, -0.1]]] },
+};
+/** Little things people do while they wait: scratch the head, look into the distance, stretch, put hands on the hips. */
+const HABITS: Pose[] = [[-2.5, 0, -0.55, 0, 0, 0, -0.04, 0, 0.05, 0.03, 0, 0, -1.35, 0], [-2.15, -0.3, -0.45, 0, 0, 0, -0.04, 0.1, 0.06, 0, 0.04, 0, -1.3, 0], [-2.9, 0, 0.3, 0, -2.9, 0, -0.3, 0, -0.17, 0, 0, -0.04, -0.3, -0.3], [-0.05, -0.9, 0.55, 0, -0.05, 0.9, -0.55, 0, -0.05, -0.03, 0, 0, -0.9, -0.9]];
+/** How each load is held: over the shoulder, or in both arms. */
+const HOLDS: Record<'sack' | 'log' | 'front', Pose> = { sack: [-1.85, 0, 0.05, 0, 0, 0, -0.06, 0, 0.12, 0, 0, 0.02, -1.25, -0.15], log: [-2.35, 0, 0.3, 0, 0, 0, -0.06, 0, 0.05, 0.05, 0, 0.03, -1.15, -0.15], front: [-0.85, 0, -0.14, 0, -0.85, 0, 0.14, 0, -0.1, 0, 0, 0.04, -0.35, -0.35] };
+const JOINTS = 14, at = (p: Pose, i: number) => p[i] ?? 0;
+/** Where the shaft of a tool rests on the shoulder during a walk. */
+const SHOULDERED: Pose = [-0.5, 0, 0.12, 1.45, 0, 0, 0, 0, 0, 0, 0, 0, -1.35, 0];
 
 export class Figure {
   root = new THREE.Group();
   private hull = new THREE.Group(); private hooded = new THREE.Group(); private dress = new THREE.Group();
-  private legs: THREE.Object3D[] = []; private hand: THREE.Object3D | null = null; private shown: Who | null = null;
-  private phase = Math.random() * 6; private open = 0; private lean = 0;
+  private legs: { thigh: THREE.Object3D; shin: THREE.Object3D }[] = []; private hand: THREE.Object3D | null = null; private fore: THREE.Object3D | null = null; private tool: THREE.Object3D | null = null; private other: THREE.Object3D | null = null; private fore2: THREE.Object3D | null = null; private head: THREE.Object3D | null = null; private shown: Who | null = null;
+  /** What this person does right now, and the tool of the trade that comes along on the way there. */
+  task: Task | null = null; trade: Tool | null = null; /** Called whenever the tool meets its target. */ onBeat: ((t: Task) => void) | null = null; /** Direction worth looking at. */ look: number | null = null;
+  /** Wood that has been through the saw. */ sawn = false; /** One of the four kinds of common people. */ kind = 0; private clock = Math.random() * 3; private was = 0; private give = 0; private had: Goods | null = null; private habit = { t: 3 + Math.random() * 12, i: 0, k: 0 }; private gaze = { yaw: 0, nod: 0, t: 0, now: 0, dip: 0 }; private held: Tool | null = null; private size = 1;
+  private phase = Math.random() * 6; private open = 0; private lean = 0; private pose: number[] = Array(JOINTS).fill(0); private goal: number[] = Array(JOINTS).fill(0); private turn = Math.floor(Math.random() * 4); private stance = 0;
   heading = 0; moving = 0; mode: Mode = 'idle'; masked = true; role: Role | null = null; fall = -1;
   /** The owner always sees faces; the rival sees only hoods. */
   own = false;
   load: Goods | null = null;
-  private sack: THREE.Object3D | null = null; private carries: Goods | null = null;
-  private blow: { kind: Blow; wind: number; t: number } | null = null; private hurt = 0; private back = new THREE.Vector2(); tint = 0; ring: { size: number; color: THREE.Color } | null = null;
-  /** Begins a blow that lands after `wind` seconds. */
-  strike(kind: Blow, wind: number) { this.blow = { kind, wind: Math.max(0.12, wind), t: 0 }; }
-  /** Flashes and staggers away from (fx, fz). */
-  flinch(fx: number, fz: number, hard: number) { this.hurt = 1; const dx = this.root.position.x - fx, dz = this.root.position.z - fz, d = Math.hypot(dx, dz) || 1; this.back.set((dx / d) * hard, (dz / d) * hard); }
+  private sack: THREE.Object3D | null = null; private carries: string | null = null;
+  private blow: { kind: Blow; move: Move; wind: number; t: number } | null = null; private hurt = 0; private block = 0; private back = new THREE.Vector2(); private topple: [number, number] | null = null; private floor = 0; tint = 0; ring: { size: number; color: THREE.Color; on?: boolean } | null = null;
+  /** Begins a blow that lands after `wind` seconds. Blows of one person alternate. */
+  strike(kind: Blow, wind: number) { const list = MOVES[(this.role as Who) ?? 'knight'] ?? MOVES.knight; this.blow = { kind, move: kind === 'sweep' ? SWEEP : kind === 'stab' ? TWIN : kind === 'magic' ? CAST : list[this.turn++ % list.length], wind: Math.max(0.12, wind), t: 0 }; }
+  /** Flashes and staggers away from (fx, fz). A knight who sees it coming takes it on the shield. */
+  flinch(fx: number, fz: number, hard: number) {
+    this.hurt = 1; const dx = this.root.position.x - fx, dz = this.root.position.z - fz, d = Math.hypot(dx, dz) || 1; this.back.set((dx / d) * hard, (dz / d) * hard);
+    if (this.role === 'knight' && !this.blow && Math.sin(this.heading) * dx + Math.cos(this.heading) * dz < 0) { this.block = 0.45; this.back.multiplyScalar(0.5); }
+  }
   show() { crowd.people.add(this); }
   hide() { crowd.people.delete(this); }
   readonly side: Side; private skin: Skin;
 
   constructor(side: Side, skin = WORN[side]) {
-    this.side = side; this.skin = skin; const k = skin.name;
+    this.side = side; this.skin = skin; const k = skin.name; this.root.rotation.order = 'YXZ';
     this.part(geo(`c${k}`, () => cloak(skin)), this.hooded); this.part(geo(`h${k}`, () => hood(skin)), this.hooded).position.y = 2.12;
-    for (const s of [-1, 1]) { const f = this.part(geo('leg', () => leg(null)), this.root); f.position.x = s * 0.22; this.legs.push(f); }
+    for (let i = 0; i < 2; i++) { const thigh = this.part(geo('thigh', () => leg(null, true)), this.root), shin = this.part(geo('shin', () => leg(null, false)), thigh); shin.position.y = KNEE - HIP; this.legs.push({ thigh, shin }); }
     this.hull.add(this.hooded, this.dress); this.dress.visible = false; this.root.add(this.hull); this.root.scale.setScalar(1.12);
   }
   private part(g: THREE.BufferGeometry, to: THREE.Object3D) { const m = new THREE.Object3D(); m.userData.geo = g; to.add(m); return m; }
   private clothe(role: Who) {
-    this.shown = role; this.dress.clear(); const k = `${this.skin.name}${role}`; this.part(geo(`d${k}`, () => costume(role, this.skin)), this.dress);
-    this.hand = this.part(geo(`a${k}`, () => arm(role, this.skin)), this.dress); this.hand.position.set(0.56, 1.86, 0);
+    this.shown = role; this.dress.clear(); const v = role === 'peasant' ? this.kind % LOOKS : 0, k = `${this.skin.name}${role}`, E = ELBOW; this.size = role === 'peasant' ? [1, 0.94, 1.03, 0.92][v] : 1; this.held = null;
+    this.part(geo(`d${k}${v}`, () => costume(role, this.skin, 'body', v)), this.dress); this.head = this.part(geo(`f${k}${v}`, () => costume(role, this.skin, 'head', v)), this.dress); this.head.position.y = 2.12;
+    this.hand = this.part(geo(`a${k}`, () => arm(role, this.skin, 'up')), this.dress); this.hand.position.set(0.56, 1.86, 0); this.fore = this.part(geo(`b${k}`, () => arm(role, this.skin, 'low')), this.hand); this.fore.position.set(...E);
+    this.tool = this.part(geo(`t${k}`, () => arm(role, this.skin, 'tool')), this.fore); this.tool.position.set(GRIP[0] - E[0], GRIP[1] - E[1], GRIP[2] - E[2]); this.tool.userData.small = true;
+    this.other = this.part(geo(`o${k}`, () => off(role, this.skin, 'up')), this.dress); this.other.position.set(-0.56, 1.86, 0); this.fore2 = this.part(geo(`p${k}`, () => off(role, this.skin, 'low')), this.other); this.fore2.position.set(-E[0], E[1], E[2]);
+  }
+  /** Farther away, small things are left out: see `Crowd`. */
+  /** Moves the pose towards `to`; `k` runs from 0 to 1. */
+  /** On a wall nobody is drawn through what stands in front of him. */
+  plain = false;
+  private blend(from: Pose, to: Pose, k: number) { for (let i = 0; i < JOINTS; i++) this.goal[i] = at(from, i) + (at(to, i) - at(from, i)) * k; }
+  /** Plays a loop at its present moment and reports the beat. */
+  private playing: Task | null = null;
+  private play(name: Task) {
+    // A job begins with its first movement, not somewhere in the middle.
+    if (this.playing !== name) { this.playing = name; if (LOOPS[name].beat !== null) { this.clock = 0; this.was = 0; } }
+    const l = LOOPS[name], n = l.keys.length, t = (this.clock / l.sec) % 1; let i = n - 1; while (i >= 0 && l.keys[i][0] > t) i--;
+    const a = l.keys[(i + n) % n], b = l.keys[(i + 1) % n], from = i < 0 ? a[0] - 1 : a[0], to = i === n - 1 ? b[0] + 1 : b[0], k = (t - from) / Math.max(0.001, to - from); this.blend(a[1], b[1], b[2] ? k ** 2.4 : k * k * (3 - 2 * k));
+    if (l.beat !== null && this.was < l.beat && t >= l.beat) this.onBeat?.(name); this.was = t; return b[2] ? 60 : 24;
   }
 
   update(dt: number) {
-    const run = this.mode === 'fight', target = this.moving > 0.4 ? 1 : 0;
-    this.lean += (target * 0.13 - this.lean) * Math.min(1, dt * 8); this.phase += dt * (target ? (run ? 13 : 10.5) : 1.7);
-    const s = Math.sin(this.phase), c = Math.cos(this.phase), b = this.blow;
-    // Raise slowly, strike in a blink, recover. `up` lifts the arm, `out` throws the weight forward.
-    let up = 0, out = 0, spin = 0; if (b) { b.t += dt; const k = b.t / b.wind; if (k < 1) { up = 1 - (1 - k) ** 2; out = -0.35 * up; } else { const a = (b.t - b.wind) / 0.1, z = Math.max(0, 1 - (b.t - b.wind) / 0.42); up = a < 1 ? 1 - a * 1.9 : -0.9 * z; out = a < 1 ? a : z; if (b.kind === 'sweep') spin = Math.min(1, (b.t - b.wind) / 0.32) * Math.PI * 2; if (z <= 0) this.blow = null; } }
-    this.hurt = Math.max(0, this.hurt - dt * 4.5); this.tint = Math.max(0, this.hurt * 1.4 - 0.4);
-    this.hull.position.y = target ? Math.abs(s) * 0.09 : s * 0.02; this.hull.rotation.set(this.lean + out * 0.3 - this.hurt * 0.3, 0, target ? c * 0.045 : 0); this.hull.rotation.y = spin; this.hull.position.z = out * (b?.kind === 'magic' ? 0.1 : 0.55);
+    const run = this.moving > 0.4, bare = this.own || !this.masked, role = (this.role === 'ladder' ? 'peasant' : this.role) as Who | null, busy = this.mode === 'fight' && !run, face = this.own || this.open > 0.5;
+    const robe = !(bare && (role === 'knight' || role === 'thief' || role === 'peasant' || role === 'archer')), wide = robe ? 0.6 : 1, v = this.moving / (1.12 * this.size), S = Math.min(0.66, 0.24 + v * 0.075) * wide, pace = Math.min(1, v / 5);
+    this.lean += ((run ? 0.05 + pace * 0.11 : 0) - this.lean) * Math.min(1, dt * 8); this.stance += ((busy ? 1 : 0) - this.stance) * Math.min(1, dt * 7);
+    // Steps follow the ground that is covered, so feet do not slide.
+    this.phase += run ? (Math.PI * v * dt) / (2 * S) : dt * (busy ? 3.4 : 1.7); this.clock += dt;
+    const s = Math.sin(this.phase), c = Math.cos(this.phase), b = this.blow, ready = role && READY[role], q0 = this.goal, load = this.role === 'ladder' || (this.task === 'saw' && !run) ? null : this.load; let rate = 13, spin = 0, tool: Tool | null = null;
+    if (this.had && !load) this.give = 0.55; this.had = load; this.give = Math.max(0, this.give - dt);
+    const hold = !load ? null : load === 'stone' || load === 'bread' || (load === 'food' && this.trade === 'none') ? 'front' : load === 'wood' ? 'log' : 'sack', task = !bare || run || busy || b || this.fall >= 0 ? null : this.task; let sit = 0; if (!task) this.playing = null;
+    // Between blows: arms swing with the steps, or the guard is up and the weight shifts from foot to foot.
+    if (run) { const a = (0.3 + pace * 0.42) * (robe ? 0.7 : 1); q0.fill(0); q0[0] = c * a - 0.1; q0[2] = 0.1; q0[3] = role === 'peasant' ? 0.3 : 0.45; q0[4] = -c * a - 0.1; q0[6] = -0.1; q0[7] = c * 0.09 * (0.4 + pace); q0[9] = -s * 0.03; q0[12] = -pace * 0.35 - 0.1; q0[13] = -pace * 0.5 - 0.1; rate = 20; }
+    else if (busy && ready) { this.blend(ready, ready, 0); q0[0] += s * 0.05; q0[4] -= s * 0.05; q0[8] += c * 0.02; q0[9] += s * 0.025; }
+    else if (task) { rate = this.play(task); tool = LOOPS[task].tool; if (task === 'sit') sit = 1; }
+    else if (this.mode === 'work') { const w = Math.sin(this.phase * 2.8), u = w > 0 ? w : w * 0.6; q0.fill(0); q0[0] = -1.15 + u * 0.75; q0[3] = 1.5 + u * 0.4; q0[4] = -1.05 + u * 0.7; q0[6] = 0.35; q0[7] = 0.12 - u * 0.1; q0[8] = 0.14 + Math.max(0, w) * 0.24; q0[11] = 0.05; rate = 22; }
+    else {
+      // Waiting: breath, weight on one leg and then on the other, and now and then a habit.
+      const shift = Math.sin(this.clock * 0.31 + this.kind * 2); q0.fill(0); q0[0] = s * 0.03; q0[2] = 0.05; q0[4] = -s * 0.03; q0[6] = -0.05; q0[9] = shift * 0.03; q0[7] = shift * 0.06; q0[12] = q0[13] = 0.12;
+      const h = this.habit; if (bare && this.mode === 'idle' && !hold) { h.t -= dt; if (h.t < 0) { h.t = 7 + Math.random() * 16; h.i = Math.floor(Math.random() * HABITS.length); h.k = 2.2; } if (h.k > 0) { h.k -= dt; const p = HABITS[h.i]; for (let i = 0; i < JOINTS; i++) if (i !== 3) q0[i] += at(p, i); if (h.i === 0) q0[2] += Math.sin(this.clock * 16) * 0.05; rate = 7; } }
+    }
+    if (hold && !busy && !b) { const p = HOLDS[hold], sway = run ? 1 : 0.4; for (const i of [0, 1, 2, 12]) q0[i] = at(p, i); if (hold === 'front') for (const i of [4, 5, 6, 13]) q0[i] = at(p, i); q0[7] *= 0.5; q0[8] += at(p, 8); q0[9] += at(p, 9) + s * 0.03 * sway; q0[11] += at(p, 11); }
+    else if (run && this.trade && this.trade !== 'none' && this.trade !== 'fork' && this.trade !== 'hammer') { for (const i of [0, 1, 2, 3, 12]) q0[i] = at(SHOULDERED, i); q0[0] += c * 0.05; }
+    if (this.give > 0 && !run) { const k = Math.sin((this.give / 0.55) * Math.PI); q0[0] = -1.1 * k; q0[4] = -1.1 * k; q0[8] = 0.6 * k; q0[11] = 0.2 * k; q0[12] = q0[13] = 0.3 * k; rate = 16; }
+    if (this.block > 0) { this.block -= dt; q0[4] = -1.45; q0[5] = 0.55; q0[6] = 0.12; q0[7] = 0.35; q0[8] = -0.06; q0[11] = 0.16; q0[13] = 0; rate = 26; }
+    if (b) {
+      b.t += dt; const after = b.t - b.wind, rest = busy && ready ? ready : REST;
+      if (after < 0) { const k = b.t / b.wind; this.blend(rest, b.move.up, 1 - (1 - k) ** 2.4); rate = 24; }
+      else if (after < SNAP) { this.blend(b.move.up, b.move.hit, (after / SNAP) ** 1.6); rate = 70; }
+      else { const k = Math.min(1, Math.max(0, (after - SNAP - HOLD) / BACK_TO)); this.blend(b.move.hit, rest, k * k * (3 - 2 * k)); rate = 34; if (k >= 1) this.blow = null; }
+      if (b.move.spin && after > 0) { const k = Math.min(1, after / 0.36); spin = (1 - (1 - k) ** 2) * Math.PI * 2; }
+    }
+    if (this.fall >= 0) { this.blend([-2.1, 0, 0.7, 1.4, -1.8, 0, -0.8, 0, 0, 0, 0, 0.12, 0.3, 0.3], REST, 0); rate = 9; }
+    const q = this.pose, ease = Math.min(1, dt * rate); for (let i = 0; i < JOINTS; i++) q[i] += (q0[i] - q[i]) * ease;
+
+    this.hurt = Math.max(0, this.hurt - dt * 4.5); this.tint = Math.max(0, this.hurt * 1.4 - 0.4); const jolt = this.hurt * this.hurt;
+    // A long robe must not dip into the ground, so its wearer bends and crouches less.
+    const low = robe ? q[11] * 0.1 : q[11], bow = robe ? q[8] * 0.45 : q[8], bob = run ? (0.02 + pace * 0.045) * (1 + Math.cos(this.phase * 2)) * (robe ? 0.6 : 1) : 0, breath = run ? 0 : Math.sin(this.clock * 1.9) * 0.006;
+    this.hull.position.set(run ? 0 : -q[9] * 0.5, breath - low - bob + (robe ? Math.abs(bow) * 0.3 : 0), q[10]); this.hull.rotation.set(this.lean + bow - jolt * 0.32, q[7] + spin, q[9] + jolt * 0.08);
     let d = this.heading - this.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); this.root.rotation.y += d * Math.min(1, dt * 9);
 
-    const bare = this.own || !this.masked, role = this.role as Who | null;
     if (role && bare && this.shown !== role) this.clothe(role);
-    this.open += ((bare && role ? 1 : 0) - this.open) * Math.min(1, dt * 9); const o = this.own ? 1 : this.open, face = o > 0.5;
-    this.dress.visible = face; this.hooded.visible = !face; const pop = 1 - Math.sin(Math.min(1, Math.max(0, o)) * Math.PI) * 0.35; this.hull.scale.set(pop, 1, pop);
-    this.legs.forEach((f, i) => { const k = i ? 1 : -1, g = geo(face && role ? `leg${role}` : 'leg', () => leg(face ? role : null)); f.userData.geo = g; f.position.z = target ? s * k * 0.36 : 0.05; f.position.y = target ? Math.max(0, c * k) * 0.18 : 0; f.rotation.x = target ? -s * k * 0.25 : 0; });
-    if (this.hand) { const w = this.mode === 'work' ? Math.sin(this.phase * 2.8) : 0; this.hand.rotation.z = b?.kind === 'sweep' ? -1.2 : 0; this.hand.rotation.x = b ? (b.kind === 'sweep' ? -1.3 : b.kind === 'stab' ? -1.5 + up * 0.7 : -2.5 * Math.max(0, up) + 0.55 * Math.max(0, -up)) : this.mode === 'work' ? -0.9 + w * 0.75 : target ? s * 0.35 : s * 0.04; }
+    this.open += ((bare && role ? 1 : 0) - this.open) * Math.min(1, dt * 9); const o = this.own ? 1 : this.open;
+    this.dress.visible = face; this.hooded.visible = !face; const pop = 1 - Math.sin(Math.min(1, Math.max(0, o)) * Math.PI) * 0.35; this.hull.scale.set(pop, 1, pop); this.root.scale.setScalar(1.12 * this.size);
+    // Legs with knees: each foot stays where it stands until it is lifted. In a fight the feet stand apart and follow the lunge.
+    const hipY = HIP - 0.012 - low - bob, A = HIP - KNEE, B = KNEE, up = face && role ? `h${role}` : 'thigh', down = face && role ? `g${role}` : 'shin'; const T = geo(up, () => leg(face ? role : null, true)), D = geo(down, () => leg(face ? role : null, false));
+    for (let i = 0; i < 2; i++) {
+      const { thigh, shin } = this.legs[i], k = i ? 1 : -1; let fz: number, fy = 0;
+      if (run) { const p = (((this.phase + (i ? 0 : Math.PI)) % 6.2832) + 6.2832) % 6.2832; if (p < Math.PI) { fz = S * (1 - (2 * p) / Math.PI); fy = Math.max(0, -fz / S) * 0.06; } else { const w = (p - Math.PI) / Math.PI; fz = -S * Math.cos(w * Math.PI); fy = Math.sin(w * Math.PI) * (0.08 + pace * 0.2) * wide; } fz -= S * 0.08; }
+      else fz = this.stance * (i ? -0.22 : 0.3) * wide + q[10] * (i ? 0.15 : 1.25) * wide + sit * 0.42 + (task && !sit ? (i ? -0.12 : 0.14) : 0);
+      const hz = q[10] * (robe ? 1 : 0.9), dz = fz - hz, dy = hipY - fy, L = Math.min(A + B - 0.002, Math.max(0.2, Math.hypot(dz, dy))), turn = Math.atan2(dz, dy), a1 = Math.acos(Math.max(-1, Math.min(1, (A * A + L * L - B * B) / (2 * A * L)))), a2 = Math.PI - Math.acos(Math.max(-1, Math.min(1, (A * A + B * B - L * L) / (2 * A * B))));
+      thigh.userData.geo = T; shin.userData.geo = D; thigh.position.set(k * (0.2 + this.stance * 0.06), hipY, hz); thigh.rotation.set(-(turn + a1), this.stance * k * 0.22 + (task ? k * 0.1 : 0), 0, 'YXZ'); shin.rotation.x = a2;
+    }
+    if (this.hand && this.tool && this.other && this.fore && this.fore2 && this.head && face) {
+      this.hand.rotation.set(q[0], q[1], q[2]); this.fore.rotation.x = q[12]; this.tool.rotation.x = q[3]; this.other.rotation.set(q[4], q[5], q[6]); this.fore2.rotation.x = q[13];
+      // The head keeps level, watches what matters, and otherwise looks around.
+      const z = this.gaze; if ((z.t -= dt) < 0) { z.t = 1.4 + Math.random() * 4; z.yaw = run || busy ? 0 : (Math.random() - 0.5) * 1.5; z.nod = (Math.random() - 0.4) * 0.25; }
+      let want = z.yaw; if (this.look !== null && !run) want = Math.atan2(Math.sin(this.look - this.root.rotation.y), Math.cos(this.look - this.root.rotation.y)); if ((task && LOOPS[task].beat !== null) || run) want = 0; want = Math.max(-1.05, Math.min(1.05, want));
+      z.now += (want - z.now) * Math.min(1, dt * 5); const nod = task === 'talk' ? Math.sin(this.clock * 2.6) * 0.09 : task === 'sit' ? 0.12 : run || busy ? 0 : z.nod; z.dip += (nod - z.dip) * Math.min(1, dt * 5); this.head.rotation.set(-(this.lean + bow) * 0.62 + z.dip, z.now - q[7] * 0.75, -q[9] * 0.8);
+      // Common people swap the pitchfork for the tool they need.
+      if (role === 'peasant') { const t: Tool = busy || b ? 'fork' : hold || this.role === 'ladder' ? 'none' : (tool ?? this.trade ?? 'fork'); if (t !== this.held) { this.held = t; this.tool.userData.geo = t === 'none' ? undefined : t === 'fork' ? geo(`t${this.skin.name}peasant`, () => arm('peasant', this.skin, 'tool')) : geo(`tool-${t}`, () => { const g = new Geo(6); tools[t](g); return g.build(); }); } }
+    }
 
-    if (this.load && this.load !== this.carries) { if (this.sack) this.hull.remove(this.sack); this.carries = this.load; const wood = this.load === 'wood'; this.sack = this.part(geo(wood ? 'logs' : 'sack', wood ? logs : sack), this.hull); this.sack.position.set(wood ? 0 : 0.1, wood ? 1.9 : 1.55, -0.76); if (wood) this.sack.rotation.y = Math.PI / 2; }
-    if (this.sack) this.sack.visible = !!this.load;
-    if (this.mode === 'work') this.hull.rotation.x = 0.14 + Math.max(0, Math.sin(this.phase * 2.8)) * 0.3;
+    const cargo = load ? (load === 'stone' ? 'stone' : load === 'wood' ? (this.sawn ? 'boards' : 'logs') : load === 'bread' ? 'loaves' : load === 'flour' ? 'flour' : hold === 'front' ? 'basket' : 'sack') : (task === 'pickup' || task === 'reach') ? 'basket' : null;
+    if (cargo && cargo !== this.carries) {
+      if (this.sack) this.hull.remove(this.sack); this.carries = cargo; this.sack = this.part(geo(cargo, { stone: blocks, boards, logs, basket, sack, flour, loaves }[cargo]), this.hull);
+      if (cargo === 'logs' || cargo === 'boards') { this.sack.position.set(0.52, 2.2, -0.1); this.sack.rotation.x = -0.06; } else if (cargo === 'sack' || cargo === 'flour') this.sack.position.set(0.1, 1.55, -0.76); else this.sack.position.set(0, 1.12, 0.74);
+    }
+    if (cargo === 'basket' && this.sack) this.sack.position.set(load ? 0 : -0.4, load ? 1.12 : 1.18, load ? 0.74 : 0.56);
+    if (this.role === 'ladder' && !this.sack) { this.sack = this.part(geo('ladder', () => ladderGeo(4.2).build()), this.hull); this.sack.position.set(0.5, 2.15, -1.6); this.sack.rotation.set(1.5, 0, 0); }
+    if (this.sack) this.sack.visible = !!cargo || this.role === 'ladder';
     if (this.hurt > 0) { this.root.position.x += this.back.x * this.hurt * 0.5; this.root.position.z += this.back.y * this.hurt * 0.5; }
-    // Thrown back in a low arc, then flat on the ground.
-    if (this.fall >= 0) { this.fall += dt; const k = Math.min(1, this.fall / 0.55); this.root.rotation.x = -k * 1.5; this.root.position.x += this.back.x * dt * 3.4 * (1 - k); this.root.position.z += this.back.y * dt * 3.4 * (1 - k); this.hull.position.y = Math.sin(k * Math.PI) * 0.9 + k * 0.25; }
+    // Thrown over in the direction of the blow, in a low arc, then flat on the ground.
+    if (this.fall >= 0) {
+      if (!this.topple) { const h = this.root.rotation.y, f = this.back.x * Math.sin(h) + this.back.y * Math.cos(h), r = this.back.x * Math.cos(h) - this.back.y * Math.sin(h), l = Math.hypot(f, r); this.topple = l > 0.05 ? [f / l, r / l] : [-1, 0]; this.floor = this.root.position.y; }
+      this.fall += dt; const k = Math.min(1, this.fall / 0.6), e = k * k * (2.2 - 1.2 * k), [f, r] = this.topple; this.root.rotation.x = f * e * 1.5; this.root.rotation.z = -r * e * 1.5; const bump = this.fall > 0.6 ? Math.max(0, 1 - (this.fall - 0.6) * 5) * Math.sin((this.fall - 0.6) * 16) * 0.12 : 0;
+      this.root.position.x += this.back.x * dt * 3.4 * (1 - k); this.root.position.z += this.back.y * dt * 3.4 * (1 - k); this.root.position.y = this.floor + Math.sin(k * Math.PI) * 0.45 + k * 0.3 + bump - Math.max(0, this.fall - 2) * 1.6;
+    }
   }
 }

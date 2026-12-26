@@ -1,28 +1,45 @@
-import { SITES } from './map.ts';
-import type { ClientMsg, Order } from './types.ts';
+import type { Bag, ClientMsg, Goods, Look, Order } from './types.ts';
 
-const num = (v: unknown, m = 200): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
+const num = (v: unknown, m = 480): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
 const ids = (v: unknown): v is number[] => Array.isArray(v) && v.length > 0 && v.length <= 80 && v.every((n) => Number.isInteger(n) && n > 0);
+const some = (v: unknown): v is number[] => Array.isArray(v) && (v.length === 0 || ids(v));
 const name = (v: unknown) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').trim().slice(0, 16) : '');
+
+const GOODS: Goods[] = ['food', 'wood', 'stone', 'flour', 'bread'];
+/** Whole amounts of known goods, or null. */
+function bag(v: any): Bag | null { if (!v || typeof v !== 'object') return null; const out: Bag = {}; for (const k of GOODS) if (v[k] !== undefined) { if (!Number.isInteger(v[k]) || v[k] < 0 || v[k] > 9999) return null; if (v[k]) out[k] = v[k]; } return out; }
 
 function order(o: any): Order | null {
   if (!o || typeof o !== 'object') return null;
   switch (o.t) {
     case 'move': return ids(o.ids) && num(o.x) && num(o.z) ? { t: 'move', ids: o.ids, x: o.x, z: o.z } : null;
     case 'attack': return ids(o.ids) && typeof o.target === 'string' && o.target.length < 20 ? { t: 'attack', ids: o.ids, target: o.target } : null;
-    case 'gather': return ids(o.ids) && Number.isInteger(o.site) && o.site >= 0 && o.site < SITES.length ? { t: 'gather', ids: o.ids, site: o.site } : null;
+    case 'gather': return ids(o.ids) && Number.isInteger(o.site) && o.site >= 0 && o.site < 100 ? { t: 'gather', ids: o.ids, site: o.site } : null;
     case 'guard': return ids(o.ids) ? { t: 'guard', ids: o.ids } : null;
     case 'stop': return ids(o.ids) ? { t: 'stop', ids: o.ids } : null;
-    case 'buy': return ['peasant', 'thief', 'witch', 'knight'].includes(o.role) ? { t: 'buy', role: o.role } : null;
-    case 'build': return ids(o.ids) && num(o.x) && num(o.z) && (o.what === 'tower' || o.what === 'trap') ? { t: 'build', ids: o.ids, x: o.x, z: o.z, what: o.what } : null;
-    case 'wall': return ids(o.ids) && num(o.ax) && num(o.az) && num(o.bx) && num(o.bz) ? { t: 'wall', ids: o.ids, ax: o.ax, az: o.az, bx: o.bx, bz: o.bz } : null;
+    case 'buy': return ['peasant', 'thief', 'witch', 'knight', 'ram', 'archer', 'ladder'].includes(o.role) ? { t: 'buy', role: o.role } : null;
+    case 'build': return some(o.ids) && num(o.x) && num(o.z) && ['tower', 'trap', 'gate', 'barracks', 'cottage', 'hut', 'farm', 'quarry', 'mill', 'bakery'].includes(o.what) ? { t: 'build', ids: o.ids, x: o.x, z: o.z, what: o.what } : null;
+    case 'wall': return some(o.ids) && num(o.ax) && num(o.az) && num(o.bx) && num(o.bz) ? { t: 'wall', ids: o.ids, ax: o.ax, az: o.az, bx: o.bx, bz: o.bz } : null;
     case 'fort': return { t: 'fort' };
     case 'help': return ids(o.ids) && ids([o.id]) ? { t: 'help', ids: o.ids, id: o.id } : null;
     case 'upgrade': return ids([o.id]) ? { t: 'upgrade', id: o.id } : null;
+    case 'man': return ids(o.ids) && ids([o.id]) ? { t: 'man', ids: o.ids, id: o.id } : null;
+    case 'offer': { const give = bag(o.give), want = bag(o.want); return seat(o.to) && give && want && Object.keys(give).length + Object.keys(want).length ? { t: 'offer', to: o.to as 0, give, want } : null; }
+    case 'pact': return seat(o.to) ? { t: 'pact', to: o.to as 0 } : null;
+    case 'answer': return ids([o.id]) ? { t: 'answer', id: o.id, yes: o.yes === true } : null;
+    case 'choose': return ids([o.id]) && (o.pick === 0 || o.pick === 1) ? { t: 'choose', id: o.id, pick: o.pick } : null;
+    case 'betray': return { t: 'betray' };
+    case 'raze': return ids([o.id]) ? { t: 'raze', id: o.id } : null;
     case 'crown': return ids([o.id]) ? { t: 'crown', id: o.id } : null;
   }
   return null;
 }
+
+const seat = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 4;
+const upto = (v: unknown, n: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < n;
+/** How many of each there are to choose from; see `skins.ts`. */
+export const LOOKS = { skin: 8, trim: 5, hair: 7, extra: 6 };
+export const look = (v: any): Look | null => (v && upto(v.skin, LOOKS.skin) && upto(v.trim, LOOKS.trim) && upto(v.hair, LOOKS.hair) && upto(v.extra, LOOKS.extra) ? { skin: v.skin, trim: v.trim, hair: v.hair, extra: v.extra, queen: v.queen === true } : null);
 
 /** Turns untrusted text into a known message, or null. */
 export function parse(text: string): ClientMsg | null {
@@ -33,7 +50,11 @@ export function parse(text: string): ClientMsg | null {
     case 'create': return { m: 'create', name: name(v.name) };
     case 'join': return typeof v.code === 'string' && /^[a-z0-9]{4,16}$/.test(v.code)
       ? { m: 'join', code: v.code, name: name(v.name), ...(typeof v.token === 'string' && v.token.length < 64 ? { token: v.token } : {}) } : null;
-    case 'skin': return Number.isInteger(v.n) && v.n >= 0 && v.n < 8 ? { m: 'skin', n: v.n } : null;
+    case 'look': { const l = look(v.look); return l && { m: 'look', look: l }; }
+    case 'team': return seat(v.seat) && upto(v.team, 4) ? { m: 'team', seat: v.seat, team: v.team } : null;
+    case 'chair': return seat(v.seat) && ['open', 'closed', 'easy', 'normal'].includes(v.kind) ? { m: 'chair', seat: v.seat, kind: v.kind } : null;
+    case 'level': return seat(v.seat) && ['light', 'even', 'heavy'].includes(v.level) ? { m: 'level', seat: v.seat, level: v.level } : null;
+    case 'game': return v.game === 'hoods' || v.game === 'siege' ? { m: 'game', game: v.game } : null;
     case 'ready': return { m: 'ready', on: v.on === true };
     case 'order': { const o = order(v.o); return o && { m: 'order', o }; }
     case 'surrender': return { m: 'surrender' };

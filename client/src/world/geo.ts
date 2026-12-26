@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { SKINS, type Skin } from '../skins.ts';
+import { H, W, onMap } from '../../../shared/map.ts';
+import { PLAIN, SKINS, type Skin } from '../skins.ts';
 
 export const C = {
   grass: '#6f8a52', pine: '#3f7458', leaf: '#6b9a4c', path: '#b08d64', stone: '#7f8393', stoneLight: '#a0a3b0', stoneDark: '#5d6172',
@@ -7,16 +8,21 @@ export const C = {
   gold: '#d2a03c', skin: '#d9a986', steel: '#a9b0c2',
 };
 /** Skin of each side, and the plain team colour taken from it. */
-export const WORN: [Skin, Skin] = [SKINS[0], SKINS[1]];
-export const TEAM = [SKINS[0].main, SKINS[1].main];
+export const WORN: Skin[] = [SKINS[0], SKINS[1], SKINS[2], SKINS[3]];
+export const TEAM = WORN.map((s) => s.main);
+/** Class of each side in the style sheet. */
+export const CORNER = ['blue', 'red', 'green', 'amber'];
 /** Bright team colour for rings, dots and labels. */
 export const uiOf = (side: number) => WORN[side]?.ui ?? '#f0dcb0';
 /** Placeholders for scenery that is repainted whenever the skins change. */
-export const ROOF = ['@0', '@1'];
+export const ROOF = ['@0', '@1', '@2', '@3'];
+/** Forgets roofs of scenery that is gone: everything painted after `from`. */
+export const painted = () => PAINTED.length;
+export const unpaint = (from: number, to: number) => { PAINTED.splice(from, to - from); };
 const PAINTED: { col: THREE.BufferAttribute; base: Float32Array; marks: [number, number, number][] }[] = [];
-export function wear(a: number, b: number) {
-  WORN[0] = SKINS[a]; WORN[1] = SKINS[b]; TEAM[0] = SKINS[a].main; TEAM[1] = SKINS[b].main;
-  const c = [new THREE.Color(SKINS[a].roof), new THREE.Color(SKINS[b].roof)];
+export function wear(skins: Skin[]) {
+  for (let i = 0; i < 4; i++) { WORN[i] = skins[i] ?? PLAIN; TEAM[i] = WORN[i].main; }
+  const c = WORN.map((s) => new THREE.Color(s.roof));
   for (const q of PAINTED) { for (const [from, to, side] of q.marks) for (let i = from; i < to; i += 3) { q.col.array[i] = q.base[i] * c[side].r; q.col.array[i + 1] = q.base[i + 1] * c[side].g; q.col.array[i + 2] = q.base[i + 2] * c[side].b; } q.col.needsUpdate = true; }
 }
 
@@ -68,6 +74,21 @@ export class Geo {
     if (shade) for (let i = 0; i < p.count; i++) { const t = p.getY(i) / (r * squash) * 0.5 + 0.5, k = 0.6 + 0.55 * t, n = from + i * 3; this.col[n] *= k; this.col[n + 1] *= k; this.col[n + 2] *= k + (1 - t) * 0.12; }
     return this;
   }
+  /**
+   * A smooth limb: rings [x, y, z, half width, half height] joined along a path, closed at both ends.
+   * `belly` colours the side that faces down (or forward, on an upright limb).
+   */
+  loft(path: number[][], n: number, color: string, belly?: string, vary = 0.08) {
+    const rings = path.map(([x, y, z, a, b = a], i) => {
+      const p = path[Math.max(0, i - 1)], q = path[Math.min(path.length - 1, i + 1)], t = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize();
+      const s = new THREE.Vector3(1, 0, 0); if (Math.abs(t.x) > 0.8) s.set(0, 0, 1); s.addScaledVector(t, -s.dot(t)).normalize(); const u = new THREE.Vector3().crossVectors(t, s);
+      return Array.from({ length: n }, (_, k) => { const g = ((k + 0.5) / n) * Math.PI * 2, c = Math.cos(g) * a, d = Math.sin(g) * b; return [x + s.x * c + u.x * d, y + s.y * c + u.y * d, z + s.z * c + u.z * d]; });
+    });
+    const tone = () => 1 + (this.r() - 0.5) * 2 * vary, under = (k: number) => belly && Math.sin(((k + 1) / n) * Math.PI * 2) < -0.45 ? belly : color;
+    for (let i = 1; i < rings.length; i++) for (let k = 0; k < n; k++) { const j = (k + 1) % n; this.quad(rings[i - 1][k], rings[i - 1][j], rings[i][j], rings[i][k], under(k), tone()); }
+    for (const [i, flip] of [[0, true], [rings.length - 1, false]] as const) { const c = path[i].slice(0, 3); for (let k = 0; k < n; k++) { const j = (k + 1) % n, a = rings[i][k], b = rings[i][j]; if (flip) this.tri(c, b, a, under(k), tone()); else this.tri(c, a, b, under(k), tone()); } }
+    return this;
+  }
   tri(a: number[], b: number[], c: number[], color: string, k = 1) {
     const col = this.paint(color, 9), m = this.stack[this.stack.length - 1];
     for (const p of [a, b, c]) { v.set(p[0], p[1], p[2]).applyMatrix4(m); this.pos.push(v.x, v.y, v.z); this.col.push(col.r * k, col.g * k, col.b * k); }
@@ -78,7 +99,7 @@ export class Geo {
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    if (this.marks.length) { PAINTED.push({ col: g.attributes.color as THREE.BufferAttribute, base: Float32Array.from(this.col), marks: this.marks }); const c = [0, 1].map((k) => new THREE.Color(WORN[k].roof)); for (const [f, t, k] of this.marks) for (let i = f; i < t; i += 3) { const a = g.attributes.color.array; a[i] *= c[k].r; a[i + 1] *= c[k].g; a[i + 2] *= c[k].b; } }
+    if (this.marks.length) { PAINTED.push({ col: g.attributes.color as THREE.BufferAttribute, base: Float32Array.from(this.col), marks: this.marks }); const c = WORN.map((k) => new THREE.Color(k.roof)); for (const [f, t, k] of this.marks) for (let i = f; i < t; i += 3) { const a = g.attributes.color.array; a[i] *= c[k].r; a[i + 1] *= c[k].g; a[i + 2] *= c[k].b; } }
     g.computeVertexNormals(); g.computeBoundingSphere();
     return g;
   }
@@ -86,61 +107,75 @@ export class Geo {
 }
 
 /** Area covered by the ground painting, metres from the centre. */
-export const GROUND = { x: 186, n: 160, s: 140 };
+export const GROUND = { x: 232, n: 194, s: 172 };
 /** Shared uniforms: fog of war, closing fog, time. */
 export const U = {
-  uVis: { value: null as THREE.Texture | null }, uZone: { value: 999 }, uTime: { value: 0 }, uFull: { value: 0 }, uDusk: { value: 0 }, uWet: { value: 0 }, uGloom: { value: 0 },
+  uVis: { value: null as THREE.Texture | null }, uZone: { value: 999 }, uTime: { value: 0 }, uFull: { value: 0 }, uDusk: { value: 0 }, uWet: { value: 0 }, uGloom: { value: 0 }, uPlain: { value: 0 }, uCloud: { value: 1 },
+  /** Size of the land, and of its painted ground: width, depth, and the metres west and north of the middle. */
+  uLand: { value: new THREE.Vector2() }, uPaint: { value: new THREE.Vector4() },
 };
+onMap(() => { GROUND.x = W / 2 + 66; GROUND.n = H / 2 + 66; GROUND.s = H / 2 + 62; U.uLand.value.set(W, H); U.uPaint.value.set(2 * GROUND.x, GROUND.n + GROUND.s, GROUND.x, GROUND.n); });
 export const VIS_GLSL = /* glsl */ `
-uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull; uniform float uDusk; uniform float uGloom;
+uniform sampler2D uVis; uniform float uZone; uniform float uTime; uniform float uFull; uniform float uDusk; uniform float uGloom; uniform float uPlain; uniform float uCloud; uniform vec2 uLand;
 vec3 dusk(vec3 c, vec3 w) {
   // Slow cloud shadows make some places brighter than others.
   float cl = sin(w.x * 0.031 + uTime * 0.035 + sin(w.z * 0.043) * 1.7) + sin(w.z * 0.037 - uTime * 0.022 + sin(w.x * 0.027 + 2.0) * 1.9) + 0.5 * sin((w.x + w.z) * 0.071 + uTime * 0.05);
-  float sunny = smoothstep(-0.9, 0.7, cl) * (1.0 - uGloom * 0.8); c *= mix(vec3(0.78, 0.84, 0.95), vec3(1.07, 1.04, 0.98), sunny);
-  vec2 uv = (w.xz + vec2(144.0, 108.0)) / vec2(288.0, 216.0);
-  float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
-  float vis = max(uFull, mix(0.35, texture2D(uVis, clamp(uv, 0.0, 1.0)).r, inside));
+  float sunny = smoothstep(-0.9, 0.7, cl) * (1.0 - uGloom * 0.8); c *= mix(vec3(1.0), mix(vec3(0.84, 0.88, 0.96), vec3(1.07, 1.04, 0.98), sunny), uCloud);
+  vec2 uv = w.xz / uLand + 0.5;
+  // Coast and sea are always in plain sight; the fog of war fades out towards them.
+  vec2 rim = (0.5 - abs(uv - 0.5)) * uLand; float inside = smoothstep(-4.0, 16.0, min(rim.x, rim.y));
+  float vis = max(uFull, mix(1.0, texture2D(uVis, clamp(uv, 0.0, 1.0)).r, inside));
   float l = dot(c, vec3(0.3, 0.55, 0.15));
-  vec3 far = mix(c * 0.86, mix(vec3(0.74, 0.84, 0.98), vec3(0.70, 0.62, 0.94), uDusk) * (0.05 + l * 0.82), 0.42);
+  // Out of sight: darker and a little cooler, but never pale.
+  vec3 far = mix(c * 0.8, mix(vec3(0.70, 0.82, 0.98), vec3(0.70, 0.62, 0.94), uDusk) * (0.02 + l * 0.74), 0.24);
   c = mix(far, c, vis);
   float d = length(w.xz) + sin(w.x * 0.35 + uTime * 0.7) * 1.2 + cos(w.z * 0.31 - uTime * 0.5) * 1.2;
   float z = smoothstep(uZone - 0.5, uZone + 7.0, d);
   float edge = smoothstep(uZone - 3.0, uZone, d) * (1.0 - smoothstep(uZone, uZone + 3.0, d));
   c = mix(c, vec3(0.20, 0.07, 0.34) * (0.45 + l * 1.4), z * 0.88) + vec3(0.42, 0.16, 0.7) * edge * 0.5;
-  return c;
+  // Without the final colour pass, colours are toned down here.
+  return mix(c, mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.76) * 0.92, uPlain);
 }`;
 
 /** Adds dusk fog of war (and optional sway or rim light) to a built-in material. */
-export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; rim?: THREE.Color; ground?: { value: THREE.Texture | null } } = {}): T {
+export function duskify<T extends THREE.Material>(mat: T, opt: { sway?: number; grass?: boolean; alive?: boolean; rooted?: { ground: { value: THREE.Texture | null }; top: number; keep: number }; rim?: THREE.Color; ground?: { value: THREE.Texture | null } } = {}): T {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     if (opt.rim) s.uniforms.uRim = { value: opt.rim };
-    if (opt.ground) s.uniforms.uGround = opt.ground;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; uniform float uTime; ${opt.ground ? 'attribute float aRock; varying float vRock;' : ''}`)
+    if (opt.ground) s.uniforms.uGround = opt.ground; if (opt.rooted) s.uniforms.uGround = opt.rooted.ground;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; uniform float uTime; ${opt.rooted ? 'varying vec2 vRoot; varying float vUp;' : ''} ${opt.ground ? 'attribute float aRock; varying float vRock;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec3 root = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
         #else
           vec3 root = vec3(0.0);
         #endif
-        ${opt.ground ? 'vRock = aRock;' : ''}
+        ${opt.ground ? 'vRock = aRock;' : ''}${opt.rooted ? 'vRoot = root.xz; vUp = position.y;' : ''}
+        ${opt.grass ? 'float away = distance(cameraPosition, root); transformed.y *= 1.0 - smoothstep(95.0, 170.0, away);' : ''}
         ${opt.sway ? `float sw = max(0.0, position.y - 0.6) * ${opt.sway.toFixed(3)}; transformed.x += sin(uTime * 1.1 + root.x * 0.35 + root.z * 0.21) * sw; transformed.z += cos(uTime * 0.9 + root.z * 0.3) * sw * 0.6;` : ''}
         #ifdef USE_INSTANCING
           vW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
         #else
           vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${VIS_GLSL}\n${opt.rim ? 'uniform vec3 uRim;' : ''}${opt.ground ? 'uniform sampler2D uGround; varying float vRock; uniform float uWet; const vec3 LUM = vec3(0.3, 0.6, 0.1); float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }' : ''}`)
-      .replace('#include <color_fragment>', opt.ground ? `vec2 gs = vec2(${2 * GROUND.x}.0, ${GROUND.n + GROUND.s}.0), gu = (vW.xz + vec2(${GROUND.x}.0, ${GROUND.n}.0)) / gs; vec3 paint = texture2D(uGround, gu).rgb;
+    // Blades take the light of the ground they grow from. Lit one by one they are thin dark lines that flicker when the view moves.
+    if (opt.grass) { s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);'); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); }
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${VIS_GLSL}\n${opt.rooted ? 'uniform sampler2D uGround; uniform vec4 uPaint; varying vec2 vRoot; varying float vUp;' : ''}${opt.rim ? 'uniform vec3 uRim;' : ''}${opt.ground ? 'uniform sampler2D uGround; uniform vec4 uPaint; varying float vRock; uniform float uWet; const vec3 LUM = vec3(0.3, 0.6, 0.1); float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }' : ''}`)
+      .replace('#include <color_fragment>', opt.ground ? `vec2 gs = uPaint.xy, gu = (vW.xz + uPaint.zw) / gs; vec3 paint = texture2D(uGround, gu).rgb;
         // Painted light and dark become real bumps, with a finer grain of soil on top.
-        float g0 = dot(paint, LUM) + gn(vW.xz * 2.6) * 0.045, gx = dot(texture2D(uGround, gu + vec2(0.16, 0.0) / gs).rgb, LUM) + gn((vW.xz + vec2(0.16, 0.0)) * 2.6) * 0.045, gz = dot(texture2D(uGround, gu + vec2(0.0, 0.16) / gs).rgb, LUM) + gn((vW.xz + vec2(0.0, 0.16)) * 2.6) * 0.045;
-        paint *= (0.9 + gn(vW.xz * 0.9) * 0.2) * mix(1.0, 0.84, uWet); diffuseColor.rgb = mix(paint, vColor.rgb * (0.88 + gn(vW.xz * 1.4 + vW.y) * 0.24), vRock);` : '#include <color_fragment>')
-      .replace('#include <normal_fragment_maps>', opt.ground ? '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix * vec4(g0 - gx, 0.0, g0 - gz, 0.0)).xyz * 3.2 * (1.0 - vRock));' : '#include <normal_fragment_maps>')
+        // Only clear edges of the painting count: tiny steps between its 256 shades would show as stripes.
+        const float E = 0.3; float g0 = gn(vW.xz * 2.6) * 0.05 + gn(vW.xz * 7.0) * 0.012, gx = gn((vW.xz + vec2(0.16, 0.0)) * 2.6) * 0.05 + gn((vW.xz + vec2(0.16, 0.0)) * 7.0) * 0.012, gz = gn((vW.xz + vec2(0.0, 0.16)) * 2.6) * 0.05 + gn((vW.xz + vec2(0.0, 0.16)) * 7.0) * 0.012;
+        vec2 edge2 = vec2(dot(texture2D(uGround, gu - vec2(E, 0.0) / gs).rgb - texture2D(uGround, gu + vec2(E, 0.0) / gs).rgb, LUM), dot(texture2D(uGround, gu - vec2(0.0, E) / gs).rgb - texture2D(uGround, gu + vec2(0.0, E) / gs).rgb, LUM)); edge2 = sign(edge2) * max(abs(edge2) - 0.014, 0.0) * 0.5;
+        paint *= (0.9 + gn(vW.xz * 0.9) * 0.2) * mix(1.0, 0.84, uWet); diffuseColor.rgb = mix(paint, vColor.rgb * (0.88 + gn(vW.xz * 1.4 + vW.y) * 0.24), vRock);` : opt.rooted ? `#include <color_fragment>
+        // At the foot it is the colour of the ground, and only towards the top its own.
+        vec3 soil = texture2D(uGround, (mix(vRoot, vW.xz, 0.6) + uPaint.zw) / uPaint.xy).rgb; diffuseColor.rgb = mix(soil, mix(soil * 1.22, diffuseColor.rgb, ${opt.rooted.keep.toFixed(2)}), smoothstep(0.02, ${opt.rooted.top.toFixed(2)}, vUp));` : '#include <color_fragment>')
+      .replace('#include <normal_fragment_maps>', opt.ground ? '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix * vec4(g0 - gx + edge2.x, 0.0, g0 - gz + edge2.y, 0.0)).xyz * 3.2 * (1.0 - vRock));' : '#include <normal_fragment_maps>')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         ${opt.rim ? 'float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2); gl_FragColor.rgb += uRim * rim * 0.55;' : ''}
+        ${opt.alive ? '// Tells the last pass that this moves on its own.\n gl_FragColor.a = 2.0;' : ''}
         gl_FragColor.rgb = dusk(gl_FragColor.rgb, vW);`);
   };
-  mat.customProgramCacheKey = () => `dusk${opt.sway ?? 0}${opt.rim ? 'r' : ''}${opt.ground ? 'g' : ''}`;
+  mat.customProgramCacheKey = () => `dusk${opt.sway ?? 0}${opt.grass ? 'b' : ''}${opt.alive ? 'a' : ''}${opt.rooted ? `s${opt.rooted.top}` : ''}${opt.rim ? 'r' : ''}${opt.ground ? 'g' : ''}`;
   return mat;
 }
 export const solidMat = () => duskify(new THREE.MeshLambertMaterial({ vertexColors: true }));

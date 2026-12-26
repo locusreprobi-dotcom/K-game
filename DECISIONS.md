@@ -13,7 +13,7 @@
 - **Solo play runs the same `Room` in the page.** The bot receives the filtered snapshot a human would get.
 - **One Node process, no database.** Rooms live in memory. Use a single instance.
 - **Loudness is measured, not guessed.** `scripts/levels.py` writes a gain for every file; volumes in `sfx.ts` and `music.ts` start from equal loudness.
-- **Audio comes from Warbell.** Tension changes only with what the player can perceive.
+- **Music comes from Warbell, effects are made for what they show.** A sound borrowed from another game's action always felt wrong: an arrow is not a sword swing. Tension changes only with what the player can perceive.
 - **Style reference:** `reference/dolina.png`.
 
 - **Every blow has a wind-up.** The rules announce it (`wind`), then it lands (`hit`), so animations, sounds and numbers match what really happened. Each role has one signature attack: sweep, fire on a marked spot, stab.
@@ -35,5 +35,73 @@
 - **Surprises are fair.** Dens, shrines and landmarks mirror each other, chests appear in mirrored pairs, and only their content is random. Beasts are a third side that never gets a view.
 - **Built for 70 a side.** Sight is a list of circles rebuilt twice a step, at most two people a step search for a way around while chasing, a group shares the leader's path, people off screen are not drawn, and snapshots are compressed.
 
-## Balance, bot against bot, 92 matches
-Blue 47%, red 53%, within the noise of this sample. Median about 14:30. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.
+- **A handicap, open to both.** Each seat plays easier, even or harder; the host sets both, the guest only their own, and any change cancels "ready". It scales income, work, damage given and taken, and the stock at the start. It never touches speed, sight or hoods, so it reveals nothing.
+- **Fire that lands is an event of its own** (`blast`), sent to whoever sees the spot. Clients used to guess it from the wind-up, so a witch who fell still burned the grass.
+- **Muted light.** Greens and blues are toned down in the last pass, shade is cold and firelight warm, close to the reference. Low quality tones its colours in the material shader.
+- **Ultra** adds depth of field with real bokeh, light shafts cut by the shadow map, reflections in the water, short contact shadows and thicker grass. The extra grass hides nobody; it is a matter of looks. A slow machine steps down on its own and later tries once to step back up.
+- **Animals move by distance.** A gait advances with the ground covered, so a slow frame never makes a deer leap.
+- **A gallery for models:** `gallery.html` under `npm run dev` shows every model on its own.
+
+- **A crowd sounds like a few people.** Each kind of sound has a shortest gap (`GAP` in `client/src/sfx.ts`), steps and work stay far below fights, and what is out of earshot is silent. Someone who comes into view has not just dropped a hood, so nothing is heard.
+- **Two languages, one source.** The Polish sentence is the key of its English version. Changing the language reloads the page, so it is offered only in the menu.
+- **Voices keep the secret.** Only own people speak words. Cries of pain are the same for everybody, so a hood hides the voice too. One person talks at a time, and answers have a pause between them.
+- **Two lords, two ways to wage war.** The player picks one at his own table when he faces a single bot. Gromisław marches early, often and without a ram, builds little and gives up sooner (`CFG.siege.lords`). He is the easier one: he won 12 of 48 matches against the baron, and 1 of 16 after the land for four came, but he leaves no peace at the start. His herald is a trumpet bent out of tune in post-processing, since the generator only plays clean notes.
+- **The lords of the stronghold mode speak.** Baron Lichwa and Gromisław live in the page only (`client/src/rival.ts`) and remark on what the player's own snapshot shows: villages changing hands, blood on either king, a long calm. They wait for the advisor and speak at most once in 75 seconds.
+
+- **A calm picture while the view moves.** Shadows snap to whole texels along the light, grass takes the light of the ground, and `post.ts` blends each frame with the ones before. People and beasts mark themselves in alpha and are left out, or they would smear.
+
+- **Mostly sunshine.** Evening starts at nine minutes and comes together with the closing fog. Bad weather, fog most often, lasts about a minute at a time.
+- **Debug window (F3).** Light, weather and speed for tuning by eye. Resources, speed and weather of the match change only in training; in a duel it touches only the own picture.
+
+## Stronghold mode, first version
+- **Two games, one engine.** `Siege` extends `Sim` and overrides small protected methods; the hooded mode keeps its rules and its tests. New stronghold features belong in `siege.ts` and `CFG.siege`.
+- **A land for each match.** Everything in `map.ts` is a live binding, and a simulation calls `useMap` before it does anything, so a server can host both lands at once. Never copy a map value into a constant outside a function; use `onMap`.
+- **No hoods here.** Bluffing and walls pull in different directions, so in this mode everyone is in plain sight, and there are no footprints and no closing fog.
+- **Grid of four metres.** Walls are edges of the grid and bend around a corner in one drag. Own walls stop their owner, which gives gates a purpose. The fence map keeps soft bits (rivals break through) apart from hard bits (nobody passes).
+- **Villages work by themselves.** One worker for every standing house carries goods to the granary. They are not under command and do not count towards the limit, but they can be ambushed on the road.
+- **Houses, lairs and the wild growth give way.** Whatever stands on open land can be removed. Only the keep and the granary cannot.
+- **Rams, not swords.** People strike walls at a fifth of their strength, so a good castle needs siege engines.
+- **Battle music** starts after a few seconds of at least three against three, or when somebody strikes the own king. Beasts and passers-by never start it (`client/src/tension.ts`).
+- **An economy of buildings.** Nobody orders peasants around here. People arrive while there is room and wheat, take the empty places at huts, farms and quarries, and wait at the fire otherwise. A soldier is one of those who wait. Everybody eats, so a big army needs farms.
+- **Bread is what soldiers cost.** Grain used to pile up by the thousand. Now a mill turns it into flour and a bakery turns that into bread, so the surplus becomes an army and there are two more buildings worth burning. The mill always leaves some grain for the people to eat.
+- **Huts get dearer one by one, forests grow back slowly.** A hard limit on huts was reached in every match. Now the price and the forests set the limit, and a forest feeds about one hut.
+- **Buildings go up on their own** within seconds, on any free squares in sight, but not close to rival soldiers. Workplaces matter by distance: a woodcutter walks to the forest, to his hut and to the granary.
+- **Stone** comes only from quarries on pale outcrops and pays for strong walls and better towers.
+- **Losses hurt.** New people come every nine seconds. When they came every five, most sieges between bots never ended.
+- **Faint tracks, no roads.** Players build where they like, so the realm shows only trodden grass between villages, and no lamps.
+- **Left for later:** people on top of walls, a moat, mills and bakeries, gold and weapons, rebuilding of village houses.
+
+## Balance, bot against bot
+Stronghold mode with the economy of buildings, 32 matches: blue won 19, red 13; the last 20 of them ended 10 to 10. All were decided, between 10 and 34 minutes, usually about 17.
+
+Hooded mode:
+Even against even, 40 matches: blue 55%, red 45%, within the noise of this sample. Median about 15 minutes. One step of handicap wins about 70% of matches for the favoured side (light against even 67% of 40, even against heavy 72% of 32), two steps about 88% of 16. Bots do not tell whether the game is fun: tune `shared/config.ts` after real matches.
+- **Walls carry people.** The steps are inside gates and towers, so a wall without either cannot be manned. Up there bows reach farther and arrows from below hurt less; swords reach nobody but at a ladder. A ladder opens one piece of wall to its owner until defenders push it away.
+- **The bot assaults together.** Soldiers, rams and ladders meet out of bowshot, then walk to the wall side by side. When they arrived one by one, most sieges ended in a stalemate.
+- **Distances of a stronghold are measured from the keep**, not from the courtyard: both keeps face the camera, so the courtyards are not mirror images.
+- **Looks are chosen by position** (`look` in `world/fort.ts`), so both players see the same cottage and the server knows nothing about it.
+- **Small things are drawn only from nearby.** Patches of grass and flowers know how far away they are worth drawing (`Woods.thin`), and from high up people leave their weapons out and shadows refresh less often.
+- **People leap onto walls.** Stairs meant that a right click did nothing until a gate or a tower was in the right place. Any wall can be manned now, and own walls come first when somebody right-clicks near one.
+- **Building has two stages**: scaffolding that rises storey by storey, then the finished house in a cloud of dust. Stretching the finished model upwards looked wrong.
+- **Work is drawn where it happens** (`world/trades.ts`): the rules only know that somebody works in a forest or a quarry, and the page finds him a tree, a rock or a row. Limbs have joints, feet follow the ground covered, and tools report the moment they hit, so sounds and chips keep time.
+- **Nobody stands about without a reason.** People without a place help to build and mend, sit by the fire or stroll; at most ten wait at once.
+- **The land is an island** (`world/coast.ts`, `world/beyond.ts`). The country that used to go on behind the cliffs was drawn more simply than the map, and it showed.
+- **Out of sight means darker, not paler.** A pale fog of war washed out the whole picture.
+- **Music rests.** A piece plays for a minute or two, fades, and leaves the wind and the birds alone for a while.
+- **Dachshunds take no part in the rules.** They follow the king only in the stronghold mode; in the hooded one they stay at the castle, or they would give him away.
+
+## Three and four players
+
+- **Teams instead of a second player on the same castle.** Everybody has a castle and a ruler of his own; allies share their sight and pass each other's gates. A lost ruler takes the kingdom along, and its player watches the rest.
+- **Square lands for more than two.** Each corner is a reflection of the first, so every castle has the same villages, forests and stone. Allies always get neighbouring corners.
+- **Smaller kingdoms, weaker rulers.** With four kingdoms each holds fewer people, villages bring more and rulers are less tough, so that a siege ends (`roomCrowd`, `haulCrowd`, `kingToughCrowd`).
+- **A look is only a look.** Colours, hair, extras and the queen change no number. Under the hood everybody is alike, whatever was chosen.
+- **Rings on the ground only under the pointer and the selected.** A ring under everybody made people look like tokens.
+- **Rival buildings are seen from farther away than people** (`sightHouse`).
+- **Diplomacy only in the stronghold mode.** Allies see each other's people, and in the hoods mode that would give the king away. Goods can go to anybody, rivals included. An alliance needs one side that stands alone and somebody left to fight, so the match always has an end.
+- **Betrayal costs the whole army, and nothing says so.** The soldiers go over to the betrayed ally and turn on their old king after a few seconds. The page only asks "Na pewno?"; do not add a hint to the panel, the rules or the README. That surprise was asked for.
+- **Bots answer everybody and address only people.** They weigh goods by what they are short of, want a margin from rivals and never trust anybody who has betrayed once.
+- **One bar with three pages at the bottom.** Economy, defence and army, each thing with its name, key and price. Nothing is greyed out in silence: a click says what is missing. Arrows show how wheat becomes bread, the purses show income per minute, and a workplace that waits says for what.
+- **Questions of the advisor are rare and simple** (`CFG.siege.fate`): one in 7–9 minutes, never in a fight, no repeats until all have been asked. They only move goods, people and news, or use a blessing that exists already. Ideas that need new rules for fighting or walking were turned down on purpose.
+- **His questions are voiced in Polish only.** The English version shows the text.
+- **The witch does not speak.** Her voice was not liked. Workers of the stronghold talk instead: rarely on their own, and whenever they are clicked.

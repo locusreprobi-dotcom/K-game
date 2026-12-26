@@ -1,20 +1,26 @@
-import type { ServerMsg, Side, Summary } from '../../shared/types.ts';
+import type { Chair, ClientMsg, GameMode, Level, Look, Lord, Realm, ServerMsg, Side, Summary } from '../../shared/types.ts';
 import { HAMLETS } from '../../shared/map.ts';
 import { btn, el } from './dom.ts';
+import { LANG, tr, type Lang } from './lang.ts';
 import { ICON } from './icons.ts';
 import { drawValley } from './minimap.ts';
-import { SKINS } from './skins.ts';
+import { EXTRAS, HAIRS, SKINS, TRIMS } from './skins.ts';
+import { look } from '../../shared/validate.ts';
 import * as T from './text.ts';
-import { uiOf } from './world/geo.ts';
+import { CORNER, uiOf } from './world/geo.ts';
 
 /** The preview without a server offers solo play only. */
 const SOLO = import.meta.env.VITE_SOLO === '1';
 
-export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high'; edge: boolean; skin: number }
-export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true, skin: 0 }; try { return { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; } catch { return d; } };
+export interface Prefs { name: string; music: number; sfx: number; mute: boolean; quality: 'low' | 'medium' | 'high' | 'ultra'; edge: boolean; voices: boolean; look: Look; game: GameMode; lord: Lord; lang: Lang }
+export const loadPrefs = (): Prefs => { const d: Prefs = { name: '', music: 0.6, sfx: 0.7, mute: false, quality: 'medium', edge: true, voices: true, look: { skin: 0, trim: 0, hair: 0, extra: 0, queen: false }, game: 'siege', lord: 'baron', lang: 'pl' }; try { const p = { ...d, ...JSON.parse(localStorage.getItem('kaptury') ?? '{}') }; p.look = look(p.look) ?? { ...d.look, skin: p.skin >= 0 && p.skin < 8 ? p.skin : 0 }; return p; } catch { return d; } };
 export const savePrefs = (p: Prefs) => { try { localStorage.setItem('kaptury', JSON.stringify(p)); } catch { /* private mode */ } };
 
-export interface Actions { solo(k: 'easy' | 'normal' | 'tutorial'): void; host(): void; join(code: string): void; quit(): void; ready(on: boolean): void; surrender(): void; resume(): void; prefs(p: Prefs): void; skin(n: number): void; show(on: boolean): void }
+/** Names the server gives to people who have not typed one. */
+const called = (n: string) => (/^(Bot|Gość|Gospodarz|Mistrz kaptura|Ty|Rywal)\b|^Gość$/.test(n) ? tr(n) : n);
+export { called };
+
+export interface Actions { solo(k: 'solo' | 'tutorial'): void; tell(m: ClientMsg): void; lord(l: Lord): void; host(): void; join(code: string): void; quit(): void; ready(on: boolean): void; surrender(): void; resume(): void; table(): void; prefs(p: Prefs): void; look(l: Look): void; show(on: boolean): void }
 
 /** Full screen views: menu, room, settings, end of match. */
 export class Screens {
@@ -23,65 +29,96 @@ export class Screens {
   constructor(parent: HTMLElement, p: Prefs, a: Actions) { this.p = p; this.a = a; parent.append(this.root); }
   close() { this.open = ''; cancelAnimationFrame(this.replay); this.root.replaceChildren(); this.root.className = 'screens'; }
   private show(name: string, cls: string, ...kids: (Node | null)[]) { this.close(); this.open = name; this.root.className = `screens on ${cls}`; this.root.append(...kids.filter((k): k is Node => !!k)); }
-  private nameField() { const i = el('input', { id: 'name', maxlength: 16, placeholder: 'np. Karolina', autocomplete: 'nickname', spellcheck: 'false' }); i.value = this.p.name; i.addEventListener('input', () => { this.p.name = i.value.trim(); this.a.prefs(this.p); }); return el('label', { class: 'field', for: 'name' }, el('span', {}, 'Twoje imię'), i); }
+  /** Polish or English. The whole page starts again, so it is offered only outside a match. */
+  private tongue() { const to: Lang = LANG === 'pl' ? 'en' : 'pl'; return el('button', { type: 'button', class: 'tongue', lang: to, onclick: () => { this.p.lang = to; this.a.prefs(this.p); location.reload(); } }, to === 'en' ? 'English' : 'Polski'); }
+  private nameField() { const i = el('input', { id: 'name', maxlength: 16, placeholder: tr('np. Karolina'), autocomplete: 'nickname', spellcheck: 'false' }); i.value = this.p.name; i.addEventListener('input', () => { this.p.name = i.value.trim(); this.a.prefs(this.p); }); return el('label', { class: 'field', for: 'name' }, el('span', {}, tr('Twoje imię')), i); }
 
-  /** A row of colours; the choice counts from the next match on. */
-  private colours(done?: () => void) {
-    const row = el('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Strój' }, ...SKINS.map((q, i) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(i === this.p.skin), 'aria-label': q.name, title: q.name, class: i === this.p.skin ? 'on' : '', style: `--a:${q.main};--b:${q.trim};--c:${q.cloak}`, onclick: () => { this.p.skin = i; this.a.prefs(this.p); this.a.skin(i); [...row.children].forEach((c, k) => { c.classList.toggle('on', k === i); c.setAttribute('aria-checked', String(k === i)); }); done?.(); } })));
-    return row;
+  /** Rows of choices for the clothes; every click shows at once on the figures behind. */
+  private wardrobe() {
+    const l = this.p.look, set = () => { this.a.prefs(this.p); this.a.look({ ...l }); draw(); }, box = el('div', { class: 'wardrobe' });
+    const line = (name: string, ...kids: Node[]) => el('div', { class: 'wear' }, el('span', {}, name), el('div', { class: 'swatches', role: 'radiogroup', 'aria-label': name }, ...kids)), pill = (text: string, on: boolean, go: () => void) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(on), class: `pill ${on ? 'on' : ''}`, onclick: go }, text);
+    const dot = (name: string, css: string, on: boolean, go: () => void, cls = '') => el('button', { type: 'button', role: 'radio', 'aria-checked': String(on), 'aria-label': name, title: name, class: `${cls} ${on ? 'on' : ''}`, style: css, onclick: go });
+    const draw = () => box.replaceChildren(
+      line(tr('Rządzi'), pill(tr('Król'), !l.queen, () => { l.queen = false; set(); }), pill(tr('Królowa'), l.queen, () => { l.queen = true; set(); })),
+      line(tr('Kolor'), ...SKINS.map((q, i) => dot(q.name, `--a:${q.main};--b:${q.trim};--c:${q.cloak}`, i === l.skin, () => { l.skin = i; set(); }))),
+      line(tr('Wykończenie'), ...TRIMS.map((c, i) => dot(c ? `${tr('Wykończenie')} ${i}` : tr('Jak w stroju'), `background:${c || SKINS[l.skin].trim}`, i === l.trim, () => { l.trim = i; set(); }, c ? '' : 'auto'))),
+      line(tr('Włosy'), ...HAIRS.map((c, i) => dot([tr('Naturalne'), tr('Blond'), tr('Rude'), tr('Czarne'), tr('Brązowe'), tr('Różowe'), tr('Niebieskie')][i], `background:${c || '#8d7a68'}`, i === l.hair, () => { l.hair = i; set(); }, c ? '' : 'auto'))),
+      line(tr('Dodatek'), ...EXTRAS.map((n, i) => pill(n, i === l.extra, () => { l.extra = i; set(); }))));
+    draw(); return box;
+  }
+  /** Two games under one roof. Without `pick` the choice is only shown. */
+  private modes(now: GameMode, pick?: (g: GameMode) => void) {
+    const row = el('div', { class: 'modes', role: 'radiogroup', 'aria-label': tr('Tryb gry') }); let at = now;
+    const draw = () => row.replaceChildren(...(['siege', 'hoods'] as const).map((g) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(g === at), class: g === at ? 'on' : '', ...(pick ? { onclick: () => { if (g !== at) { at = g; draw(); pick(g); } } } : { disabled: '' }) }, el('i', { html: ICON[g === 'siege' ? 'gate' : 'unknown'] }), el('b', {}, T.MODE[g][0]), el('span', {}, T.MODE[g][1])))); draw(); return row;
+  }
+  /** Whom the bot of the stronghold mode plays. */
+  private lords() {
+    const row = el('div', { class: 'modes lords', role: 'radiogroup', 'aria-label': tr('Przeciwnik') });
+    const draw = () => row.replaceChildren(...(['baron', 'gromislaw'] as const).map((l) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(l === this.p.lord), class: l === this.p.lord ? 'on' : '', onclick: () => { this.p.lord = l; this.a.prefs(this.p); this.a.lord(l); draw(); } }, el('b', {}, T.LORDS[l].name), el('span', {}, T.LORDS[l].about)))); draw(); return row;
   }
   /** Dressing room: the whole team stands in front of the castle. */
   skins(back: () => void) {
-    const name = el('p', { class: 'lead' }, SKINS[this.p.skin].name); this.a.show(true);
-    this.show('skins', 'left', el('div', { class: 'hero' }, el('h2', {}, 'Wybierz strój'), name, this.colours(() => { name.textContent = SKINS[this.p.skin].name; }), el('p', { class: 'fine' }, 'Strój zmienia tylko wygląd. Gdy oboje wybierzecie ten sam, druga osoba dostanie inny.'), el('nav', {}, btn('Gotowe', () => { this.a.show(false); back(); }, 'main'))));
+    this.a.show(true);
+    this.show('skins', 'left', el('div', { class: 'hero dressing' }, el('h2', {}, tr('Wygląd postaci')), this.wardrobe(), el('p', { class: 'fine' }, tr('To tylko wygląd. Gdy dwie osoby wybiorą ten sam kolor, jedna dostanie inny.')), el('nav', {}, btn(tr('Gotowe'), () => { this.a.show(false); this.open = ''; back(); }, 'main'))));
   }
   menu(invite: string | null, note = '') {
-    this.show('menu', 'left', el('div', { class: 'hero' }, el('h1', {}, 'Kaptury'), el('p', { class: 'lead' }, 'Znajdź króla ukrytego wśród kapturów.'), this.nameField(), note ? el('p', { class: 'warnline', role: 'alert' }, note) : null,
-      el('nav', {}, SOLO ? null : invite ? btn('Dołącz do pojedynku', () => this.a.join(invite), 'main') : btn('Zagraj z kimś', () => this.a.host(), 'main'), btn('Samouczek', () => this.a.solo('tutorial')), btn('Trening z botem', () => this.bot(invite), SOLO ? 'main' : ''), btn(`Strój: ${SKINS[this.p.skin].name}`, () => this.skins(() => this.menu(invite))), btn('Jak grać', () => this.rules(() => this.menu(invite))), btn('Ustawienia', () => this.settings(() => this.menu(invite))))));
+    this.show('menu', 'left', el('div', { class: 'hero' }, el('h1', {}, 'Kaptury'), el('p', { class: 'lead' }, tr('Oblężenie zamku albo polowanie na ukrytego władcę. Od dwóch do czterech graczy.')), this.nameField(), note ? el('p', { class: 'warnline', role: 'alert' }, note) : null,
+      el('nav', {}, SOLO ? null : invite ? btn(tr('Dołącz do gry'), () => this.a.join(invite), 'main') : btn(tr('Zagraj z kimś'), () => this.a.host(), 'main'), btn(tr('Samouczek Kapturów'), () => this.a.solo('tutorial')), btn(tr('Gra z botami'), () => this.a.solo('solo'), SOLO ? 'main' : ''), btn(tr('Wygląd postaci'), () => this.skins(() => this.menu(invite))), btn(tr('Jak grać'), () => this.rules(() => this.menu(invite))), btn(tr('Ustawienia'), () => this.settings(() => this.menu(invite)))), this.tongue()));
   }
-  private bot(invite: string | null) { this.show('bot', 'left', el('div', { class: 'hero' }, el('h2', {}, 'Trening z botem'), el('p', { class: 'lead' }, 'Bot widzi tylko to, co widziałby człowiek.'), el('nav', {}, btn('Łatwy', () => this.a.solo('easy'), 'main'), btn('Normalny', () => this.a.solo('normal'), 'main'), btn('Wróć', () => this.menu(invite)))), this.brief()); }
-  /** The whole game in three pictures. */
-  private brief() {
-    const card = (icon: keyof typeof ICON, text: string) => el('div', { class: 'bcard' }, el('i', { html: ICON[icon] }), el('b', {}, text));
-    return el('div', { class: 'brief' }, el('div', { class: 'bcards' }, card('food', 'Zbieraj'), card('tower', 'Broń wiosek'), card('unknown', 'Znajdź króla')));
-  }
-  wait(text: string) { this.show('wait', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, text), btn('Wróć do menu', () => this.a.quit()))); }
+  wait(text: string) { this.show('wait', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, text), btn(tr('Wróć do menu'), () => this.a.quit()))); }
 
-  room(m: Extract<ServerMsg, { m: 'room' }>) {
-    const me = m.side, foe = 1 - me, url = `${location.href.split(/[?#]/)[0]}?r=${m.code}`, full = !!m.names[foe];
-    const link = el('input', { readonly: '', 'aria-label': 'Link do pokoju' }); link.value = url; link.addEventListener('focus', () => link.select());
-    const copy = btn('Skopiuj link', async () => { try { await navigator.clipboard.writeText(url); } catch { link.focus(); document.execCommand('copy'); } copy.textContent = 'Skopiowano'; setTimeout(() => { copy.textContent = 'Skopiuj link'; }, 1800); }, 'main');
-    const seat = (i: number) => el('div', { class: `seat ${i ? 'red' : 'blue'}` }, el('i', { html: ICON.unknown, class: m.names[i] ? '' : 'empty' }), el('b', {}, m.names[i] || 'Wolne miejsce'), el('span', {}, !m.names[i] ? 'czekamy' : !m.online[i] ? 'rozłączony' : m.ready[i] ? 'gotowy' : 'jeszcze się przygotowuje'));
-    this.show('room', 'mid', el('div', { class: 'panel sheet' }, el('h2', {}, full ? 'Zaraz zaczynamy' : 'Zaproś rywala'), full ? null : el('p', {}, 'Wyślij ten link drugiej osobie. Wystarczy, że otworzy go w przeglądarce.'), full ? null : el('div', { class: 'copy' }, link, copy), el('div', { class: 'seats' }, seat(0), el('span', { class: 'vs' }, 'kontra'), seat(1)), el('div', { class: 'line' }, el('span', {}, 'Twój strój'), this.colours()), this.brief(),
-      el('div', { class: 'row' }, btn('Wyjdź', () => this.a.quit()), full ? btn(m.ready[me] ? 'Czekam na rywala' : 'Gotowe, grajmy', () => this.a.ready(!m.ready[me]), 'main') : null)));
+  private last = '';
+  /** The table with four chairs. The host decides who sits where; everybody may change his own row. */
+  room(m: Extract<ServerMsg, { m: 'room' }>, solo: boolean) {
+    const key = JSON.stringify([m.chairs, m.game, m.seat, m.phase]); if (this.open === 'room' && key === this.last) return; this.last = key;
+    const me = m.seat, host = m.chairs.findIndex((c) => c.kind === 'human') === me, url = `${location.href.split(/[?#]/)[0]}?r=${m.code}`, used = m.chairs.filter((c) => c.kind !== 'closed'), open = used.some((c) => c.kind === 'open'), teams = new Set(used.map((c) => c.team)).size, tell = (msg: ClientMsg) => this.a.tell(msg);
+    const link = el('input', { readonly: '', 'aria-label': tr('Link do pokoju') }); link.value = url; link.addEventListener('focus', () => link.select());
+    const copy = btn(tr('Skopiuj link'), async () => { try { await navigator.clipboard.writeText(url); } catch { link.focus(); document.execCommand('copy'); } copy.textContent = tr('Skopiowano'); setTimeout(() => { copy.textContent = tr('Skopiuj link'); }, 1800); }, 'main');
+    const pick = (label: string, now: string, all: [string, string][], go: (v: string) => void, on: boolean) => { const s = el('select', { 'aria-label': label, title: label, ...(on ? {} : { disabled: '' }) }); for (const [v, t] of all) s.append(el('option', { value: v }, t)); s.value = now; s.addEventListener('change', () => go(s.value)); return s; };
+    const SEATS: [string, string][] = [...(solo ? [] : [['open', tr('Wolne dla gracza')] as [string, string]]), ['easy', tr('Łatwy bot')], ['normal', tr('Normalny bot')], ['closed', tr('Zamknięte')]];
+    const row = (c: Chair, i: number) => {
+      const q = SKINS[c.look.skin], own = i === me, off = c.kind === 'closed', state = c.kind === 'open' ? tr('czekamy na gracza') : c.kind === 'human' ? (!c.online ? tr('rozłączony') : solo ? '' : c.ready ? tr('gotowy') : tr('jeszcze się przygotowuje')) : '';
+      return el('div', { class: `chair ${off || c.kind === 'open' ? 'empty' : ''} ${own ? 'own' : ''}` }, el('i', { class: 'dab', style: `--a:${q.main};--b:${q.trim};--c:${q.cloak}` }),
+        c.kind === 'human' ? el('div', { class: 'who' }, el('b', {}, called(c.name), c.look.queen ? el('u', {}, tr('królowa')) : null), state ? el('span', { class: c.ready ? 'yes' : '' }, state) : null) : pick(tr('Miejsce {n}', { n: i + 1 }), c.kind, SEATS, (v) => tell({ m: 'chair', seat: i, kind: v as 'open' }), host),
+        off ? el('span') : pick(tr('Drużyna'), String(c.team), [0, 1, 2, 3].map((t) => [String(t), tr('Drużyna {n}', { n: t + 1 })]), (v) => tell({ m: 'team', seat: i, team: Number(v) }), host || own),
+        off ? el('span') : pick(tr('Trudność'), c.level, (['light', 'even', 'heavy'] as const).map((l) => [l, T.LEVEL[l]]), (v) => tell({ m: 'level', seat: i, level: v as Level }), host || own));
+    };
+    /** Common ways to sit down, in one click. */
+    const plan = (kinds: (string | null)[], sides: number[]) => () => { kinds.forEach((k, i) => { if (k && i !== me && m.chairs[i].kind !== 'human') tell({ m: 'chair', seat: i, kind: k as 'open' }); }); sides.forEach((t, i) => tell({ m: 'team', seat: i, team: t })); }, free = solo ? 'easy' : 'open';
+    const plans = host ? el('div', { class: 'plans' }, btn(tr('1 na 1'), plan([null, free, 'closed', 'closed'], [0, 1, 2, 3])), btn(solo ? tr('Z botem na 2 boty') : tr('Razem na 2 boty'), plan([null, solo ? 'normal' : 'open', 'normal', 'normal'], [0, 0, 1, 1])), btn(tr('Każdy na każdego'), plan([null, free, 'normal', 'normal'], [0, 1, 2, 3]))) : null;
+    const why = open ? tr('Na wolne miejsce musi ktoś wejść. Możesz je też zamknąć albo dać botowi.') : used.length < 2 ? tr('Potrzeba co najmniej dwóch graczy.') : teams < 2 ? tr('Wszyscy są w jednej drużynie. Potrzebne są co najmniej dwie.') : '';
+    this.show('room', 'mid', el('div', { class: 'panel sheet table' }, el('h2', {}, tr('Kto gra?')), solo ? null : el('div', { class: 'copy' }, link, copy), this.modes(m.game, host ? (g) => { this.p.game = g; this.a.prefs(this.p); tell({ m: 'game', game: g }); } : undefined),
+      plans, el('div', { class: 'chairs' }, ...m.chairs.map(row)), solo && m.game === 'siege' && used.length === 2 ? this.lords() : null, el('p', { class: 'fine odds' }, why || (used.length > 2 ? tr('Drużyna widzi to samo i wygrywa razem. Kto straci władcę, ogląda dalej.') : tr('Jeśli ktoś gra lepiej, ustawcie mu „Trudniej”.'))),
+      el('div', { class: 'row' }, btn(tr('Wyjdź'), () => this.a.quit()), btn(tr('Wygląd postaci'), () => this.skins(() => this.a.table())), btn(solo ? tr('Graj') : m.chairs[me].ready ? tr('Czekam na innych') : tr('Gotowe, grajmy'), () => this.a.ready(!m.chairs[me].ready), 'main', why ? { disabled: '' } : {}))));
   }
 
   settings(back: () => void) {
     const slide = (label: string, key: 'music' | 'sfx') => { const i = el('input', { type: 'range', min: 0, max: 1, step: 0.05 }); i.value = String(this.p[key]); i.addEventListener('input', () => { this.p[key] = Number(i.value); this.a.prefs(this.p); }); return el('label', { class: 'line' }, el('span', {}, label), i); };
-    const check = (label: string, key: 'mute' | 'edge') => { const i = el('input', { type: 'checkbox' }); i.checked = this.p[key]; i.addEventListener('change', () => { this.p[key] = i.checked; this.a.prefs(this.p); }); return el('label', { class: 'line' }, el('span', {}, label), i); };
-    const q = el('select'); for (const [v, t] of [['low', 'Niska'], ['medium', 'Średnia'], ['high', 'Wysoka']]) q.append(el('option', { value: v }, t)); q.value = this.p.quality; q.addEventListener('change', () => { this.p.quality = q.value as Prefs['quality']; this.a.prefs(this.p); });
-    this.show('settings', 'mid', el('div', { class: 'panel sheet' }, el('h2', {}, 'Ustawienia'), slide('Muzyka', 'music'), slide('Efekty dźwiękowe', 'sfx'), check('Wycisz wszystko', 'mute'), el('label', { class: 'line' }, el('span', {}, 'Jakość obrazu'), q), check('Przesuwanie widoku krawędzią ekranu', 'edge'), el('div', { class: 'row' }, btn('Gotowe', back, 'main'))));
+    const check = (label: string, key: 'mute' | 'edge' | 'voices') => { const i = el('input', { type: 'checkbox' }); i.checked = this.p[key]; i.addEventListener('change', () => { this.p[key] = i.checked; this.a.prefs(this.p); }); return el('label', { class: 'line' }, el('span', {}, label), i); };
+    const q = el('select'); for (const [v, t] of [['low', tr('Niska')], ['medium', tr('Średnia')], ['high', tr('Wysoka')], ['ultra', tr('Ultra')]]) q.append(el('option', { value: v }, t)); q.value = this.p.quality; q.addEventListener('change', () => { this.p.quality = q.value as Prefs['quality']; this.a.prefs(this.p); });
+    this.show('settings', 'mid', el('div', { class: 'panel sheet' }, el('h2', {}, tr('Ustawienia')), slide(tr('Muzyka'), 'music'), slide(tr('Efekty dźwiękowe'), 'sfx'), check(tr('Głosy postaci i zwierząt'), 'voices'), check(tr('Wycisz wszystko'), 'mute'), el('label', { class: 'line' }, el('span', {}, tr('Jakość obrazu')), q), check(tr('Przesuwanie widoku krawędzią ekranu'), 'edge'), el('div', { class: 'row' }, btn(tr('Gotowe'), back, 'main'))));
   }
-  pause(solo: boolean) { this.show('pause', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, solo ? 'Pauza' : 'Menu'), solo ? null : el('p', {}, 'Rywal gra dalej, więc nie zwlekaj.'), el('nav', {}, btn('Wróć do gry', () => this.a.resume(), 'main'), btn('Jak grać', () => this.rules(() => this.pause(solo))), btn('Ustawienia', () => this.settings(() => this.pause(solo))), btn(solo ? 'Zakończ i wróć do menu' : 'Poddaj partię', () => (solo ? this.a.quit() : this.a.surrender()))))); }
+  pause(solo: boolean, out = false) { this.show('pause', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, solo ? tr('Pauza') : tr('Menu')), solo || out ? null : el('p', {}, tr('Inni grają dalej, więc nie zwlekaj.')), el('nav', {}, btn(tr('Wróć do gry'), () => this.a.resume(), 'main'), btn(tr('Jak grać'), () => this.rules(() => this.pause(solo, out))), btn(tr('Ustawienia'), () => this.settings(() => this.pause(solo, out))), btn(solo || out ? tr('Zakończ i wróć do menu') : tr('Poddaj partię'), () => (solo || out ? this.a.quit() : this.a.surrender()))))); }
 
-  rules(back: () => void) {
-    const r = (k: 'king' | 'knight' | 'thief' | 'witch' | 'peasant') => el('li', {}, el('i', { html: ICON[k] }), el('b', {}, T.ROLE[k]), el('span', {}, T.SKILL[k]));
-    this.show('rules', 'mid', el('div', { class: 'panel sheet wide' }, el('h2', {}, 'Jak grać'),
-      el('p', {}, 'Oboje macie króla ukrytego wśród ludzi w kapturach. Wygrywa ten, kto pierwszy pokona króla rywala.'), el('ul', { class: 'roles' }, r('king'), r('knight'), r('thief'), r('witch'), r('peasant')),
-      el('div', { class: 'cols' }, el('div', {}, el('h3', {}, 'Zasady'), el('ul', {}, ...T.RULES.map((t) => el('li', {}, t)))),
-        el('div', {}, el('h3', {}, 'Sterowanie'), el('ul', { class: 'keys' }, ...([['Lewy', 'zaznacz, przeciągnij, by objąć kilka postaci'], ['Prawy', 'idź, zbieraj albo zaatakuj'], ['Prawy na króla', 'strzeż króla'], ['Dwuklik', 'zaznacz wszystkich tego rodzaju'], ['Shift 1–9', 'zapamiętaj grupę, sama cyfra ją przywołuje'], ['Q', 'zaznacz wojowników'], ['R', 'odwrót z walki pod zamek'], ['F', 'znajdź bezczynnego chłopa'], ['Z C G V', 'zboże, drzewa, straż, złote ślady'], ['B N M', 'strażnica, mur, wilczy dół'], ['H', 'zamek i jego rozbudowa'], ['Prawy, przeciągnij', 'przesuń mapę'], ['Krawędź ekranu', 'przesuń mapę, tak samo WSAD'], ['Kółko', 'przybliż'], ['Tab', 'następna postać'], ['K', 'pokaż króla'], ['E', 'zaznacz wszystkich'], ['X', 'stój'], ['Spacja', 'pokaż ostatnie zdarzenie']] as const).map(([k, t]) => el('li', {}, el('kbd', {}, k), el('span', {}, t)))))), el('div', { class: 'row' }, btn('Rozumiem', back, 'main'))));
+  rules(back: () => void, game: GameMode = this.p.game) {
+    const siege = game === 'siege';
+    const r = (k: 'king' | 'knight' | 'thief' | 'witch' | 'peasant' | 'ram' | 'archer' | 'ladder') => el('li', {}, el('i', { html: ICON[k] }), el('b', {}, T.ROLE[k]), el('span', {}, (siege && T.SIEGE_SKILL[k]) || T.SKILL[k]));
+    this.show('rules', 'mid', el('div', { class: 'panel sheet wide' }, el('h2', {}, tr('Jak grać')), this.modes(game, (g) => this.rules(back, g)),
+      el('p', {}, tr('Wygrywa drużyna, której władca zostanie ostatni.')), el('ul', { class: 'roles' }, r('king'), r('knight'), r('thief'), r('witch'), siege ? r('archer') : null, r('peasant'), siege ? r('ram') : null, siege ? r('ladder') : null),
+      el('div', { class: 'cols' }, el('div', {}, el('h3', {}, tr('Zasady')), el('ul', {}, ...(siege ? T.SIEGE_RULES : T.RULES).map((t) => el('li', {}, t)))),
+        el('div', {}, el('h3', {}, tr('Sterowanie')), el('ul', { class: 'keys' }, ...([[tr('Lewy'), tr('zaznacz, przeciągnij, by objąć kilka postaci')], [tr('Prawy'), tr('idź, zbieraj albo zaatakuj')], [tr('Prawy na króla'), tr('strzeż króla')], [tr('Dwuklik'), tr('zaznacz wszystkich tego rodzaju')], ['Shift 1–9', tr('zapamiętaj grupę, sama cyfra ją przywołuje')], ['Q', tr('zaznacz wojowników')], ['R', tr('odwrót z walki pod zamek')], ['F', tr('znajdź bezczynnego chłopa')], ...(siege ? ([[tr('Prawy na swój mur'), tr('wejdź na górę')], ['G', tr('strzeż króla')], ['L O P', tr('chata drwala, farma, kamieniołom')], ['T C', tr('młyn, piekarnia')], ['I U', tr('chata dla ludzi, koszary')], ['N J B M', tr('mur, brama, baszta, wilczy dół')], [tr('Prawy albo Esc'), tr('przestań budować')], ['Delete', tr('rozbierz zaznaczony budynek')], ['V', tr('dyplomacja')], ['H', tr('pokaż wieżę')]] as const) : ([['Z C G V', tr('zboże, drzewa, straż, złote ślady')], ['B N M', tr('strażnica, mur, wilczy dół')], ['H', tr('zamek i jego rozbudowa')]] as const)), ['F3', tr('okno debugowania')], [tr('Prawy, przeciągnij'), tr('przesuń mapę')], [tr('Krawędź ekranu'), tr('przesuń mapę, tak samo WSAD')], [tr('Kółko'), tr('przybliż')], ['Tab', tr('następna postać')], ['K', tr('pokaż króla')], ['Y', tr('włącz albo wyłącz jazdę widoku za kursorem')], ['E', tr('zaznacz wszystkich')], ['X', tr('stój')], [tr('Spacja'), tr('pokaż ostatnie zdarzenie')]] as const).map(([k, t]) => el('li', {}, el('kbd', {}, k), el('span', {}, t)))))), el('div', { class: 'row' }, btn(tr('Rozumiem'), back, 'main'))));
   }
 
-  lessonDone() { this.show('done', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, 'Król pokonany'), el('p', {}, 'Znasz już wszystko, czego potrzeba. Reszta wyjdzie w grze.'), el('nav', {}, btn('Zagraj z łatwym botem', () => this.a.solo('easy'), 'main'), btn('Wróć do menu', () => this.a.quit())))); }
+  lessonDone() { this.show('done', 'mid', el('div', { class: 'panel sheet small' }, el('h2', {}, tr('Król pokonany')), el('p', {}, tr('Znasz już wszystko, czego potrzeba. Reszta wyjdzie w grze.')), el('nav', {}, btn(tr('Zagraj z botem'), () => this.a.solo('solo'), 'main'), btn(tr('Wróć do menu'), () => this.a.quit())))); }
 
-  end(s: Summary, side: Side, names: [string, string], bot: boolean) {
-    const won = s.winner === side, name = (q: Side) => names[q === side ? 0 : 1] || (q === side ? 'Ty' : 'Rywal');
+  end(s: Summary, side: Side, realms: Realm[], bot: boolean) {
+    const won = s.winner === s.teams[side], all = realms.map((_, q) => q as Side), list = [side, ...all.filter((q) => q !== side).sort((a, b) => Number(s.teams[b] === s.teams[side]) - Number(s.teams[a] === s.teams[side]))], name = (q: Side) => `${realms[q].name || (q === side ? tr('Ty') : tr('Rywal'))}${s.winner === s.teams[q] && realms.length > 2 ? ' 🏆' : ''}`;
     const c = el('canvas'), bg = document.createElement('canvas'), { X, Z } = drawValley(bg, 720); c.width = bg.width; c.height = bg.height;
-    const team = (q: Side) => el('div', { class: `team ${q ? 'red' : 'blue'}` }, el('b', {}, name(q)), el('div', { class: 'ulist' }, ...s.units.filter((u) => u.side === q).map((u) => el('i', { class: u.lostAt === null ? '' : 'lost', title: `${T.ROLE[u.role]}${u.lostAt === null ? '' : `, stracony w ${T.time(u.lostAt)}`}`, html: ICON[u.role] }))), el('span', {}, `Zebrane dobra: ${s.earned[q]}. Pokonani rywale: ${s.kills[q]}. Zajęte wioski: ${s.captures.filter((t) => t.side === q).length}.`));
-    this.show('end', 'mid', el('div', { class: `panel sheet wide end ${s.winner === null ? '' : won ? 'won' : 'lost'}` }, el('h2', {}, s.winner === null ? 'Remis' : won ? 'Zwycięstwo' : 'Porażka'), el('p', { class: 'lead' }, `${T.REASON[s.reason][won || s.winner === null ? 0 : 1]} Partia trwała ${T.time(s.time)}.`),
-      el('div', { class: 'cols' }, el('div', {}, el('h3', {}, 'Trasy obu królów'), c), el('div', { class: 'side' }, team(side), team((1 - side) as Side))),
-      el('div', { class: 'row' }, btn('Wróć do menu', () => this.a.quit()), btn('Rewanż', () => { this.a.ready(true); }, 'main', { id: 'again' }), bot ? null : el('span', { class: 'hint', id: 'again-hint' }, 'Po rewanżu zamieniacie się stronami.'))));
-    const x = c.getContext('2d')!, n = Math.max(s.paths[0].length, s.paths[1].length), col = [uiOf(0), uiOf(1)], t0 = performance.now(), len = Math.min(14000, 5000 + n * 14);
+    const team = (q: Side) => el('div', { class: `team ${CORNER[q]}` }, el('b', {}, name(q)), el('div', { class: 'ulist' }, ...s.units.filter((u) => u.side === q).map((u) => el('i', { class: u.lostAt === null ? '' : 'lost', title: u.lostAt === null ? T.ROLE[u.role] : tr('{role}, stracony w {time}', { role: T.ROLE[u.role], time: T.time(u.lostAt) }), html: ICON[u.role] }))), el('span', {}, tr('Zebrane dobra: {earned}. Pokonani rywale: {kills}. Zajęte wioski: {taken}.', { earned: s.earned[q], kills: s.kills[q], taken: s.captures.filter((t) => t.side === q).length })));
+    this.show('end', 'mid', el('div', { class: `panel sheet wide end ${s.winner === null ? '' : won ? 'won' : 'lost'}` }, el('h2', {}, s.winner === null ? tr('Remis') : won ? tr('Zwycięstwo') : tr('Porażka')), el('p', { class: 'lead' }, `${T.REASON[s.reason][won || s.winner === null ? 0 : 1]} ${tr('Partia trwała {time}.', { time: T.time(s.time) })}`),
+      el('div', { class: 'cols' }, el('div', {}, el('h3', {}, tr('Trasy władców')), c), el('div', { class: 'side' }, ...list.map(team))),
+      el('div', { class: 'row' }, btn(tr('Wróć do menu'), () => this.a.quit()), btn(tr('Zmień graczy'), () => { this.open = ''; this.a.table(); }), btn(tr('Rewanż'), () => { this.a.ready(true); }, 'main', { id: 'again' }), bot ? null : el('span', { class: 'hint', id: 'again-hint' }, tr('Po rewanżu zmieniają się miejsca na mapie.')))));
+    const x = c.getContext('2d')!, n = Math.max(...s.paths.map((p) => p.length)), col = [0, 1, 2, 3].map(uiOf), t0 = performance.now(), len = Math.min(14000, 5000 + n * 14);
     const draw = () => {
       const k = Math.min(1, ((performance.now() - t0) % (len + 3500)) / len), at = k * (n - 1), time = at * 2; x.drawImage(bg, 0, 0);
       HAMLETS.forEach((h, i) => { const o = s.captures.filter((q) => q.hamlet === i && q.time <= time).pop(); x.fillStyle = o ? col[o.side] : '#e8dfd0'; x.strokeStyle = '#17142a'; x.lineWidth = 3; x.beginPath(); x.arc(X(h.x), Z(h.z), 10, 0, 7); x.fill(); x.stroke(); });
@@ -94,8 +131,8 @@ export class Screens {
   }
   /** Updates the end screen when someone asks for a rematch. */
   rematch(m: Extract<ServerMsg, { m: 'room' }>) {
-    const b = document.getElementById('again') as HTMLButtonElement | null, h = document.getElementById('again-hint'); if (!b) return; const me = m.side, foe = 1 - me;
-    if (!m.names[foe] || !m.online[foe]) { b.disabled = true; if (h) h.textContent = 'Rywal wyszedł z pokoju.'; return; }
-    b.disabled = m.ready[me]; b.textContent = m.ready[me] ? 'Czekam na rywala' : 'Rewanż'; if (h && m.ready[foe]) h.textContent = `${m.names[foe]} chce rewanżu.`;
+    const b = document.getElementById('again') as HTMLButtonElement | null, h = document.getElementById('again-hint'); if (!b) return; const me = m.chairs[m.seat];
+    if (m.chairs.some((c) => c.kind === 'open' || (c.kind === 'human' && !c.online))) { b.disabled = true; if (h) h.textContent = tr('Ktoś wyszedł. Kliknij „Zmień graczy”, żeby usiąść od nowa.'); return; }
+    b.disabled = me.ready; b.textContent = me.ready ? tr('Czekam na innych') : tr('Rewanż'); const eager = m.chairs.filter((c, i) => i !== m.seat && c.kind === 'human' && c.ready).map((c) => c.name); if (h && eager.length) h.textContent = tr('Gotowi na rewanż: {names}.', { names: eager.join(', ') });
   }
 }

@@ -1,0 +1,64 @@
+import { CFG } from '../../shared/config.ts';
+import { isShop, priceOf } from '../../shared/siege.ts';
+import type { Build, Buyable, Goods, Snapshot, Stock } from '../../shared/types.ts';
+import { el } from './dom.ts';
+import type { Game } from './game.ts';
+import { ICON } from './icons.ts';
+import { tr } from './lang.ts';
+import * as T from './text.ts';
+
+const S = CFG.siege; export type Place = Build | 'wall'; type Tab = 'work' | 'guard' | 'army';
+const KEY: Record<Place, string> = { hut: 'L', quarry: 'P', farm: 'O', mill: 'T', bakery: 'C', cottage: 'I', wall: 'N', gate: 'J', tower: 'B', trap: 'M', barracks: 'U' };
+/** What stands on each page of the bar. A kind of goods between two buildings shows how the first one feeds the second. */
+const PAGES: Record<'work' | 'guard', (Place | Goods | '|')[]> = { work: ['hut', 'quarry', '|', 'farm', 'food', 'mill', 'flour', 'bakery', '|', 'cottage'], guard: ['wall', 'gate', 'tower', 'trap'] };
+const BUY: Buyable[] = ['peasant', 'thief', 'witch', 'knight', 'archer', 'ram', 'ladder'], TABS: [Tab, string][] = [['work', tr('Gospodarka')], ['guard', tr('Obrona')], ['army', tr('Wojsko')]];
+const TAB_ICON: Record<Tab, string> = { work: ICON.farm, guard: ICON.wall, army: ICON.fight };
+export const nameOf = (k: Place) => (k === 'tower' ? tr('Baszta') : T.ROLE[k]);
+export const good = (k: Goods, n: number | string) => el('span', { class: 'good' }, el('i', { html: ICON[k] }), el('b', {}, String(n)));
+export const price = (c: Partial<Stock>) => el('em', {}, ...(['food', 'wood', 'stone', 'bread'] as const).flatMap((k) => (c[k] ? [el('u', { html: ICON[k] }), String(c[k])] : [])));
+const wage = (r: Buyable, siege: boolean): Partial<Stock> => (siege && r !== 'peasant' ? S.hire[r] : CFG.cost[r]);
+/** Twelve wheat in, six flour out, in pictures. */
+export function recipe(k: string) { if (!isShop(k)) return null; const j = S.jobs[k]; return el('div', { class: 'recipe' }, ...(j.from ? [good(j.from, j.take), el('span', {}, '→')] : []), good(j.makes, j.load)); }
+type Tip = () => (Node | string | null)[];
+/** Hints with more than one line in them. */
+export const TIPS = new WeakMap<Element, Tip>();
+interface Card { b: HTMLButtonElement; em: HTMLElement; n: HTMLElement; bar: HTMLElement; why: string | null }
+
+/** The bar at the bottom: houses and walls to build, and people to hire. One page at a time, each thing with its name, key and price. */
+export class Forge {
+  readonly root = el('div', { class: 'panel forge' }); private tabs = new Map<Tab, HTMLButtonElement>(); private pages = new Map<Tab, HTMLElement>(); private head = el('div', { class: 'tabs' });
+  private cards = new Map<string, Card>(); private game: Game | null = null; private hint = '';
+  constructor() {
+    for (const [k, name] of TABS) { const b = el('button', { type: 'button', class: 'tab', onclick: () => this.open(k) }, el('i', { html: TAB_ICON[k] }), name); this.tabs.set(k, b); this.head.append(b); }
+    for (const k of ['work', 'guard'] as const) this.pages.set(k, el('div', { class: 'page' }, ...PAGES[k].map((q) => (q === '|' ? el('hr') : q in S.cost ? this.house(q as Place) : el('div', { class: 'link', 'data-good': q }, el('i', { html: ICON[q as Goods] }))))));
+    this.pages.set('army', el('div', { class: 'page' }, this.house('barracks'), el('hr'), ...BUY.map((r) => this.card(r, T.ROLE[r], '', price(CFG.cost[r]), () => this.game?.buy(r))))); this.root.append(this.head, ...this.pages.values()); this.open('work');
+  }
+  private house(k: Place) { const b = this.card(k, nameOf(k), KEY[k], price(S.cost[k]), () => this.game?.quick(k)); TIPS.set(b, () => [el('b', {}, `${nameOf(k)} (${KEY[k]})`), T.SIEGE_SKILL[k] ?? T.SKILL[k], recipe(k), this.reason(k)]); return b; }
+  private card(k: string, name: string, key: string, em: HTMLElement, on: () => void) {
+    const n = el('b', { class: 'n' }), bar = el('s'), b = el('button', { type: 'button', class: 'card', 'data-k': k, 'data-tip': '', onclick: () => { const c = this.cards.get(k)!; if (c.why) this.game?.refuse(c.why); else on(); } }, key ? el('kbd', {}, key) : null, n, el('i', { html: ICON[k as 'hut'] }), el('span', {}, name), em, bar);
+    this.cards.set(k, { b, em, n, bar, why: null }); if (!key) TIPS.set(b, () => [el('b', {}, T.ROLE[k as Buyable]), (this.game?.siege && T.SIEGE_SKILL[k as Buyable]) || T.SKILL[k as Buyable], this.reason(k)]); return b;
+  }
+  private reason(k: string) { const w = this.cards.get(k)!.why; return w ? el('em', { class: 'why' }, w) : null; }
+  open(t: Tab) { for (const [k, b] of this.tabs) b.classList.toggle('on', k === t); for (const [k, p] of this.pages) p.hidden = k !== t; }
+  /** The page that holds this building. */
+  show(k: string) { this.open(k === 'barracks' ? 'army' : (PAGES.guard as string[]).includes(k) ? 'guard' : 'work'); }
+  bind(g: Game | null) {
+    this.game = g; if (!g) return; this.head.hidden = !g.siege; this.open(g.siege ? 'work' : 'army'); this.hint = ''; const army = this.pages.get('army')!; (army.children[0] as HTMLElement).hidden = (army.children[1] as HTMLElement).hidden = !g.siege;
+    for (const r of BUY) { const c = this.cards.get(r)!, em = price(wage(r, g.siege)); c.em.replaceWith(em); c.em = em; c.b.hidden = g.siege ? r === 'peasant' : r === 'archer' || r === 'ram' || r === 'ladder'; }
+  }
+  /** Goods under the pointer light up everything that makes or needs them. */
+  glow(k: string | null) { for (const [q, c] of this.cards) { const j = isShop(q) ? S.jobs[q] : null; c.b.classList.toggle('glow', !!k && (!!j && (j.makes === k || j.from === k) || (k === 'people' && q === 'cottage'))); } }
+
+  update(s: Snapshot, g: Game) {
+    const own = s.towers.filter((t) => t.side === s.side), count = (k: string) => own.filter((t) => t.kind === k).length, set = (c: Card, why: string | null) => { c.why = why; c.b.classList.toggle('off', !!why); };
+    const lack = (c: Partial<Stock>) => { for (const k of ['food', 'wood', 'stone', 'bread'] as const) { const d = (c[k] ?? 0) - (s.stock[k] ?? 0); if (d > 0) return tr('Brakuje: {what} {n}', { what: T.GOODS[k][0].toLowerCase(), n: d }); } return null; };
+    if (g.siege) for (const k of Object.keys(KEY) as Place[]) {
+      const c = this.cards.get(k)!, n = count(k), p = priceOf(k, n), text = String(p.wood); if (c.em.lastChild!.textContent !== text) c.em.lastChild!.textContent = text; const num = n && k !== 'wall' ? `×${n}` : ''; if (c.n.textContent !== num) c.n.textContent = num;
+      set(c, n >= S.max[k] ? T.DENIED.many : lack(p)); c.b.classList.toggle('on', g.placing === k);
+    }
+    const ready = !g.siege || own.some((t) => t.kind === 'barracks' && t.built === 1), full = g.siege ? !s.free : s.units.length + s.queue.length >= s.limit;
+    for (const r of BUY) { const c = this.cards.get(r)!, q = s.queue.filter((v) => v.role === r); set(c, !ready ? T.DENIED.barracks : lack(wage(r, g.siege)) ?? (full ? (g.siege ? T.DENIED.hands : T.DENIED.limit) : null)); const num = q.length ? `+${q.length}` : ''; if (c.n.textContent !== num) c.n.textContent = num; c.bar.style.width = q.length ? `${(1 - Math.max(0, q[0].left) / (CFG.spawnTime - s.castle)) * 100}%` : '0'; }
+    // The advisor's next step is marked here too, on its card and on the page that holds it.
+    const next: string = g.siege ? g.advice().icon : ''; if (next !== this.hint) { this.cards.get(this.hint)?.b.classList.remove('next'); this.cards.get(next)?.b.classList.add('next'); this.hint = next; const at = next === 'barracks' || BUY.includes(next as Buyable) ? 'army' : (PAGES.guard as string[]).includes(next) ? 'guard' : next in S.cost ? 'work' : ''; for (const [k, b] of this.tabs) b.classList.toggle('next', k === at); }
+  }
+}

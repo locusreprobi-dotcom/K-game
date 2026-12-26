@@ -1,32 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot } from '../shared/bot.ts';
-import { HOMES, SITES, dist } from '../shared/map.ts';
+import { FIELDS, HOMES, SITES, dist } from '../shared/map.ts';
 import { Sim } from '../shared/sim.ts';
 import type { Side, Snapshot } from '../shared/types.ts';
 
-const TOP = ['time', 'side', 'stock', 'queue', 'towers', 'weather', 'units', 'foes', 'hamlets', 'forests', 'prints', 'events', 'zone', 'chests', 'shrines', 'boon', 'castle', 'foeCastle', 'limit'].sort();
+const TOP = ['time', 'side', 'folk', 'standing', 'people', 'free', 'stock', 'queue', 'towers', 'weather', 'units', 'mates', 'out', 'foes', 'hamlets', 'forests', 'prints', 'events', 'zone', 'chests', 'shrines', 'boon', 'castle', 'castles', 'limit'].sort();
 const PUBLIC: Record<string, string[]> = {
-  wind: ['x', 'z', 'fx', 'fz', 'kind', 't', 'side'], hit: ['x', 'z', 'fx', 'fz', 'kind', 'n', 'side', 'king'], built: ['x', 'z', 'level', 'kind'], fort: ['level'], trap: ['x', 'z'], chest: ['x', 'z', 'gift', 'n'], boon: ['kind', 'mine'], vet: ['x', 'z', 'role'], weather: ['kind'], slain: ['x', 'z', 'mine', 'role'], found: ['x', 'z'], alarm: ['x', 'z', 'king'], gain: ['x', 'z', 'n', 'kind', 'loot'], tree: ['x', 'z', 'forest'],
+  blast: ['x', 'z'], wind: ['x', 'z', 'fx', 'fz', 'kind', 't', 'side'], hit: ['x', 'z', 'fx', 'fz', 'kind', 'n', 'side', 'king'], built: ['x', 'z', 'level', 'kind'], fort: ['level'], trap: ['x', 'z'], chest: ['x', 'z', 'gift', 'n'], boon: ['kind', 'mine', 'side'], fallen: ['side'], vet: ['x', 'z', 'role'], weather: ['kind'], slain: ['x', 'z', 'mine', 'role', 'side'], found: ['x', 'z'], alarm: ['x', 'z', 'king'], gain: ['x', 'z', 'n', 'kind', 'loot'], tree: ['x', 'z', 'forest'],
   raid: ['hamlet'], captured: ['hamlet', 'side'], spawn: ['role'], zone: ['stage'], zoneLoss: ['role'], denied: ['why'],
 };
 
 /** Checks one message against the full truth. */
 function check(sim: Sim, side: Side, s: Snapshot) {
   assert.deepEqual(Object.keys(s).sort(), TOP);
-  const truth = sim.units.filter((u) => u.alive && u.side !== side && !['tower', 'wall', 'trap'].includes(u.role));
+  const truth = sim.units.filter((u) => u.alive && !sim.friend(u.side, side) && !['tower', 'wall', 'trap'].includes(u.role));
   assert.equal(s.stock.food, Math.floor(sim.stock[side].food));
   for (const u of s.units) assert.ok(sim.units.some((v) => v.id === u.id && v.side === side), 'own list holds own units only');
   for (const f of s.foes) {
-    assert.ok(Object.keys(f).every((k) => ['id', 'x', 'z', 'mode', 'masked', 'load', 'role', 'hp', 'vet'].includes(k)), `foe fields: ${Object.keys(f)}`);
+    assert.ok(Object.keys(f).every((k) => ['id', 'side', 'x', 'z', 'mode', 'masked', 'load', 'role', 'hp', 'vet'].includes(k)), `foe fields: ${Object.keys(f)}`);
     const same = truth.filter((v) => dist(v, f) < 0.02), u = same.find((v) => sim.knows(side, v) === ('role' in f)) ?? same[0];
     assert.ok(u, 'a visible foe exists'); assert.ok(sim.sees(side, u) || sim.blessed(side, 'sight'), 'and stands in sight');
     assert.equal('role' in f, sim.knows(side, u), 'role is present only without a hood'); assert.equal('hp' in f, 'role' in f); assert.equal(f.masked, !('role' in f));
     assert.notEqual(f.id, String(u.id));
   }
-  for (const t of s.towers) if (t.side !== side) { assert.equal(t.id, null); assert.ok(sim.sees(side, t)); if (t.kind === 'trap') assert.ok(sim.units.some((u) => u.alive && u.side === side && u.role === 'thief' && dist(u, t) < 9.1), 'pits stay secret'); }
+  for (const f of s.mates) assert.ok(f.side !== side && sim.friend(f.side, side), 'only allies are shown openly');
+  for (const t of s.towers) if (t.side !== side) { assert.equal(t.id, null); assert.ok(sim.sees(side, t)); if (t.kind === 'trap') assert.ok(sim.units.some((u) => u.alive && sim.friend(u.side, side) && u.role === 'thief' && dist(u, t) < 9.1 || sim.friend(t.side, side)), 'pits stay secret'); }
   for (const c of s.chests) assert.ok(sim.sees(side, c));
-  if (s.foeCastle !== null) assert.ok(sim.sees(side, HOMES[1 - side]));
+  s.castles.forEach((c, q) => { if (c !== null) assert.ok(sim.sees(side, HOMES[q])); });
   for (const p of s.prints) assert.deepEqual(Object.keys(p).sort(), ['a', 'age', 'king', 'x', 'z']);
   for (const h of s.hamlets) { assert.deepEqual(Object.keys(h).sort(), ['flag', 'owner', 'visible']); if (h.flag) { assert.ok(h.visible); assert.deepEqual(Object.keys(h.flag).sort(), ['k', 'paused', 'side']); } }
   for (const e of s.events) assert.deepEqual(Object.keys(e).filter((k) => k !== 'e').sort(), [...PUBLIC[e.e]].sort(), e.e);
@@ -36,14 +37,24 @@ test('no message of a full match leaks a secret', () => {
   for (const seed of [1, 2, 3]) {
     let a = seed; const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
     const sim = new Sim(seed), bots = [new Bot(0, 'normal', rnd), new Bot(1, 'normal', rnd)];
-    let checked = 0;
+    assert.deepEqual(sim.levels, ['even', 'even']); let checked = 0;
     while (!sim.over) {
       sim.step(); if (sim.over) break;
-      const views = ([0, 1] as Side[]).map((s) => { const v = sim.view(s); check(sim, s, v); checked++; return v; });
+      const views = ([0, 1] as Side[]).map((s) => { const v = sim.view(s); check(sim, s, v); assert.equal(v.folk.length + v.standing.length + v.people + v.free, 0); checked++; return v; });
       ([0, 1] as Side[]).forEach((s) => { for (const o of bots[s].think(views[s])) sim.order(s, o); });
     }
     assert.ok(checked > 500);
   }
+});
+
+test('four players, two teams: allies share their eyes, rivals learn nothing they should not', () => {
+  let a = 5; const rnd = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; }, teams = [0, 0, 1, 1], sim = new Sim(5, undefined, ['even', 'even', 'even', 'even'], teams), bots = teams.map((_, s) => new Bot(s as Side, 'normal', rnd, teams)); let fell = 0, both = 0;
+  assert.equal(sim.map, 'glen');
+  while (!sim.over) {
+    sim.step(); if (sim.over) break;
+    for (const s of sim.sides) { const v = sim.view(s); if (!sim.out[s]) check(sim, s, v); if (v.mates.length) both++; fell += v.events.filter((e) => e.e === 'fallen').length; if (!sim.out[s]) for (const o of bots[s].think(v)) sim.order(s, o); }
+  }
+  assert.ok(both > 500); assert.ok(sim.over.winner === null || [0, 1].includes(sim.over.winner)); assert.equal(sim.over.paths.length, 4); void fell;
 });
 
 test('a rival gets a new name after leaving sight', () => {
@@ -55,13 +66,18 @@ test('a rival gets a new name after leaving sight', () => {
 });
 
 test('a king at work looks exactly like a peasant at work', () => {
-  for (const site of [1, 6]) {
+  for (const site of [1, FIELDS.length + 2]) {
     const see = (role: 'king' | 'peasant') => {
       const q = SITES[site], s = new Sim(4, ['king']), u = role === 'king' ? s.king(0) : s.add(0, role, q); u.x = q.x + 2; u.z = q.z; u.id = 50; s.add(1, 'peasant', { x: q.x + 12, z: q.z + 6 });
       s.order(0, { t: 'gather', ids: [50], site }); const out = []; for (let i = 0; i < 90; i++) { s.step(); const v = s.view(1); out.push(v.foes.map(({ id: _, ...f }) => f), v.events, v.prints); } return out;
     };
     assert.ok(/"load":"(food|wood)"/.test(JSON.stringify(see('king')))); assert.deepEqual(see('king'), see('peasant'));
   }
+});
+
+test('a handicap is the same for a king and a peasant under the hood', () => {
+  const q = SITES[1], see = (role: 'king' | 'peasant') => { const s = new Sim(4, ['king'], ['light', 'heavy']), u = role === 'king' ? s.king(0) : s.add(0, role, q); u.x = q.x + 2; u.z = q.z; u.id = 50; s.add(1, 'peasant', { x: q.x + 12, z: q.z + 6 }); s.order(0, { t: 'gather', ids: [50], site: 1 }); const out = []; for (let i = 0; i < 90; i++) { s.step(); const v = s.view(1); out.push(v.foes.map(({ id: _, ...f }) => f), v.events, v.prints); } return out; };
+  assert.deepEqual(see('king'), see('peasant'));
 });
 
 test('golden tracks never show who is walking in plain sight', () => {
@@ -75,4 +91,10 @@ test('a false crown is identical to a real one on the wire', () => {
     s.order(0, { t: 'move', ids: [u.id], x: 30, z: -44 }); for (let i = 0; i < 90; i++) s.step(); u.x = 60; u.z = -20; const eye = s.add(1, 'peasant', { x: 0, z: -40 }); s.step(); assert.ok(eye); return s.view(1).prints;
   };
   assert.ok(see('king').length > 2); assert.deepEqual(see('king'), see('peasant'));
+});
+
+test('falling fire is told only to those who see the spot, and only as a place', () => {
+  const s = new Sim(4, ['king']), w = s.add(0, 'witch', { x: -8, z: -44 }), t = s.add(1, 'knight', { x: 0, z: -44 }); s.order(0, { t: 'attack', ids: [w.id], target: s.view(0).foes[0]?.id ?? t.id }); let seen = 0;
+  for (let i = 0; i < 120; i++) { s.step(); for (const side of [0, 1] as const) for (const e of s.view(side).events) if (e.e === 'blast') { seen++; assert.deepEqual(Object.keys(e).sort(), ['e', 'x', 'z']); assert.ok(s.sees(side, e)); } }
+  assert.ok(seen > 0);
 });

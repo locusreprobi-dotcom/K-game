@@ -3,4 +3,6 @@ services:
     name: kaptury
     runtime: docker
     plan: free
+    region: frankfurt
     healthCheckPath: /health
+    autoDeployTrigger: commit

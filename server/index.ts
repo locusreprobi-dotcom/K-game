@@ -42,13 +42,15 @@ const newCode = () => Array.from(randomBytes(8), (b) => alphabet[b % alphabet.le
 
 const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 2048, perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 3 } } });
 wss.on('connection', (ws: WebSocket) => {
-  let room: Room | null = null, seat = -1, budget = 40, alive = true;
+  let room: Room | null = null, seat = -1, budget = 40, silent = 0;
   const send = (m: ServerMsg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
   const refill = setInterval(() => { budget = Math.min(40, budget + 20); }, 1000);
-  const ping = setInterval(() => { if (!alive) { ws.terminate(); return; } alive = false; ws.ping(); }, 10000);
-  ws.on('pong', () => { alive = true; });
+  // A computer that is busy drawing may answer late, so only a long silence ends the connection.
+  const ping = setInterval(() => { if (silent >= 3) { ws.terminate(); return; } silent++; ws.ping(); }, 8000);
+  ws.on('pong', () => { silent = 0; });
   ws.on('error', () => ws.terminate());
   ws.on('message', (data) => {
+    silent = 0;
     if (--budget < 0) { if (budget < -200) ws.close(1008); return; }
     const msg = parse(String(data));
     if (!msg) return send({ m: 'error', code: 'bad' });
@@ -81,7 +83,7 @@ setInterval(() => {
 }, 15);
 setInterval(() => {
   const now = Date.now() / 1000;
-  for (const [code, r] of rooms) if (!r.seats.some((s) => s?.send) && now - r.emptySince > 180) rooms.delete(code);
+  for (const [code, r] of rooms) if (!r.used && now - r.emptySince > 180) rooms.delete(code);
 }, 20000);
 
 http.listen(PORT, () => console.log(`Kaptury: http://localhost:${PORT}`));
